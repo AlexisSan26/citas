@@ -14,10 +14,12 @@ def _minutos(td: timedelta) -> int:
     return int(td.total_seconds() // 60)
 
 
-def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int) -> list[str]:
+def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
+                 excluir_cita_id: int | None = None) -> list[str]:
     """Horas de inicio disponibles ('HH:MM') para un prestador en una fecha.
 
     horario del día - bloqueos - citas activas. El cursor debe ser dictionary=True.
+    excluir_cita_id: al reprogramar, la cita que se mueve no se cuenta como ocupada.
     """
     ahora = ahora_mx()
     hoy = ahora.date()
@@ -36,8 +38,8 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int) -> l
 
     cursor.execute(
         "SELECT hora_inicio, hora_fin FROM citas "
-        "WHERE prestador_id = %s AND fecha = %s AND estado = 'activa'",
-        (prestador_id, fecha)
+        "WHERE prestador_id = %s AND fecha = %s AND estado = 'activa' AND id <> %s",
+        (prestador_id, fecha, excluir_cita_id or 0)
     )
     for c in cursor.fetchall():
         ocupado.append((_minutos(c['hora_inicio']), _minutos(c['hora_fin'])))

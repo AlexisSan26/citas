@@ -10,6 +10,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from auth import register_auth_routes, register_yo_route, limiter
 from database import conectar_bd
+from routers import publico
 
 load_dotenv()
 
@@ -51,6 +52,8 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # ─── Registro de rutas ────────────────────────────────────────────────────────
 register_auth_routes(app)
 register_yo_route(app)
+
+app.include_router(publico.router)
 
 
 # ─── Endpoints base ───────────────────────────────────────────────────────────

@@ -1,0 +1,276 @@
+"""
+Página pública de citas (Fase 2). Sin login: el cliente solo conoce el slug del
+negocio y, después de agendar, el token de su cita.
+
+Anti-citas dobles (dos capas):
+1. Dentro de la transacción se bloquea la fila del prestador con FOR UPDATE.
+   Así las reservas de un mismo prestador se forman en fila, y la segunda ya
+   ve la cita de la primera al recalcular las horas libres (evita traslapes
+   de servicios largos, que el UNIQUE solo no detecta).
+2. UNIQUE(prestador_id, fecha, hora_activa) en la tabla citas como respaldo.
+"""
+import secrets
+import logging
+from datetime import date, datetime, timedelta
+from fastapi import APIRouter, HTTPException, Request, Path
+from mysql.connector import IntegrityError
+from database import conectar_bd
+from auth import limiter
+from models import CitaNueva, Reprogramacion
+from disponibilidad import horas_libres, ahora_mx
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+TokenCita = Path(pattern=r"^[0-9a-f]{32}$")
+NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
+
+
+# ─── Helpers ──────────────────────────────────────────────────────────────────
+def _hhmm(td: timedelta) -> str:
+    minutos = int(td.total_seconds() // 60)
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def _negocio_activo(cursor, slug: str) -> dict:
+    """Negocio activo y con la mensualidad al día; si no, 404 (el público no ve el motivo)."""
+    cursor.execute(
+        "SELECT id, nombre, whatsapp, vence_el FROM negocios WHERE slug = %s AND activo = 1",
+        (slug,)
+    )
+    negocio = cursor.fetchone()
+    if not negocio or (negocio['vence_el'] is not None and negocio['vence_el'] < ahora_mx().date()):
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    return negocio
+
+
+def _duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                       bloquear: bool = False) -> int:
+    """Valida que prestador y servicio sean de ESTE negocio, estén activos y que el
+    prestador haga ese servicio. Devuelve la duración en minutos.
+    bloquear=True: FOR UPDATE sobre la fila del prestador (solo dentro de transacción)."""
+    sql = """
+        SELECT s.duracion_min
+        FROM prestadores p
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+        JOIN servicios s ON s.id = ps.servicio_id
+        WHERE p.id = %s AND s.id = %s
+          AND p.negocio_id = %s AND s.negocio_id = %s
+          AND p.activo = 1 AND s.activo = 1
+    """
+    if bloquear:
+        sql += " FOR UPDATE OF p"
+    cursor.execute(sql, (prestador_id, servicio_id, id_negocio, id_negocio))
+    fila = cursor.fetchone()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+    return int(fila['duracion_min'])
+
+
+def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
+    sql = """
+        SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre,
+               c.fecha, c.hora_inicio, c.hora_fin, c.estado,
+               n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
+               p.nombre AS prestador, s.nombre AS servicio, s.precio
+        FROM citas c
+        JOIN negocios n ON n.id = c.negocio_id
+        JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
+        JOIN servicios s ON s.id = c.servicio_id AND s.negocio_id = c.negocio_id
+        WHERE c.token = %s
+    """
+    if bloquear:
+        sql += " FOR UPDATE OF c"
+    cursor.execute(sql, (token,))
+    cita = cursor.fetchone()
+    if not cita:
+        raise HTTPException(status_code=404, detail="Cita no encontrada")
+    return cita
+
+
+def _ya_empezo(cita: dict) -> bool:
+    return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
+
+
+def _respuesta_cita(cita: dict, token: str) -> dict:
+    """Lo que ve el cliente (sin su teléfono ni ids internos)."""
+    return {
+        "token": token,
+        "estado": cita['estado'],
+        "negocio": cita['negocio'],
+        "slug": cita['slug'],
+        "whatsapp_negocio": cita['whatsapp'],
+        "prestador": cita['prestador'],
+        "servicio": cita['servicio'],
+        "precio": float(cita['precio']),
+        "cliente_nombre": cita['cliente_nombre'],
+        "fecha": cita['fecha'].isoformat(),
+        "hora_inicio": _hhmm(cita['hora_inicio']),
+        "hora_fin": _hhmm(cita['hora_fin']),
+    }
+
+
+def _validar_cita_modificable(cita: dict):
+    if cita['estado'] != 'activa':
+        raise HTTPException(status_code=409, detail="Esta cita ya no está activa")
+    if _ya_empezo(cita):
+        raise HTTPException(status_code=409, detail="Esta cita ya pasó y no se puede modificar")
+    if not cita['negocio_activo'] or (cita['vence_el'] is not None and cita['vence_el'] < ahora_mx().date()):
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+
+
+# ─── Endpoints ────────────────────────────────────────────────────────────────
+@router.get("/publico/{slug}/horas_libres")
+@limiter.limit("60/minute")
+def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id: int, fecha: date):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        duracion = _duracion_servicio(cursor, negocio['id'], prestador_id, servicio_id)
+        return {
+            "fecha": fecha.isoformat(),
+            "duracion_min": duracion,
+            "horas": horas_libres(cursor, prestador_id, fecha, duracion),
+        }
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/publico/{slug}/agendar")
+@limiter.limit("10/minute")
+def agendar(request: Request, slug: str, datos: CitaNueva):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        # READ COMMITTED: después de esperar el candado, la consulta de horas libres
+        # ve las citas que otra reserva acaba de confirmar.
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+
+        negocio = _negocio_activo(cursor, slug)
+        duracion = _duracion_servicio(cursor, negocio['id'], datos.prestador_id, datos.servicio_id,
+                                      bloquear=True)
+        if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+
+        inicio = datetime.strptime(datos.hora, "%H:%M")
+        fin = inicio + timedelta(minutes=duracion)
+        token = secrets.token_hex(16)
+        cursor.execute("""
+            INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (negocio['id'], datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
+              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token))
+
+        cita = _cita_por_token(cursor, token)
+        conexion.commit()
+        return _respuesta_cita(cita, token)
+    except IntegrityError:
+        conexion.rollback()  # respaldo: el UNIQUE detectó la cita doble
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al agendar cita")
+        raise HTTPException(status_code=500, detail="Error al agendar la cita")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/cita/{token}")
+@limiter.limit("30/minute")
+def ver_cita(request: Request, token: str = TokenCita):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        return _respuesta_cita(_cita_por_token(cursor, token), token)
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/cita/{token}/cancelar")
+@limiter.limit("10/minute")
+def cancelar_cita(request: Request, token: str = TokenCita):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        cita = _cita_por_token(cursor, token, bloquear=True)
+        _validar_cita_modificable(cita)
+        cursor.execute("UPDATE citas SET estado = 'cancelada' WHERE id = %s", (cita['id'],))
+        conexion.commit()
+        cita['estado'] = 'cancelada'
+        return _respuesta_cita(cita, token)
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al cancelar cita")
+        raise HTTPException(status_code=500, detail="Error al cancelar la cita")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/cita/{token}/reprogramar")
+@limiter.limit("10/minute")
+def reprogramar_cita(request: Request, datos: Reprogramacion, token: str = TokenCita):
+    """Mismo prestador y servicio, nueva fecha/hora. El enlace (token) no cambia."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+
+        # Mismo orden de candados que agendar (primero prestador, luego cita)
+        # para que dos operaciones nunca se esperen en círculo (deadlock).
+        cita = _cita_por_token(cursor, token)
+        duracion = _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'],
+                                      cita['servicio_id'], bloquear=True)
+        cita = _cita_por_token(cursor, token, bloquear=True)
+        _validar_cita_modificable(cita)
+
+        libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
+                              excluir_cita_id=cita['id'])
+        if datos.hora not in libres:
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+
+        inicio = datetime.strptime(datos.hora, "%H:%M")
+        fin = inicio + timedelta(minutes=duracion)
+        cursor.execute("""
+            UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0
+            WHERE id = %s
+        """, (datos.fecha, inicio.time(), fin.time(), cita['id']))
+
+        cita = _cita_por_token(cursor, token)
+        conexion.commit()
+        return _respuesta_cita(cita, token)
+    except IntegrityError:
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al reprogramar cita")
+        raise HTTPException(status_code=500, detail="Error al reprogramar la cita")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
