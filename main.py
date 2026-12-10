@@ -1,0 +1,75 @@
+import os
+import logging
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from dotenv import load_dotenv
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
+from auth import register_auth_routes, register_yo_route, limiter
+from database import conectar_bd
+
+load_dotenv()
+
+ENV = os.getenv("ENV", "production")
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
+app = FastAPI(
+    title="Citas SaaS API",
+    docs_url="/docs" if ENV == "development" else None,
+    redoc_url="/redoc" if ENV == "development" else None,
+    openapi_url="/openapi.json" if ENV == "development" else None,
+)
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if ENV == "development":
+    ALLOWED_ORIGINS += ["http://localhost:63342", "http://127.0.0.1:63342", "http://localhost:5500", "http://127.0.0.1:5500"]
+
+# Solo en desarrollo: permite abrir el frontend desde el teléfono por la IP de la red local
+LAN_ORIGIN_REGEX = r"http://(192\.168|10|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}:\d+" if ENV == "development" else None
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=LAN_ORIGIN_REGEX,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# ─── Registro de rutas ────────────────────────────────────────────────────────
+register_auth_routes(app)
+register_yo_route(app)
+
+
+# ─── Endpoints base ───────────────────────────────────────────────────────────
+@app.get("/")
+def inicio():
+    return {"mensaje": "API del Sistema de Citas funcionando"}
+
+
+@app.get("/salud")
+def salud():
+    """Comprueba que la conexión con la base de datos funciona."""
+    try:
+        conn = conectar_bd()
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM negocios")
+        total = cursor.fetchone()[0]
+        cursor.close()
+        conn.close()
+        return {"estado": "ok", "negocios": total}
+    except Exception:
+        logging.getLogger("salud").exception("Fallo al consultar la base de datos")
+        raise HTTPException(status_code=500, detail="Error de base de datos")

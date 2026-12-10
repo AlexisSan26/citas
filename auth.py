@@ -1,0 +1,190 @@
+import os
+from datetime import datetime, timedelta, timezone
+from fastapi import Depends, HTTPException, status, Request
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+from database import conectar_bd
+from models import TokenData, LoginRequest, CambioPassword
+from helpers import _auth_cache, _cache_lock, _invalidar_cache_negocio
+
+# ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY no definida. Agrégala en el archivo .env o en las variables del servidor.")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
+TZ_MX = timezone(timedelta(hours=-6))
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+
+def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int) -> str:
+    if rol == "admin":
+        expire = datetime.now(tz=timezone.utc) + timedelta(days=2)
+    else:
+        expire = datetime.now(tz=timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    return jwt.encode(
+        {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol,
+         "token_version": token_version, "exp": expire},
+        SECRET_KEY, algorithm=ALGORITHM
+    )
+
+
+def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Credenciales inválidas, token expirado o cuenta desactivada",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        id_negocio = payload.get("id_negocio")  # None si es el admin
+        id_usuario = payload.get("id_usuario")
+        token_version = payload.get("token_version")
+        if id_usuario is None or token_version is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+
+    # La versión va dentro de la clave: un token viejo nunca reusa la caché de uno nuevo.
+    cache_key = f"{id_negocio or 0}:{id_usuario}:{token_version}"
+    with _cache_lock:
+        if cache_key in _auth_cache:
+            return _auth_cache[cache_key]
+
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT u.id, u.negocio_id, u.rol, u.token_version,
+                   n.activo AS negocio_activo, n.vence_el
+            FROM usuarios u
+            LEFT JOIN negocios n ON n.id = u.negocio_id
+            WHERE u.id = %s AND u.activo = 1
+        """, (id_usuario,))
+        u = cursor.fetchone()
+        if not u or u['token_version'] != token_version or u['negocio_id'] != id_negocio:
+            raise credentials_exception
+
+        if u['negocio_id'] is not None:
+            if not u['negocio_activo']:
+                raise credentials_exception
+            hoy = datetime.now(TZ_MX).date()
+            if u['vence_el'] is not None and u['vence_el'] < hoy:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail="Suscripción vencida. Contacta al administrador para reactivar el servicio."
+                )
+
+        # El rol viene de la base de datos, no del token
+        token_data = TokenData(id_negocio=u['negocio_id'], id_usuario=id_usuario, rol=u['rol'])
+        with _cache_lock:
+            _auth_cache[cache_key] = token_data
+        return token_data
+    finally:
+        if cursor is not None:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Auth Endpoint ────────────────────────────────────────────────────────────
+def _ip_cliente(request: Request) -> str:
+    # Detrás de un proxy, X-Forwarded-For lo puede falsificar el cliente;
+    # CF-Connecting-IP lo fija Cloudflare. Sin ese encabezado usa la IP directa.
+    return request.headers.get("cf-connecting-ip") or get_remote_address(request)
+
+
+limiter = Limiter(key_func=_ip_cliente, default_limits=["300/minute"])
+
+# Hash falso: así verificar un email que no existe tarda lo mismo que uno que sí existe
+_HASH_FALSO = "$2b$12$uc.7exRwSCTrZ21YdIgWEOd2WRWiEgLv9ewLqlTYCF6qWnRpMCQpa"
+
+
+def register_auth_routes(app):
+    @app.post("/login")
+    @limiter.limit("10/minute")
+    def login(request: Request, datos: LoginRequest):
+        conexion = conectar_bd()
+        cursor = None
+        try:
+            cursor = conexion.cursor(dictionary=True)
+            cursor.execute("""
+                SELECT id, negocio_id, password_hash, rol, token_version
+                FROM usuarios
+                WHERE email = %s AND activo = 1
+            """, (datos.email.strip().lower(),))
+            user = cursor.fetchone()
+            password_hash = user['password_hash'] if user else _HASH_FALSO
+            password_ok = pwd_context.verify(datos.password, password_hash)
+            if not user or not password_ok:
+                raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+            token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
+            return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
+        finally:
+            if cursor is not None:
+                cursor.close()
+            conexion.close()
+
+
+def register_yo_route(app):
+    @app.get("/yo")
+    def obtener_yo(user: TokenData = Depends(get_current_user)):
+        conexion = conectar_bd()
+        cursor = None
+        try:
+            cursor = conexion.cursor(dictionary=True)
+            cursor.execute("""
+                SELECT u.email, n.nombre AS nombre_negocio, n.slug
+                FROM usuarios u
+                LEFT JOIN negocios n ON n.id = u.negocio_id
+                WHERE u.id = %s
+            """, (user.id_usuario,))
+            fila = cursor.fetchone()
+            return {
+                "email": fila["email"] if fila else "—",
+                "nombre_negocio": (fila["nombre_negocio"] if fila else None) or "—",
+                "slug": fila["slug"] if fila else None,
+                "rol": user.rol,
+            }
+        finally:
+            if cursor:
+                cursor.close()
+            conexion.close()
+
+    @app.put("/yo/password")
+    @limiter.limit("5/minute")
+    def cambiar_mi_password(request: Request, datos: CambioPassword, user: TokenData = Depends(get_current_user)):
+        if datos.password_actual == datos.password_nueva:
+            raise HTTPException(status_code=400, detail="La contraseña nueva debe ser distinta a la actual")
+        conexion = conectar_bd()
+        cursor = None
+        try:
+            cursor = conexion.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT password_hash FROM usuarios WHERE id = %s AND activo = 1",
+                (user.id_usuario,)
+            )
+            fila = cursor.fetchone()
+            if not fila or not pwd_context.verify(datos.password_actual, fila['password_hash']):
+                raise HTTPException(status_code=400, detail="La contraseña actual es incorrecta")
+            cursor.execute(
+                "UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
+                (pwd_context.hash(datos.password_nueva), user.id_usuario)
+            )
+            cursor.execute("SELECT token_version FROM usuarios WHERE id = %s", (user.id_usuario,))
+            nueva_version = cursor.fetchone()['token_version']
+            conexion.commit()
+            _invalidar_cache_negocio(user.id_negocio or 0)
+            nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
+            return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
+        finally:
+            if cursor:
+                cursor.close()
+            conexion.close()
