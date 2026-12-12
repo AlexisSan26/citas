@@ -1,5 +1,6 @@
 // Pantalla de agenda: citas de un día, con acciones para el dueño.
 let _agendaReq = 0;  // descarta respuestas viejas si el dueño cambia de día rápido
+let _citasAgenda = [];  // las usa agendar.js para mover una cita
 
 const ETIQUETA_ESTADO = { activa: "Activa", cancelada: "Cancelada", no_llego: "No llegó", completada: "Completada" };
 
@@ -38,6 +39,7 @@ async function cargarAgenda() {
     try {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         if (peticion !== _agendaReq) return;
+        _citasAgenda = citas;
         lista.innerHTML = _htmlAgenda(fecha, citas);
     } catch (e) {
         if (peticion !== _agendaReq) return;
@@ -55,6 +57,7 @@ function _htmlAgenda(fecha, citas) {
         const telVisible = tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
         const acciones = c.estado !== "activa" ? "" : `
             <div class="acciones">
+                <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
                 <button class="btn btn-outline-success btn-sm" onclick="cambiarEstadoCita(${c.id}, 'completada')">Completada</button>
                 <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar</button>
@@ -66,8 +69,8 @@ function _htmlAgenda(fecha, citas) {
                     <div class="tarjeta-hora">${esc(c.hora_inicio)} – ${esc(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
-                    <div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a> ·
-                        <a href="https://wa.me/52${tel}" target="_blank" rel="noopener">WhatsApp</a></div>
+                    ${tel ? `<div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a> ·
+                        <a href="https://wa.me/52${tel}" target="_blank" rel="noopener">WhatsApp</a></div>` : ""}
                 </div>
                 <span class="chip chip-${esc(c.estado)}">${esc(ETIQUETA_ESTADO[c.estado] || c.estado)}</span>
             </div>${acciones}

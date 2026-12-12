@@ -97,8 +97,8 @@ function _mostrarConflictos(citas) {
             No se cancelaron. Avisa al cliente o cancélalas en la Agenda:
             <ul class="mb-0 mt-2">${citas.map(c => `
                 <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${esc(c.hora_inicio)} ·
-                    ${esc(c.cliente_nombre)} ·
-                    <a href="https://wa.me/52${esc(c.cliente_telefono)}" target="_blank" rel="noopener">WhatsApp</a></li>`).join("")}
+                    ${esc(c.cliente_nombre)}
+                    ${c.cliente_telefono ? `· <a href="https://wa.me/52${esc(c.cliente_telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</li>`).join("")}
             </ul>
         </div>`;
 }

@@ -63,6 +63,7 @@
         <select id="agenda-prestador" class="form-select mb-3" onchange="cargarAgenda()">
             <option value="">Todos los prestadores</option>
         </select>
+        <button class="btn btn-dark w-100 mb-3" onclick="abrirNuevaCita()">+ Nueva cita</button>
         <div id="agenda-lista"></div>
     </section>
 
@@ -208,6 +209,27 @@
     </div>
 </div>
 
+<div id="modal-cita" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-3" id="cit-titulo">Nueva cita</h5>
+        <div id="cit-datos">
+            <label class="form-label small mb-1">Servicio</label>
+            <select id="cit-servicio" class="form-select mb-2" onchange="llenarPrestadoresCita()"></select>
+            <label class="form-label small mb-1">Con quién</label>
+            <select id="cit-prestador" class="form-select mb-2" onchange="cargarHorasCita()"></select>
+            <input type="text" id="cit-nombre" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
+            <input type="tel" id="cit-telefono" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
+        </div>
+        <label class="form-label small mb-1">Día</label>
+        <input type="date" id="cit-fecha" class="form-control mb-2" onchange="cargarHorasCita()">
+        <label class="form-label small mb-1">Hora</label>
+        <select id="cit-hora" class="form-select mb-3"></select>
+        <div id="cit-msg" class="small text-danger mb-2"></div>
+        <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" onclick="guardarCita()">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-cita')">Cerrar</button>
+    </div>
+</div>
+
 <div id="modal-pwd" class="modal-fondo">
     <div class="card modal-caja">
         <h5 class="fw-bold mb-3">🔑 Cambiar contraseña</h5>
@@ -224,6 +246,7 @@
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/agenda.js"></script>
+<script src="js/agendar.js"></script>
 <script src="js/recordatorios.js"></script>
 <script src="js/servicios.js"></script>
 <script src="js/prestadores.js"></script>
