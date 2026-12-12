@@ -15,6 +15,10 @@ db_config = {
     'time_zone': '-06:00',
 }
 
+# Si se indica el certificado de Aiven, se comprueba que el servidor sea el verdadero
+if os.getenv('DB_SSL_CA'):
+    db_config.update(ssl_ca=os.getenv('DB_SSL_CA'), ssl_verify_cert=True, ssl_verify_identity=True)
+
 # ─── Pool de conexiones ───────────────────────────────────────────────────────
 db_pool = mysql.connector.pooling.MySQLConnectionPool(
     pool_name="citaspool_saas",

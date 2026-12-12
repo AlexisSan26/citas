@@ -39,6 +39,7 @@ SOURCE_SCHEMA = os.getenv("TEST_SOURCE_SCHEMA", "citas")
 TEST_SCHEMA = os.getenv("TEST_DB_NAME", "citas_test")
 
 os.environ["DB_NAME"] = TEST_SCHEMA
+os.environ["DB_SSL_CA"] = ""   # el certificado de Aiven no sirve para el MySQL local
 os.environ.setdefault("ENV", "development")
 os.environ.setdefault("SECRET_KEY", os.getenv("SECRET_KEY") or "clave-solo-para-tests-no-usar-en-produccion")
 
