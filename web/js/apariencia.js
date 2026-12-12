@@ -1,0 +1,102 @@
+// Pantalla de apariencia: datos y colores de la página pública, con vista previa en vivo.
+// El logo y la portada se suben en la Fase 3c; el slug (la dirección) lo asigna el administrador.
+const CAMPOS_AP = ["ap-nombre", "ap-whatsapp", "ap-mensaje", "ap-instagram", "ap-direccion",
+                   "ap-plantilla", "ap-tema", "ap-color-principal", "ap-color-fondo"];
+const FONDO_CLARO = "#ffffff";
+const FONDO_OSCURO = "#1c1c1e";
+let _apListo = false;   // los escuchas de la vista previa se agregan una sola vez
+
+async function abrirApariencia() {
+    try {
+        const a = await api("/panel/apariencia");
+        document.getElementById("ap-nombre").value = a.nombre || "";
+        document.getElementById("ap-whatsapp").value = _whatsappBonito(a.whatsapp);
+        document.getElementById("ap-mensaje").value = a.mensaje_bienvenida || "";
+        document.getElementById("ap-instagram").value = a.instagram || "";
+        document.getElementById("ap-direccion").value = a.direccion || "";
+        document.getElementById("ap-plantilla").value = a.plantilla || "clasica";
+        document.getElementById("ap-tema").value = a.tema || "claro";
+        document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
+        document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
+        _pintarPreview();
+        if (!_apListo) {
+            CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
+            document.getElementById("ap-tema").addEventListener("change", _ajustarFondoAlTema);
+            _apListo = true;
+        }
+    } catch (e) {
+        mostrarToast(e.message, true);
+    }
+}
+
+function _whatsappBonito(numero) {   // "522281234567" -> "228 123 4567"
+    const d = String(numero || "").replace(/\D/g, "").slice(-10);
+    return d.length === 10 ? d.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3") : "";
+}
+
+// Al cambiar de tema, si el fondo sigue siendo el de fábrica del otro tema, se cambia al del nuevo.
+function _ajustarFondoAlTema() {
+    const campo = document.getElementById("ap-color-fondo");
+    const tema = document.getElementById("ap-tema").value;
+    if (tema === "oscuro" && campo.value.toLowerCase() === FONDO_CLARO) campo.value = FONDO_OSCURO;
+    if (tema === "claro" && campo.value.toLowerCase() === FONDO_OSCURO) campo.value = FONDO_CLARO;
+    _pintarPreview();
+}
+
+function _esClaro(hex) {   // ¿el color es claro? (para elegir texto negro o blanco encima)
+    const n = parseInt(hex.slice(1), 16);
+    const luz = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return luz > 0.55;
+}
+
+function _pintarPreview() {
+    const principal = document.getElementById("ap-color-principal").value;
+    const fondo = document.getElementById("ap-color-fondo").value;
+    const caja = document.getElementById("ap-preview");
+    caja.style.setProperty("--ap-principal", principal);
+    caja.style.setProperty("--ap-fondo", fondo);
+    caja.style.setProperty("--ap-texto", _esClaro(fondo) ? "#212529" : "#ffffff");
+    caja.style.setProperty("--ap-boton-texto", _esClaro(principal) ? "#212529" : "#ffffff");
+    document.getElementById("ap-prev-nombre").textContent = document.getElementById("ap-nombre").value.trim() || "Tu negocio";
+    document.getElementById("ap-prev-mensaje").textContent = document.getElementById("ap-mensaje").value.trim() || "Agenda tu cita en línea";
+}
+
+function _leerApariencia() {   // devuelve { datos } o { error }
+    const nombre = document.getElementById("ap-nombre").value.trim();
+    if (!nombre) return { error: "Escribe el nombre del negocio." };
+
+    let whatsapp = document.getElementById("ap-whatsapp").value.replace(/\D/g, "");
+    if (whatsapp.length === 12 && whatsapp.startsWith("52")) whatsapp = whatsapp.slice(2);
+    if (whatsapp && whatsapp.length !== 10) return { error: "El WhatsApp debe tener 10 dígitos." };
+
+    const texto = id => document.getElementById(id).value.trim() || null;
+    return {
+        datos: {
+            nombre,
+            whatsapp: whatsapp || null,
+            plantilla: document.getElementById("ap-plantilla").value,
+            tema: document.getElementById("ap-tema").value,
+            color_principal: document.getElementById("ap-color-principal").value,
+            color_fondo: document.getElementById("ap-color-fondo").value,
+            mensaje_bienvenida: texto("ap-mensaje"),
+            instagram: texto("ap-instagram"),
+            direccion: texto("ap-direccion"),
+        }
+    };
+}
+
+async function guardarApariencia() {
+    const { datos, error } = _leerApariencia();
+    if (error) { mostrarToast(error, true); return; }
+    const boton = document.getElementById("btn-guardar-apariencia");
+    boton.disabled = true;
+    try {
+        await api("/panel/apariencia", "PUT", datos);
+        document.getElementById("nombre-negocio").textContent = datos.nombre;   // el menú muestra el nombre nuevo
+        mostrarToast("Apariencia guardada");
+    } catch (e) {
+        mostrarToast(e.message, true);
+    } finally {
+        boton.disabled = false;
+    }
+}

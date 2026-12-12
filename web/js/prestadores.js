@@ -1,0 +1,109 @@
+// Pantalla de prestadores: lista, alta, edición, servicios que hace cada uno y activar/desactivar.
+let _prestadores = [];
+let _serviciosDePrestadores = [];   // todos los servicios del negocio (para las casillas del formulario)
+
+async function _traerServiciosParaPrestadores() {
+    _serviciosDePrestadores = await api("/panel/servicios");
+}
+
+async function cargarPrestadores() {
+    const lista = document.getElementById("prestadores-lista");
+    lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    try {
+        [_prestadores] = await Promise.all([api("/panel/prestadores"), _traerServiciosParaPrestadores()]);
+        lista.innerHTML = _htmlPrestadores();
+    } catch (e) {
+        lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+    }
+}
+
+function _nombresServicios(ids) {
+    const nombres = ids.map(id => _serviciosDePrestadores.find(s => s.id === id))
+        .filter(Boolean).map(s => esc(s.nombre));
+    return nombres.length ? nombres.join(", ") : "Sin servicios asignados";
+}
+
+function _htmlPrestadores() {
+    if (!_prestadores.length) return '<div class="vacio">Aún no tienes prestadores. Agrega el primero con el botón de arriba.</div>';
+    return _prestadores.map(p => `
+        <div class="tarjeta ${p.activo ? "" : "inactiva"}">
+            <div class="tarjeta-fila">
+                <div>
+                    <div class="tarjeta-titulo">${esc(p.nombre)}</div>
+                    <div class="tarjeta-detalle">${_nombresServicios(p.servicio_ids)}</div>
+                </div>
+                ${p.activo ? "" : '<span class="chip">Inactivo</span>'}
+            </div>
+            <div class="acciones">
+                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormPrestador(${p.id})">Editar</button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="alternarPrestador(${p.id})">${p.activo ? "Desactivar" : "Activar"}</button>
+            </div>
+        </div>`).join("");
+}
+
+// Sin id: prestador nuevo. Con id: edita ese prestador.
+async function abrirFormPrestador(id = null) {
+    try {
+        await _traerServiciosParaPrestadores();   // por si se creó un servicio hace un momento
+    } catch (e) {
+        mostrarToast(e.message, true);
+        return;
+    }
+    const p = id ? _prestadores.find(x => x.id === id) : null;
+    document.getElementById("prest-titulo").textContent = p ? "Editar prestador" : "Nuevo prestador";
+    document.getElementById("prest-id").value = p ? p.id : "";
+    document.getElementById("prest-nombre").value = p ? p.nombre : "";
+    document.getElementById("prest-activo").checked = p ? p.activo : true;
+    document.getElementById("prest-msg").textContent = "";
+    document.getElementById("btn-guardar-prestador").disabled = false;
+
+    const asignados = p ? p.servicio_ids : [];
+    document.getElementById("prest-servicios").innerHTML = _serviciosDePrestadores.length
+        ? _serviciosDePrestadores.map(s => `
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="prest-srv-${s.id}" value="${s.id}"
+                       ${asignados.includes(s.id) ? "checked" : ""}>
+                <label class="form-check-label" for="prest-srv-${s.id}">${esc(s.nombre)}${s.activo ? "" : " (inactivo)"}</label>
+            </div>`).join("")
+        : '<div class="text-muted small">Primero crea tus servicios en la pantalla Servicios.</div>';
+    abrirModal("modal-prestador");
+}
+
+async function guardarPrestador() {
+    const id = document.getElementById("prest-id").value;
+    const nombre = document.getElementById("prest-nombre").value.trim();
+    const activo = document.getElementById("prest-activo").checked;
+    const servicio_ids = [...document.querySelectorAll("#prest-servicios input:checked")].map(i => parseInt(i.value, 10));
+    const msg = document.getElementById("prest-msg");
+    const boton = document.getElementById("btn-guardar-prestador");
+
+    if (!nombre) { msg.textContent = "Escribe el nombre del prestador."; return; }
+
+    boton.disabled = true;
+    try {
+        const datos = { nombre, activo, servicio_ids };
+        if (id) await api(`/panel/prestadores/${id}`, "PUT", datos);
+        else await api("/panel/prestadores", "POST", datos);
+        cerrarModal("modal-prestador");
+        mostrarToast(id ? "Prestador actualizado" : "Prestador creado. Ahora ponle su horario en la pantalla Horarios");
+        cargarPrestadores();
+    } catch (e) {
+        msg.textContent = e.message;
+        boton.disabled = false;
+    }
+}
+
+// Los prestadores no se borran (sus citas viejas se conservan): se desactivan y dejan de recibir citas.
+async function alternarPrestador(id) {
+    const p = _prestadores.find(x => x.id === id);
+    if (!p) return;
+    if (p.activo && !confirm(`¿Desactivar a ${p.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
+    try {
+        await api(`/panel/prestadores/${id}`, "PUT",
+            { nombre: p.nombre, activo: !p.activo, servicio_ids: p.servicio_ids });
+        mostrarToast(p.activo ? "Prestador desactivado" : "Prestador activado");
+    } catch (e) {
+        mostrarToast(e.message, true);
+    }
+    cargarPrestadores();
+}
