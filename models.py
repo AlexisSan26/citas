@@ -55,6 +55,16 @@ class CitaNueva(BaseModel):
         return digitos
 
 
+class CitaPanel(CitaNueva):
+    """Cita que anota el dueño: el WhatsApp es opcional (cliente que llega sin cita)."""
+    cliente_telefono: str = ""
+
+    @field_validator("cliente_telefono")
+    @classmethod
+    def _limpiar_telefono(cls, v: str) -> str:
+        return CitaNueva._limpiar_telefono(v) if v.strip() else ""
+
+
 class Reprogramacion(BaseModel):
     fecha: date
     hora: HoraHHMM

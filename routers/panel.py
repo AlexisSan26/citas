@@ -4,16 +4,18 @@ nunca ve ni toca datos de otro negocio, aunque adivine ids.
 """
 import os
 import logging
+import secrets
 from urllib.parse import quote
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
+from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
-                    BloqueoNuevo, Apariencia)
+                    BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion)
 from helpers import _require_dueno
-from disponibilidad import ahora_mx
-from routers.publico import _hhmm
+from disponibilidad import ahora_mx, horas_libres, PASO_MIN
+from routers.publico import _hhmm, _duracion_servicio, NO_DISPONIBLE
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel")
@@ -63,6 +65,7 @@ def _fila_cita(c: dict) -> dict:
         "cliente_nombre": c['cliente_nombre'],
         "cliente_telefono": c['cliente_telefono'],
         "prestador_id": c['prestador_id'],
+        "servicio_id": c['servicio_id'],
         "prestador": c['prestador'],
         "servicio": c['servicio'],
         "precio": float(c['precio']),
@@ -72,7 +75,7 @@ def _fila_cita(c: dict) -> dict:
 
 SQL_CITAS = """
     SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado, c.cliente_nombre, c.cliente_telefono,
-           c.prestador_id, c.recordatorio_enviado, c.token,
+           c.prestador_id, c.servicio_id, c.recordatorio_enviado, c.token,
            p.nombre AS prestador, s.nombre AS servicio, s.precio
     FROM citas c
     JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
@@ -136,6 +139,106 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
         conexion.close()
 
 
+# ─── Agendar y mover citas desde el panel ─────────────────────────────────────
+# El dueño no necesita 30 min de anticipación: puede anotar el turno que ya está corriendo.
+ANTELACION_PANEL = 1 - PASO_MIN
+
+
+@router.get("/horas_libres")
+def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id: int | None = None,
+                       user: TokenData = Depends(get_current_user)):
+    """Con cita_id (al reprogramar), esa cita no cuenta como ocupada."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        duracion = _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+        return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
+                                      antelacion_min=ANTELACION_PANEL)}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/citas")
+def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        duracion = _duracion_servicio(cursor, user.id_negocio, datos.prestador_id, datos.servicio_id,
+                                      bloquear=True)
+        if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
+                                          antelacion_min=ANTELACION_PANEL):
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+        inicio = datetime.strptime(datos.hora, "%H:%M")
+        fin = inicio + timedelta(minutes=duracion)
+        cursor.execute("""
+            INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
+              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16)))
+        id_cita = cursor.lastrowid
+        conexion.commit()
+        return {"mensaje": "Cita agendada", "id": id_cita}
+    except IntegrityError:
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+    except HTTPException:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/citas/{id_cita}/reprogramar")
+def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData = Depends(get_current_user)):
+    """Mismo prestador y servicio, nueva fecha u hora."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        sql = "SELECT prestador_id, servicio_id, estado FROM citas WHERE id = %s AND negocio_id = %s"
+        cursor.execute(sql, (id_cita, user.id_negocio))
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        # Mismo orden de candados que la página pública: primero prestador, luego cita
+        duracion = _duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'],
+                                      bloquear=True)
+        cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
+        if cursor.fetchone()['estado'] != 'activa':
+            raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+        if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
+                                          excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+        inicio = datetime.strptime(datos.hora, "%H:%M")
+        fin = inicio + timedelta(minutes=duracion)
+        cursor.execute("UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0 "
+                       "WHERE id = %s", (datos.fecha, inicio.time(), fin.time(), id_cita))
+        conexion.commit()
+        return {"mensaje": "Cita reprogramada"}
+    except IntegrityError:
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+    except HTTPException:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
 # ─── Recordatorios ────────────────────────────────────────────────────────────
 @router.get("/recordatorios")
 def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_current_user)):
@@ -150,7 +253,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("SELECT nombre FROM negocios WHERE id = %s", (user.id_negocio,))
         negocio = cursor.fetchone()['nombre']
-        cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' ORDER BY c.hora_inicio",
+        cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> '' ORDER BY c.hora_inicio",
                        (user.id_negocio, dia))
         hoy = ahora_mx().date()
         cuando = "hoy" if dia == hoy else "mañana" if dia == hoy + timedelta(days=1) \

@@ -15,7 +15,8 @@ def _minutos(td: timedelta) -> int:
 
 
 def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
-                 excluir_cita_id: int | None = None) -> list[str]:
+                 excluir_cita_id: int | None = None,
+                 antelacion_min: int = ANTELACION_MIN) -> list[str]:
     """Horas de inicio disponibles ('HH:MM') para un prestador en una fecha.
 
     horario del día - bloqueos - citas activas. El cursor debe ser dictionary=True.
@@ -55,7 +56,7 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
         fin = min(b['fin'], fin_dia)
         ocupado.append((_minutos(ini - inicio_dia), _minutos(fin - inicio_dia)))
 
-    minimo = ahora.hour * 60 + ahora.minute + ANTELACION_MIN if fecha == hoy else None
+    minimo = ahora.hour * 60 + ahora.minute + antelacion_min if fecha == hoy else None
 
     libres = []
     for ini_rango, fin_rango in rangos:
