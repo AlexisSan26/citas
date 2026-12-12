@@ -141,3 +141,7 @@ input, select, textarea { font-size: 16px !important; }
     color: var(--ap-boton-texto, #fff); padding: .6rem 1.4rem;
     border-radius: 999px; font-weight: 600;
 }
+
+
+/* ───────── Mi enlace ───────── */
+.enlace-qr canvas, .enlace-qr img { width: 100%; max-width: 240px; height: auto; margin: 0 auto; }

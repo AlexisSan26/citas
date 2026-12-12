@@ -107,6 +107,7 @@ const PANTALLAS = {
     horarios:       ["Horarios", "abrirHorarios"],
     bloqueos:       ["Bloqueos", "abrirBloqueos"],
     apariencia:     ["Apariencia", "abrirApariencia"],
+    enlace:         ["Mi enlace", "abrirEnlace"],
 };
 
 function irA(nombre) {
