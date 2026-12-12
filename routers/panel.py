@@ -1,0 +1,519 @@
+"""
+Panel del dueño (Fase 3). Todo se filtra por el negocio del token: un dueño
+nunca ve ni toca datos de otro negocio, aunque adivine ids.
+"""
+import os
+import logging
+from urllib.parse import quote
+from datetime import date, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Query
+from database import conectar_bd
+from auth import get_current_user
+from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
+                    BloqueoNuevo, Apariencia)
+from helpers import _require_dueno
+from disponibilidad import ahora_mx
+from routers.publico import _hhmm
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/panel")
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+# ─── Helpers ──────────────────────────────────────────────────────────────────
+def _prestador_del_negocio(cursor, id_negocio: int, prestador_id: int):
+    cursor.execute("SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s", (prestador_id, id_negocio))
+    if not cursor.fetchone():
+        raise HTTPException(status_code=404, detail="Prestador no encontrado")
+
+
+def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
+    ids = list(set(servicio_ids))
+    if not ids:
+        return ids
+    cursor.execute(
+        f"SELECT COUNT(*) AS n FROM servicios WHERE negocio_id = %s AND id IN ({','.join(['%s'] * len(ids))})",
+        [id_negocio] + ids
+    )
+    if cursor.fetchone()['n'] != len(ids):
+        raise HTTPException(status_code=400, detail="Uno o más servicios no pertenecen a este negocio")
+    return ids
+
+
+def _guardar_servicios_prestador(cursor, prestador_id: int, servicio_ids: list[int]):
+    cursor.execute("DELETE FROM prestador_servicios WHERE prestador_id = %s", (prestador_id,))
+    for sid in servicio_ids:
+        cursor.execute("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)",
+                       (prestador_id, sid))
+
+
+def _a_minutos(hhmm: str) -> int:
+    h, m = hhmm.split(":")[:2]
+    return int(h) * 60 + int(m)
+
+
+def _fila_cita(c: dict) -> dict:
+    return {
+        "id": c['id'],
+        "fecha": c['fecha'].isoformat(),
+        "hora_inicio": _hhmm(c['hora_inicio']),
+        "hora_fin": _hhmm(c['hora_fin']),
+        "estado": c['estado'],
+        "cliente_nombre": c['cliente_nombre'],
+        "cliente_telefono": c['cliente_telefono'],
+        "prestador_id": c['prestador_id'],
+        "prestador": c['prestador'],
+        "servicio": c['servicio'],
+        "precio": float(c['precio']),
+        "recordatorio_enviado": bool(c['recordatorio_enviado']),
+    }
+
+
+SQL_CITAS = """
+    SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado, c.cliente_nombre, c.cliente_telefono,
+           c.prestador_id, c.recordatorio_enviado, c.token,
+           p.nombre AS prestador, s.nombre AS servicio, s.precio
+    FROM citas c
+    JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
+    JOIN servicios s ON s.id = c.servicio_id AND s.negocio_id = c.negocio_id
+    WHERE c.negocio_id = %s
+"""
+
+
+# ─── Agenda ───────────────────────────────────────────────────────────────────
+@router.get("/agenda")
+def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
+           prestador_id: int | None = None, user: TokenData = Depends(get_current_user)):
+    """Citas de `fecha` (hoy si no viene) y los `dias` siguientes, de todos los estados."""
+    _require_dueno(user)
+    desde = fecha or ahora_mx().date()
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        sql = SQL_CITAS + " AND c.fecha >= %s AND c.fecha < %s"
+        params = [user.id_negocio, desde, desde + timedelta(days=dias)]
+        if prestador_id:
+            sql += " AND c.prestador_id = %s"
+            params.append(prestador_id)
+        cursor.execute(sql + " ORDER BY c.fecha, c.hora_inicio, p.nombre", params)
+        return [_fila_cita(c) for c in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/citas/{id_cita}/estado")
+def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depends(get_current_user)):
+    """Cancelar, marcar «no llegó» o «completada». Una cita cancelada ya no se revive
+    (su hora pudo haberla tomado alguien más)."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT estado FROM citas WHERE id = %s AND negocio_id = %s FOR UPDATE",
+                       (id_cita, user.id_negocio))
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita['estado'] == 'cancelada':
+            raise HTTPException(status_code=409, detail="La cita ya estaba cancelada")
+        if datos.estado == 'cancelada' and cita['estado'] != 'activa':
+            raise HTTPException(status_code=409, detail="Solo se puede cancelar una cita activa")
+        cursor.execute("UPDATE citas SET estado = %s WHERE id = %s AND negocio_id = %s",
+                       (datos.estado, id_cita, user.id_negocio))
+        conexion.commit()
+        return {"mensaje": "Cita actualizada", "estado": datos.estado}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Recordatorios ────────────────────────────────────────────────────────────
+@router.get("/recordatorios")
+def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_current_user)):
+    """Citas activas del día con el enlace de WhatsApp y el mensaje ya escrito.
+    El dueño toca el botón, se abre WhatsApp y después marca «enviado»."""
+    _require_dueno(user)
+    dia = fecha or ahora_mx().date()
+    url_publica = os.getenv("URL_PUBLICA", "").rstrip("/")
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT nombre FROM negocios WHERE id = %s", (user.id_negocio,))
+        negocio = cursor.fetchone()['nombre']
+        cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' ORDER BY c.hora_inicio",
+                       (user.id_negocio, dia))
+        hoy = ahora_mx().date()
+        cuando = "hoy" if dia == hoy else "mañana" if dia == hoy + timedelta(days=1) \
+            else f"el {DIAS[dia.weekday()]} {dia.day:02d}/{dia.month:02d}"
+        resultado = []
+        for c in cursor.fetchall():
+            fila = _fila_cita(c)
+            mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
+                       f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
+            if url_publica:
+                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/cita?t={c['token']}"
+            fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
+            resultado.append(fila)
+        return resultado
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/recordatorios/{id_cita}/enviado")
+def marcar_recordatorio(id_cita: int, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("UPDATE citas SET recordatorio_enviado = 1 WHERE id = %s AND negocio_id = %s",
+                       (id_cita, user.id_negocio))
+        if cursor.rowcount == 0:
+            cursor.execute("SELECT 1 FROM citas WHERE id = %s AND negocio_id = %s", (id_cita, user.id_negocio))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="Cita no encontrada")
+        conexion.commit()
+        return {"mensaje": "Recordatorio marcado como enviado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Servicios ────────────────────────────────────────────────────────────────
+@router.get("/servicios")
+def listar_servicios(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, nombre, precio, duracion_min, activo FROM servicios "
+                       "WHERE negocio_id = %s ORDER BY activo DESC, nombre", (user.id_negocio,))
+        return [{**s, "precio": float(s['precio']), "activo": bool(s['activo'])} for s in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/servicios")
+def crear_servicio(datos: ServicioDatos, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("INSERT INTO servicios (negocio_id, nombre, precio, duracion_min, activo) "
+                       "VALUES (%s, %s, %s, %s, %s)",
+                       (user.id_negocio, datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo))
+        conexion.commit()
+        return {"mensaje": "Servicio creado", "id": cursor.lastrowid}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/servicios/{id_servicio}")
+def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData = Depends(get_current_user)):
+    """Para «borrar» un servicio se desactiva (activo=false): las citas viejas lo siguen usando."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s", (id_servicio, user.id_negocio))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Servicio no encontrado")
+        cursor.execute("UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
+                       "WHERE id = %s AND negocio_id = %s",
+                       (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
+                        id_servicio, user.id_negocio))
+        conexion.commit()
+        return {"mensaje": "Servicio actualizado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Prestadores ──────────────────────────────────────────────────────────────
+@router.get("/prestadores")
+def listar_prestadores(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, nombre, activo FROM prestadores WHERE negocio_id = %s "
+                       "ORDER BY activo DESC, nombre", (user.id_negocio,))
+        prestadores = cursor.fetchall()
+        cursor.execute("""
+            SELECT ps.prestador_id, ps.servicio_id FROM prestador_servicios ps
+            JOIN prestadores p ON p.id = ps.prestador_id
+            WHERE p.negocio_id = %s
+        """, (user.id_negocio,))
+        servicios = {}
+        for fila in cursor.fetchall():
+            servicios.setdefault(fila['prestador_id'], []).append(fila['servicio_id'])
+        return [{**p, "activo": bool(p['activo']), "servicio_ids": sorted(servicios.get(p['id'], []))}
+                for p in prestadores]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/prestadores")
+def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
+        cursor.execute("INSERT INTO prestadores (negocio_id, nombre, activo) VALUES (%s, %s, %s)",
+                       (user.id_negocio, datos.nombre.strip(), datos.activo))
+        prestador_id = cursor.lastrowid
+        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        conexion.commit()
+        return {"mensaje": "Prestador creado", "id": prestador_id}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al crear prestador")
+        raise HTTPException(status_code=500, detail="Error al crear prestador")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/prestadores/{prestador_id}")
+def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenData = Depends(get_current_user)):
+    """Para «borrar» un prestador se desactiva: sus citas viejas se conservan."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
+        cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
+                       (datos.nombre.strip(), datos.activo, prestador_id, user.id_negocio))
+        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        conexion.commit()
+        return {"mensaje": "Prestador actualizado"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al actualizar prestador")
+        raise HTTPException(status_code=500, detail="Error al actualizar prestador")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Horarios ─────────────────────────────────────────────────────────────────
+@router.get("/prestadores/{prestador_id}/horarios")
+def ver_horarios(prestador_id: int, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        cursor.execute("SELECT dia_semana, hora_inicio, hora_fin FROM horarios WHERE prestador_id = %s "
+                       "ORDER BY dia_semana, hora_inicio", (prestador_id,))
+        return [{"dia_semana": h['dia_semana'], "hora_inicio": _hhmm(h['hora_inicio']),
+                 "hora_fin": _hhmm(h['hora_fin'])} for h in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/prestadores/{prestador_id}/horarios")
+def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenData = Depends(get_current_user)):
+    """Reemplaza la semana completa. Un día sin rangos = descansa.
+    Se permiten turnos partidos (ej. 10–14 y 16–20), pero no que se enciman.
+    No toca citas ya agendadas: si quedan fuera del horario nuevo, el dueño decide."""
+    _require_dueno(user)
+    if len(rangos) > 50:
+        raise HTTPException(status_code=400, detail="Demasiados rangos de horario")
+    por_dia = {}
+    for r in rangos:
+        ini, fin = _a_minutos(r.hora_inicio), _a_minutos(r.hora_fin)
+        if fin <= ini:
+            raise HTTPException(status_code=400, detail=f"El {DIAS[r.dia_semana]}: la hora de salida debe ser después de la de entrada")
+        por_dia.setdefault(r.dia_semana, []).append((ini, fin))
+    for dia, lista in por_dia.items():
+        lista.sort()
+        if any(a[1] > b[0] for a, b in zip(lista, lista[1:])):
+            raise HTTPException(status_code=400, detail=f"El {DIAS[dia]} tiene horarios que se enciman")
+
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        cursor.execute("DELETE FROM horarios WHERE prestador_id = %s", (prestador_id,))
+        for r in rangos:
+            cursor.execute("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
+                           "VALUES (%s, %s, %s, %s)", (prestador_id, r.dia_semana, r.hora_inicio, r.hora_fin))
+        conexion.commit()
+        return {"mensaje": "Horario guardado"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al guardar horarios")
+        raise HTTPException(status_code=500, detail="Error al guardar horarios")
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Bloqueos ─────────────────────────────────────────────────────────────────
+@router.get("/bloqueos")
+def listar_bloqueos(user: TokenData = Depends(get_current_user)):
+    """Bloqueos que todavía no terminan."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT b.id, b.prestador_id, p.nombre AS prestador, b.inicio, b.fin, b.motivo
+            FROM bloqueos b JOIN prestadores p ON p.id = b.prestador_id
+            WHERE p.negocio_id = %s AND b.fin > %s
+            ORDER BY b.inicio
+        """, (user.id_negocio, ahora_mx()))
+        return [{**b, "inicio": b['inicio'].isoformat(timespec="minutes"),
+                 "fin": b['fin'].isoformat(timespec="minutes")} for b in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/bloqueos")
+def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_user)):
+    """Crea el bloqueo y avisa qué citas activas quedan dentro (no las cancela solo:
+    el dueño decide si las mueve o avisa al cliente)."""
+    _require_dueno(user)
+    inicio, fin = datos.inicio.replace(tzinfo=None), datos.fin.replace(tzinfo=None)
+    if fin <= inicio:
+        raise HTTPException(status_code=400, detail="El fin del bloqueo debe ser después del inicio")
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _prestador_del_negocio(cursor, user.id_negocio, datos.prestador_id)
+        cursor.execute("INSERT INTO bloqueos (prestador_id, inicio, fin, motivo) VALUES (%s, %s, %s, %s)",
+                       (datos.prestador_id, inicio, fin, (datos.motivo or "").strip() or None))
+        id_bloqueo = cursor.lastrowid
+        cursor.execute(SQL_CITAS + """
+            AND c.prestador_id = %s AND c.estado = 'activa'
+            AND TIMESTAMP(c.fecha, c.hora_inicio) < %s AND TIMESTAMP(c.fecha, c.hora_fin) > %s
+            ORDER BY c.fecha, c.hora_inicio
+        """, (user.id_negocio, datos.prestador_id, fin, inicio))
+        choques = [_fila_cita(c) for c in cursor.fetchall()]
+        conexion.commit()
+        return {"mensaje": "Bloqueo creado", "id": id_bloqueo, "citas_en_conflicto": choques}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.delete("/bloqueos/{id_bloqueo}")
+def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("""
+            DELETE b FROM bloqueos b JOIN prestadores p ON p.id = b.prestador_id
+            WHERE b.id = %s AND p.negocio_id = %s
+        """, (id_bloqueo, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
+        conexion.commit()
+        return {"mensaje": "Bloqueo eliminado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Apariencia ───────────────────────────────────────────────────────────────
+CAMPOS_APARIENCIA = ("nombre", "whatsapp", "plantilla", "tema", "color_principal", "color_fondo",
+                     "mensaje_bienvenida", "instagram", "direccion")
+
+
+@router.get("/apariencia")
+def ver_apariencia(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute(f"SELECT slug, logo_url, portada_url, {', '.join(CAMPOS_APARIENCIA)} "
+                       "FROM negocios WHERE id = %s", (user.id_negocio,))
+        return cursor.fetchone()
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/apariencia")
+def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_user)):
+    """El slug, el logo y la portada no se cambian aquí (el slug lo asigna el admin)."""
+    _require_dueno(user)
+    valores = datos.model_dump()
+    for campo in ("nombre", "mensaje_bienvenida", "instagram", "direccion"):
+        if isinstance(valores[campo], str):
+            valores[campo] = valores[campo].strip() or None
+    if not valores["nombre"]:
+        raise HTTPException(status_code=400, detail="El nombre del negocio es obligatorio")
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            f"UPDATE negocios SET {', '.join(f'{c} = %s' for c in CAMPOS_APARIENCIA)} WHERE id = %s",
+            [valores[c] for c in CAMPOS_APARIENCIA] + [user.id_negocio]
+        )
+        conexion.commit()
+        return {"mensaje": "Apariencia guardada"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+

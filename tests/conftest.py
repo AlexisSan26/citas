@@ -168,3 +168,34 @@ def fecha_futura():
     """Pasado mañana (hora de México): siempre en el futuro y dentro del horario."""
     from disponibilidad import ahora_mx
     return (ahora_mx().date() + timedelta(days=2)).isoformat()
+
+
+# ─── Usuarios del panel ───────────────────────────────────────────────────────
+def _crear_usuario(id_negocio, rol: str = "dueno") -> dict:
+    """Usuario directo por SQL y su JWT armado a mano (no hace falta pasar por /login)."""
+    from auth import SECRET_KEY, ALGORITHM
+    from jose import jwt
+    from datetime import datetime, timezone
+
+    email = f"u{next(_slugs)}@test.local"
+    id_usuario = _sql("INSERT INTO usuarios (negocio_id, email, password_hash, rol) VALUES (%s, %s, %s, %s)",
+                      (id_negocio, email, "$2b$12$hashfalsoparatest0000000000000000000000000000000000", rol))
+    token_version = _sql("SELECT token_version FROM usuarios WHERE id = %s", (id_usuario,), uno=True)["token_version"]
+    token = jwt.encode(
+        {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol, "token_version": token_version,
+         "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1)},
+        SECRET_KEY, algorithm=ALGORITHM,
+    )
+    return {"id_usuario": id_usuario, "headers": {"Authorization": f"Bearer {token}"}}
+
+
+@pytest.fixture
+def crear_usuario():
+    """Fábrica: crear_usuario(id_negocio, rol="dueno") -> dict con headers."""
+    return _crear_usuario
+
+
+@pytest.fixture
+def dueno(negocio):
+    """Dueño del fixture `negocio`."""
+    return _crear_usuario(negocio["id"])

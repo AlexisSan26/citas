@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
@@ -58,3 +58,62 @@ class CitaNueva(BaseModel):
 class Reprogramacion(BaseModel):
     fecha: date
     hora: HoraHHMM
+
+# ─── Modelos del panel del dueño ──────────────────────────────────────────────
+HoraHHMMSS = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d(:00)?$|^24:00(:00)?$")]
+ColorHex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class EstadoCita(BaseModel):
+    estado: Literal["cancelada", "no_llego", "completada"]
+
+
+class PrestadorDatos(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    activo: bool = True
+    servicio_ids: list[int] = []
+
+
+class ServicioDatos(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    precio: float = Field(ge=0, le=99999)
+    duracion_min: int = Field(ge=5, le=480, multiple_of=5)
+    activo: bool = True
+
+
+class RangoHorario(BaseModel):
+    dia_semana: int = Field(ge=0, le=6)  # 0 = lunes ... 6 = domingo
+    hora_inicio: HoraHHMMSS
+    hora_fin: HoraHHMMSS
+
+
+class BloqueoNuevo(BaseModel):
+    prestador_id: int = Field(gt=0)
+    inicio: datetime
+    fin: datetime
+    motivo: str | None = Field(default=None, max_length=120)
+
+
+class Apariencia(BaseModel):
+    nombre: str = Field(min_length=1, max_length=120)
+    whatsapp: str | None = None
+    plantilla: str = Field(default="clasica", pattern=r"^[a-z0-9_]{1,30}$")
+    tema: Literal["claro", "oscuro"] = "claro"
+    color_principal: ColorHex = "#b8891a"
+    color_fondo: ColorHex = "#ffffff"
+    mensaje_bienvenida: str | None = Field(default=None, max_length=255)
+    instagram: str | None = Field(default=None, max_length=60)
+    direccion: str | None = Field(default=None, max_length=200)
+
+    @field_validator("whatsapp")
+    @classmethod
+    def _limpiar_whatsapp(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        digitos = re.sub(r"\D", "", v)
+        if len(digitos) == 10:
+            digitos = "52" + digitos
+        if len(digitos) != 12 or not digitos.startswith("52"):
+            raise ValueError("El WhatsApp debe tener 10 dígitos")
+        return digitos
+

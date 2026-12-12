@@ -1,0 +1,237 @@
+"""
+Tests del panel del dueño (Fase 3): agenda, estados, recordatorios, servicios,
+prestadores, horarios, bloqueos, apariencia, roles y aislamiento entre negocios.
+"""
+from urllib.parse import unquote
+import pytest
+
+
+# ─── Helpers ──────────────────────────────────────────────────────────────────
+def _agendar(client, n, fecha, hora, servicio=None, nombre="Ana López"):
+    r = client.post(f"/publico/{n['slug']}/agendar", json={
+        "prestador_id": n["luis"], "servicio_id": servicio or n["corte"], "fecha": fecha,
+        "hora": hora, "cliente_nombre": nombre, "cliente_telefono": "2281112233"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _id_cita(sql, token):
+    return sql("SELECT id FROM citas WHERE token = %s", (token,), uno=True)["id"]
+
+
+# ─── Roles ────────────────────────────────────────────────────────────────────
+def test_sin_token_401(client):
+    assert client.get("/panel/agenda").status_code == 401
+
+
+@pytest.mark.parametrize("rol", ["admin", "prestador"])
+def test_solo_el_dueno_entra_al_panel(client, negocio, crear_usuario, rol):
+    usuario = crear_usuario(None if rol == "admin" else negocio["id"], rol)
+    assert client.get("/panel/agenda", headers=usuario["headers"]).status_code == 403
+
+
+# ─── Agenda y estados ─────────────────────────────────────────────────────────
+def test_agenda_muestra_las_citas_del_dia(client, negocio, dueno, fecha_futura):
+    _agendar(client, negocio, fecha_futura, "11:00")
+    _agendar(client, negocio, fecha_futura, "10:00", nombre="Beto")
+    r = client.get("/panel/agenda", params={"fecha": fecha_futura}, headers=dueno["headers"])
+    assert r.status_code == 200, r.text
+    citas = r.json()
+    assert [c["hora_inicio"] for c in citas] == ["10:00", "11:00"]
+    assert citas[0]["cliente_telefono"] == "2281112233" and citas[0]["prestador"] == "Luis"
+
+
+def test_cancelar_desde_el_panel_libera_la_hora(client, negocio, dueno, fecha_futura, sql):
+    token = _agendar(client, negocio, fecha_futura, "12:00")["token"]
+    id_cita = _id_cita(sql, token)
+    r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": "cancelada"}, headers=dueno["headers"])
+    assert r.status_code == 200, r.text
+    _agendar(client, negocio, fecha_futura, "12:00", nombre="Otro cliente")
+    # una cancelada no se revive
+    r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": "completada"}, headers=dueno["headers"])
+    assert r.status_code == 409
+
+
+def test_marcar_no_llego_y_completada(client, negocio, dueno, fecha_futura, sql):
+    id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
+    for estado in ("no_llego", "completada"):
+        r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": estado}, headers=dueno["headers"])
+        assert r.status_code == 200
+    assert client.put(f"/panel/citas/{id_cita}/estado", json={"estado": "activa"},
+                      headers=dueno["headers"]).status_code == 422
+
+
+# ─── Recordatorios ────────────────────────────────────────────────────────────
+def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("URL_PUBLICA", "https://citas.ejemplo.mx/")
+    token = _agendar(client, negocio, fecha_futura, "16:00")["token"]
+    cancelada = _agendar(client, negocio, fecha_futura, "17:00")["token"]
+    client.post(f"/cita/{cancelada}/cancelar")
+
+    r = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"])
+    assert r.status_code == 200, r.text
+    lista = r.json()
+    assert len(lista) == 1  # la cancelada no sale
+    url = lista[0]["whatsapp_url"]
+    assert url.startswith("https://wa.me/522281112233?text=")
+    texto = unquote(url.split("text=")[1])
+    assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
+    assert f"https://citas.ejemplo.mx/cita?t={token}" in texto
+
+    id_cita = _id_cita(sql, token)
+    assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200
+    lista = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()
+    assert lista[0]["recordatorio_enviado"] is True
+
+
+# ─── Servicios y prestadores ──────────────────────────────────────────────────
+def test_crud_servicio(client, negocio, dueno):
+    h = dueno["headers"]
+    r = client.post("/panel/servicios", json={"nombre": "Ceja", "precio": 50, "duracion_min": 15}, headers=h)
+    assert r.status_code == 200, r.text
+    sid = r.json()["id"]
+    r = client.put(f"/panel/servicios/{sid}", json={"nombre": "Ceja", "precio": 60, "duracion_min": 15,
+                                                     "activo": False}, headers=h)
+    assert r.status_code == 200
+    ceja = next(s for s in client.get("/panel/servicios", headers=h).json() if s["id"] == sid)
+    assert ceja["precio"] == 60 and ceja["activo"] is False
+
+
+@pytest.mark.parametrize("datos", [
+    {"nombre": "X", "precio": -1, "duracion_min": 30},
+    {"nombre": "X", "precio": 10, "duracion_min": 7},
+    {"nombre": "", "precio": 10, "duracion_min": 30},
+])
+def test_servicio_invalido(client, dueno, datos):
+    assert client.post("/panel/servicios", json=datos, headers=dueno["headers"]).status_code == 422
+
+
+def test_crear_prestador_con_servicios_y_agendar(client, negocio, dueno, fecha_futura):
+    h = dueno["headers"]
+    r = client.post("/panel/prestadores", json={"nombre": "Pepe", "servicio_ids": [negocio["combo"]]}, headers=h)
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+    pepe = next(p for p in client.get("/panel/prestadores", headers=h).json() if p["id"] == pid)
+    assert pepe["servicio_ids"] == [negocio["combo"]]
+
+    # sin horario todavía: no tiene horas libres
+    libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
+    assert libres == []
+    r = client.put(f"/panel/prestadores/{pid}/horarios", headers=h, json=[
+        {"dia_semana": d, "hora_inicio": "10:00", "hora_fin": "14:00"} for d in range(7)])
+    assert r.status_code == 200, r.text
+    libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
+    assert libres[0] == "10:00" and libres[-1] == "13:00"
+
+
+def test_desactivar_prestador_lo_quita_de_la_pagina(client, negocio, dueno, fecha_futura):
+    r = client.put(f"/panel/prestadores/{negocio['mario']}", headers=dueno["headers"],
+                   json={"nombre": "Mario", "activo": False, "servicio_ids": [negocio["corte"]]})
+    assert r.status_code == 200
+    r = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["mario"], "servicio_id": negocio["corte"], "fecha": fecha_futura})
+    assert r.status_code == 404
+
+
+# ─── Horarios ─────────────────────────────────────────────────────────────────
+def test_horario_partido_y_dia_de_descanso(client, negocio, dueno):
+    h = dueno["headers"]
+    rangos = [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
+              {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
+    assert client.put(f"/panel/prestadores/{negocio['luis']}/horarios", json=rangos, headers=h).status_code == 200
+    guardado = client.get(f"/panel/prestadores/{negocio['luis']}/horarios", headers=h).json()
+    assert guardado == [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
+                        {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
+
+
+@pytest.mark.parametrize("rangos", [
+    [{"dia_semana": 1, "hora_inicio": "14:00", "hora_fin": "10:00"}],
+    [{"dia_semana": 1, "hora_inicio": "10:00", "hora_fin": "15:00"},
+     {"dia_semana": 1, "hora_inicio": "14:00", "hora_fin": "18:00"}],
+])
+def test_horario_invalido_no_borra_el_anterior(client, negocio, dueno, rangos):
+    h = dueno["headers"]
+    url = f"/panel/prestadores/{negocio['luis']}/horarios"
+    antes = client.get(url, headers=h).json()
+    assert client.put(url, json=rangos, headers=h).status_code == 400
+    assert client.get(url, headers=h).json() == antes
+
+
+# ─── Bloqueos ─────────────────────────────────────────────────────────────────
+def test_bloqueo_avisa_citas_en_conflicto_y_quita_horas(client, negocio, dueno, fecha_futura):
+    h = dueno["headers"]
+    _agendar(client, negocio, fecha_futura, "19:30")
+    r = client.post("/panel/bloqueos", headers=h, json={
+        "prestador_id": negocio["luis"], "inicio": f"{fecha_futura}T19:00", "fin": f"{fecha_futura}T21:00",
+        "motivo": "El jueves salgo a las 7"})
+    assert r.status_code == 200, r.text
+    assert [c["hora_inicio"] for c in r.json()["citas_en_conflicto"]] == ["19:30"]
+    libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura}).json()["horas"]
+    assert "18:30" in libres and "19:00" not in libres
+
+    bloqueos = client.get("/panel/bloqueos", headers=h).json()
+    assert len(bloqueos) == 1
+    assert client.delete(f"/panel/bloqueos/{bloqueos[0]['id']}", headers=h).status_code == 200
+    assert client.get("/panel/bloqueos", headers=h).json() == []
+
+
+# ─── Apariencia ───────────────────────────────────────────────────────────────
+def test_apariencia(client, negocio, dueno):
+    h = dueno["headers"]
+    datos = {"nombre": "Barbería Nueva", "whatsapp": "228 123 4567", "tema": "oscuro",
+             "color_principal": "#112233", "color_fondo": "#000000", "instagram": "@nueva"}
+    assert client.put("/panel/apariencia", json=datos, headers=h).status_code == 200
+    guardado = client.get("/panel/apariencia", headers=h).json()
+    assert guardado["whatsapp"] == "522281234567"
+    assert guardado["tema"] == "oscuro" and guardado["slug"] == negocio["slug"]
+    malo = {**datos, "color_principal": "red; background:url(x)"}
+    assert client.put("/panel/apariencia", json=malo, headers=h).status_code == 422
+
+
+# ─── Aislamiento entre negocios ───────────────────────────────────────────────
+def test_un_dueno_no_toca_otro_negocio(client, crear_negocio, crear_usuario, fecha_futura, sql):
+    a, b = crear_negocio(), crear_negocio()
+    dueno_a = crear_usuario(a["id"])["headers"]
+    token_b = _agendar(client, b, fecha_futura, "10:00", nombre="Cliente de B")["token"]
+    cita_b = _id_cita(sql, token_b)
+
+    agenda_a = client.get("/panel/agenda", params={"fecha": fecha_futura}, headers=dueno_a).json()
+    assert agenda_a == []
+    assert client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno_a).json() == []
+
+    peticiones = [
+        ("put", f"/panel/citas/{cita_b}/estado", {"estado": "cancelada"}),
+        ("put", f"/panel/recordatorios/{cita_b}/enviado", None),
+        ("put", f"/panel/servicios/{b['corte']}", {"nombre": "Hackeado", "precio": 1, "duracion_min": 30}),
+        ("put", f"/panel/prestadores/{b['luis']}", {"nombre": "Hackeado", "servicio_ids": []}),
+        ("get", f"/panel/prestadores/{b['luis']}/horarios", None),
+        ("put", f"/panel/prestadores/{b['luis']}/horarios", []),
+        ("post", "/panel/bloqueos", {"prestador_id": b["luis"], "inicio": f"{fecha_futura}T09:00",
+                                     "fin": f"{fecha_futura}T21:00"}),
+    ]
+    for metodo, url, cuerpo in peticiones:
+        kwargs = {"headers": dueno_a}
+        if cuerpo is not None:
+            kwargs["json"] = cuerpo
+        r = getattr(client, metodo)(url, **kwargs)
+        assert r.status_code == 404, (metodo, url, r.status_code, r.text)
+
+    # A no puede asignarse servicios de B
+    r = client.post("/panel/prestadores", json={"nombre": "X", "servicio_ids": [b["corte"]]}, headers=dueno_a)
+    assert r.status_code == 400
+
+    # Bloqueo de B: A no lo ve ni lo borra
+    dueno_b = crear_usuario(b["id"])["headers"]
+    id_bloqueo = client.post("/panel/bloqueos", headers=dueno_b, json={
+        "prestador_id": b["luis"], "inicio": f"{fecha_futura}T20:00", "fin": f"{fecha_futura}T21:00"}).json()["id"]
+    assert client.get("/panel/bloqueos", headers=dueno_a).json() == []
+    assert client.delete(f"/panel/bloqueos/{id_bloqueo}", headers=dueno_a).status_code == 404
+
+    # Nada de B cambió
+    fila = sql("SELECT estado, recordatorio_enviado FROM citas WHERE id = %s", (cita_b,), uno=True)
+    assert (fila["estado"], fila["recordatorio_enviado"]) == ("activa", 0)
+    assert sql("SELECT nombre FROM servicios WHERE id = %s", (b["corte"],), uno=True)["nombre"] == "Corte"
+    assert sql("SELECT COUNT(*) AS n FROM horarios WHERE prestador_id = %s", (b["luis"],), uno=True)["n"] == 7
