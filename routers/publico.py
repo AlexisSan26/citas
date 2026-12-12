@@ -119,6 +119,53 @@ def _validar_cita_modificable(cita: dict):
         raise HTTPException(status_code=404, detail="Negocio no encontrado")
 
 
+@router.get("/publico/{slug}")
+@limiter.limit("60/minute")
+def info_negocio(request: Request, slug: str):
+    """Todo lo que necesita la página de citas para dibujarse: apariencia, servicios y prestadores activos."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        cursor.execute("""
+            SELECT nombre, tipo, whatsapp, plantilla, tema, color_principal, color_fondo,
+                   logo_url, portada_url, mensaje_bienvenida, instagram, direccion
+            FROM negocios WHERE id = %s
+        """, (negocio['id'],))
+        info = cursor.fetchone()
+
+        cursor.execute("SELECT id, nombre, precio, duracion_min FROM servicios "
+                       "WHERE negocio_id = %s AND activo = 1 ORDER BY nombre", (negocio['id'],))
+        servicios = [{**s, "precio": float(s['precio'])} for s in cursor.fetchall()]
+
+        cursor.execute("SELECT id, nombre FROM prestadores WHERE negocio_id = %s AND activo = 1 ORDER BY nombre",
+                       (negocio['id'],))
+        prestadores = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT ps.prestador_id, ps.servicio_id
+            FROM prestador_servicios ps
+            JOIN prestadores p ON p.id = ps.prestador_id
+            JOIN servicios s ON s.id = ps.servicio_id
+            WHERE p.negocio_id = %s AND p.activo = 1 AND s.activo = 1
+        """, (negocio['id'],))
+        hace = {}
+        for fila in cursor.fetchall():
+            hace.setdefault(fila['prestador_id'], []).append(fila['servicio_id'])
+
+        return {
+            **info,
+            "slug": slug,
+            "servicios": servicios,
+            "prestadores": [{**p, "servicio_ids": sorted(hace.get(p['id'], []))} for p in prestadores],
+        }
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 @router.get("/publico/{slug}/horas_libres")
 @limiter.limit("60/minute")

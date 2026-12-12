@@ -1,0 +1,103 @@
+// Página pública de citas, parte 2: el paso 5 (datos del cliente), agendar y la pantalla de «cita confirmada».
+// Usa las utilidades y el estado de cita.js (por eso se carga después).
+
+const _mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+// Filas del resumen de una cita (también la usa cita-mi-cita.js).
+function htmlResumen(c) {
+    const filas = [
+        ["Servicio", c.servicio],
+        ["Con", c.prestador],
+        ["Día", _mayuscula(fechaLarga(c.fecha))],
+        ["Hora", c.hora_fin ? `${hora12(c.hora_inicio)} – ${hora12(c.hora_fin)}` : hora12(c.hora_inicio)],
+        ["Precio", _dinero(c.precio)],
+    ];
+    if (c.cliente_nombre) filas.push(["A nombre de", c.cliente_nombre]);
+    return filas.map(([etiqueta, valor]) => `<div><span>${esc(etiqueta)}</span><span>${esc(valor)}</span></div>`).join("");
+}
+
+// ───────── Paso 5: datos ─────────
+function prepararDatos() {
+    const servicio = _negocio.servicios.find(s => s.id === _sel.servicio);
+    const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
+    $("resumen").innerHTML = htmlResumen({
+        servicio: servicio.nombre, prestador: prestador.nombre, fecha: _sel.fecha,
+        hora_inicio: _sel.hora, precio: servicio.precio,
+    });
+    $("msg-error").textContent = "";
+    _revelar("paso-datos");
+}
+
+function _telefonoValido(texto) {   // devuelve los 10 dígitos o null
+    let d = texto.replace(/\D/g, "");
+    if (d.length === 12 && d.startsWith("52")) d = d.slice(2);
+    return d.length === 10 ? d : null;
+}
+
+async function confirmar() {
+    const nombre = $("cli-nombre").value.trim().replace(/\s+/g, " ");
+    const telefono = _telefonoValido($("cli-telefono").value);
+    const error = $("msg-error");
+    error.textContent = "";
+
+    if (!_sel.hora) { error.textContent = "Elige primero la hora de tu cita."; return; }
+    if (nombre.length < 2) { error.textContent = "Escribe tu nombre."; return; }
+    if (!telefono) { error.textContent = "Escribe tu WhatsApp con 10 dígitos."; return; }
+
+    const boton = $("btn-confirmar");
+    boton.disabled = true;
+    boton.textContent = "Agendando…";
+    try {
+        const cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", {
+            prestador_id: _sel.prestador, servicio_id: _sel.servicio,
+            fecha: _sel.fecha, hora: _sel.hora,
+            cliente_nombre: nombre, cliente_telefono: telefono,
+        });
+        mostrarListo(cita);
+    } catch (e) {
+        if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
+        else error.textContent = e.message;
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Confirmar cita";
+    }
+}
+
+// Alguien tomó la hora mientras el cliente llenaba sus datos: se recargan las horas y elige otra.
+async function _horaOcupada(mensaje) {
+    _sel.hora = null;
+    _ocultarPasos("paso-datos");
+    let horas = [];
+    try { horas = await _traerHoras(_sel.fecha); } catch (e) { /* se muestra la lista vacía */ }
+    $("lista-horas").innerHTML = `<p class="error" style="grid-column: 1 / -1">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
+    $("paso-hora").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ───────── Cita confirmada ─────────
+function mostrarListo(cita) {
+    $("listo-resumen").innerHTML = htmlResumen(cita);
+
+    const boton = $("btn-whatsapp");
+    if (cita.whatsapp_negocio) {
+        const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.`;
+        boton.href = `https://wa.me/${cita.whatsapp_negocio}?text=${encodeURIComponent(texto)}`;
+        boton.classList.remove("oculto");
+    } else {
+        boton.classList.add("oculto");
+    }
+
+    // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.
+    $("listo-enlace").href = `${window.location.origin}${window.location.pathname}?t=${cita.token}`;
+    mostrarVista("vista-listo");
+}
+
+function agendarOtra() {
+    _sel.servicio = _sel.prestador = _sel.fecha = _sel.hora = null;
+    ["lista-servicios", "lista-prestadores", "tira-dias", "lista-horas"].forEach(id =>
+        $(id).querySelectorAll(".sel").forEach(e => e.classList.remove("sel")));
+    _ocultarPasos("paso-prestador", "paso-dia", "paso-hora", "paso-datos");
+    $("msg-error").textContent = "";
+    mostrarVista("vista-agendar");
+}
+
+$("cli-telefono").addEventListener("keydown", e => { if (e.key === "Enter") confirmar(); });

@@ -1,0 +1,261 @@
+// Página pública de citas, parte 1: arranque, apariencia del negocio y los pasos 1 a 4
+// (servicio, prestador, día y hora). Los pasos siguientes viven en cita-confirmar.js y cita-mi-cita.js.
+
+const API_URL = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+    ? "http://127.0.0.1:8000"
+    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
+        ? `http://${window.location.hostname}:8000`
+        : "https://PENDIENTE.onrender.com";  // Fase 6: la misma URL del servicio de citas en Render
+
+const DIAS_A_MOSTRAR = 14;
+let _slug = null;
+let _negocio = null;
+const _sel = { servicio: null, prestador: null, fecha: null, hora: null };
+let _horasReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
+
+// ───────── Utilidades ─────────
+function esc(texto) {
+    return String(texto ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+const $ = id => document.getElementById(id);
+const _dinero = n => Number(n).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const hoyMX = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });   // AAAA-MM-DD
+
+function sumarDias(fechaISO, n) {
+    const d = new Date(fechaISO + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+}
+
+function fechaLarga(fechaISO) {
+    return new Date(fechaISO + "T12:00:00Z")
+        .toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+function hora12(hhmm) {   // "17:30" -> "5:30 pm"
+    const [h, m] = hhmm.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
+}
+
+// Esta página es pública: no manda el token del panel ni ninguna credencial.
+async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
+    const opciones = { method: metodo };
+    if (cuerpo !== null) {
+        opciones.headers = { "Content-Type": "application/json" };
+        opciones.body = JSON.stringify(cuerpo);
+    }
+    let res;
+    try {
+        res = await fetch(`${API_URL}${ruta}`, opciones);
+    } catch (e) {
+        throw new Error("Sin conexión con el servidor. Revisa tu internet.");
+    }
+    const datos = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        const detalle = Array.isArray(datos.detail) ? datos.detail.map(d => d.msg).join(". ") : datos.detail;
+        throw new Error(detalle || "Algo salió mal. Intenta de nuevo.");
+    }
+    return datos;
+}
+
+// ───────── Vistas ─────────
+function mostrarVista(id) {
+    document.querySelectorAll(".vista").forEach(v => v.classList.remove("activa"));
+    $(id).classList.add("activa");
+    window.scrollTo(0, 0);
+}
+
+function mostrarError(texto) {
+    $("error-texto").textContent = texto;
+    mostrarVista("vista-error");
+}
+
+function _revelar(idPaso) {   // muestra un paso y baja hasta él (cómodo en el celular)
+    const paso = $(idPaso);
+    const estabaOculto = paso.classList.contains("oculto");
+    paso.classList.remove("oculto");
+    if (estabaOculto) paso.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function _ocultarPasos(...ids) {
+    ids.forEach(id => $(id).classList.add("oculto"));
+}
+
+function _marcar(contenedor, elemento) {
+    $(contenedor).querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+    elemento.classList.add("sel");
+}
+
+// ───────── Apariencia ─────────
+function _esClaro(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55;
+}
+
+function _urlSegura(url) {   // solo https o rutas del propio sitio
+    return typeof url === "string" && (url.startsWith("https://") || url.startsWith("/")) ? url : null;
+}
+
+function aplicarApariencia(n) {
+    const raiz = document.documentElement.style;
+    const fondoClaro = _esClaro(n.color_fondo);
+    raiz.setProperty("--principal", n.color_principal);
+    raiz.setProperty("--fondo", n.color_fondo);
+    raiz.setProperty("--texto", fondoClaro ? "#212529" : "#f5f5f5");
+    raiz.setProperty("--boton-texto", _esClaro(n.color_principal) ? "#212529" : "#ffffff");
+    raiz.colorScheme = fondoClaro ? "light" : "dark";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", n.color_principal);
+    document.title = `${n.nombre} · Agenda tu cita`;
+
+    $("nombre").textContent = n.nombre;
+    $("mensaje").textContent = n.mensaje_bienvenida || "Agenda tu cita en línea";
+
+    const logo = _urlSegura(n.logo_url);
+    if (logo) { $("logo").src = logo; $("logo").classList.remove("oculto"); }
+
+    const portada = _urlSegura(n.portada_url);
+    if (portada) {
+        $("portada").style.backgroundImage = `url("${encodeURI(portada)}")`;
+        $("cabecera").classList.add("con-portada");
+    }
+
+    const contacto = [];
+    if (n.direccion) {
+        contacto.push(`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.direccion)}" target="_blank" rel="noopener">📍 ${esc(n.direccion)}</a>`);
+    }
+    const instagram = (n.instagram || "").replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
+    if (instagram) {
+        contacto.push(`<a href="https://www.instagram.com/${instagram}" target="_blank" rel="noopener">Instagram @${esc(instagram)}</a>`);
+    }
+    if (n.whatsapp) {
+        contacto.push(`<a href="https://wa.me/${esc(n.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>`);
+    }
+    $("contacto").innerHTML = contacto.join("");
+    $("cabecera").classList.remove("oculto");
+}
+
+// ───────── Arranque ─────────
+function _leerUrl() {
+    const p = new URLSearchParams(window.location.search);
+    let slug = p.get("n");
+    if (!slug) {   // en producción la dirección será /nombre-del-negocio
+        const partes = window.location.pathname.split("/").filter(Boolean);
+        if (partes.length === 1 && !partes[0].includes(".")) slug = partes[0];
+    }
+    return { token: p.get("t"), slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
+}
+
+async function iniciarPagina() {
+    const { token, slug } = _leerUrl();
+    if (token) {   // enlace de «Mi cita» (cita-mi-cita.js)
+        if (typeof iniciarMiCita === "function") iniciarMiCita(token);
+        else mostrarError("Esta página no está disponible todavía.");
+        return;
+    }
+    if (!slug) { mostrarError("El enlace está incompleto. Pídele al negocio su enlace para agendar."); return; }
+    _slug = slug;
+    try {
+        _negocio = await apiPublica(`/publico/${slug}`);
+    } catch (e) {
+        mostrarError(e.message === "Negocio no encontrado"
+            ? "No encontramos este negocio. Revisa el enlace o pídele uno nuevo."
+            : e.message);
+        return;
+    }
+    aplicarApariencia(_negocio);
+    _pintarServicios();
+    mostrarVista("vista-agendar");
+}
+
+// ───────── Paso 1: servicio ─────────
+function _pintarServicios() {
+    if (!_negocio.servicios.length) {
+        $("lista-servicios").innerHTML = '<p class="suave">Este negocio todavía no tiene servicios disponibles para agendar.</p>';
+        return;
+    }
+    $("lista-servicios").innerHTML = _negocio.servicios.map(s => `
+        <button type="button" class="opcion" data-id="${s.id}" onclick="elegirServicio(${s.id}, this)">
+            <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
+            <span class="precio">${_dinero(s.precio)}</span>
+        </button>`).join("");
+}
+
+function elegirServicio(id, boton) {
+    _marcar("lista-servicios", boton);
+    _sel.servicio = id;
+    _sel.prestador = _sel.fecha = _sel.hora = null;
+    _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
+
+    const quienes = _negocio.prestadores.filter(p => p.servicio_ids.includes(id));
+    if (!quienes.length) {
+        $("lista-prestadores").innerHTML = '<p class="suave">Por ahora nadie atiende este servicio. Elige otro o escribe al negocio por WhatsApp.</p>';
+        _revelar("paso-prestador");
+        return;
+    }
+    $("lista-prestadores").innerHTML = quienes.map(p => `
+        <button type="button" class="opcion" data-id="${p.id}" onclick="elegirPrestador(${p.id}, this)">
+            <span><strong>${esc(p.nombre)}</strong></span>
+        </button>`).join("");
+    _revelar("paso-prestador");
+    if (quienes.length === 1) elegirPrestador(quienes[0].id, $("lista-prestadores").firstElementChild);   // solo hay uno: ya queda elegido
+}
+
+// ───────── Paso 2: prestador ─────────
+function elegirPrestador(id, boton) {
+    _marcar("lista-prestadores", boton);
+    _sel.prestador = id;
+    _sel.fecha = _sel.hora = null;
+    _ocultarPasos("paso-hora", "paso-datos");
+    _pintarDias("tira-dias", "elegirDia");
+    _revelar("paso-dia");
+}
+
+// ───────── Paso 3: día ─────────
+function _pintarDias(idTira, funcion) {
+    const hoy = hoyMX();
+    $(idTira).innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
+        const f = sumarDias(hoy, i);
+        const d = new Date(f + "T12:00:00Z");
+        const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
+        const mes = d.toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "");
+        return `<button type="button" class="dia" data-fecha="${f}" title="${esc(fechaLarga(f))}"
+                    onclick="${funcion}('${f}', this)"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
+    }).join("");
+}
+
+async function _traerHoras(fecha) {
+    return (await apiPublica(`/publico/${_slug}/horas_libres?prestador_id=${_sel.prestador}&servicio_id=${_sel.servicio}&fecha=${fecha}`)).horas;
+}
+
+function _htmlHoras(horas, funcion) {
+    if (!horas.length) return '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
+    return horas.map(h => `<button type="button" class="hora" data-hora="${h}" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
+}
+
+async function elegirDia(fecha, boton) {
+    _marcar("tira-dias", boton);
+    _sel.fecha = fecha;
+    _sel.hora = null;
+    _ocultarPasos("paso-datos");
+    const peticion = ++_horasReq;
+    $("lista-horas").innerHTML = '<p class="sin-horas">Buscando horas libres…</p>';
+    _revelar("paso-hora");
+    try {
+        const horas = await _traerHoras(fecha);
+        if (peticion !== _horasReq) return;
+        $("lista-horas").innerHTML = _htmlHoras(horas, "elegirHora");
+    } catch (e) {
+        if (peticion !== _horasReq) return;
+        $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+    }
+}
+
+// ───────── Paso 4: hora ─────────
+function elegirHora(hhmm, boton) {
+    _marcar("lista-horas", boton);
+    _sel.hora = hhmm;
+    if (typeof prepararDatos === "function") prepararDatos();   // paso 5: cita-confirmar.js
+}
+
+iniciarPagina();

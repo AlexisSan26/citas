@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda tu cita</title>
+    <meta name="theme-color" content="#ffffff">
+    <meta name="robots" content="noindex">
+    <link href="css/cita.css" rel="stylesheet">
+</head>
+<body>
+
+<noscript><p class="aviso-js">Necesitas activar JavaScript para agendar tu cita.</p></noscript>
+
+<!-- ───────── Cabecera del negocio (se llena con la apariencia que eligió el dueño) ───────── -->
+<header id="cabecera" class="oculto">
+    <div id="portada"></div>
+    <div class="cabecera-contenido">
+        <img id="logo" class="oculto" alt="Logo del negocio">
+        <h1 id="nombre"></h1>
+        <p id="mensaje"></p>
+        <div id="contacto" class="contacto"></div>
+    </div>
+</header>
+
+<main id="contenido">
+
+    <!-- ───────── Cargando / error ───────── -->
+    <section id="vista-cargando" class="vista activa">
+        <p class="centrado suave">Cargando…</p>
+    </section>
+
+    <section id="vista-error" class="vista">
+        <div class="caja centrado">
+            <h2>No pudimos abrir esta página</h2>
+            <p id="error-texto" class="suave"></p>
+        </div>
+    </section>
+
+    <!-- ───────── Agendar ───────── -->
+    <section id="vista-agendar" class="vista">
+
+        <div class="paso" id="paso-servicio">
+            <h2><span class="num">1</span> ¿Qué servicio quieres?</h2>
+            <div id="lista-servicios" class="opciones"></div>
+        </div>
+
+        <div class="paso oculto" id="paso-prestador">
+            <h2><span class="num">2</span> ¿Con quién?</h2>
+            <div id="lista-prestadores" class="opciones"></div>
+        </div>
+
+        <div class="paso oculto" id="paso-dia">
+            <h2><span class="num">3</span> ¿Qué día?</h2>
+            <div id="tira-dias" class="tira"></div>
+        </div>
+
+        <div class="paso oculto" id="paso-hora">
+            <h2><span class="num">4</span> ¿A qué hora?</h2>
+            <div id="lista-horas" class="horas"></div>
+        </div>
+
+        <div class="paso oculto" id="paso-datos">
+            <h2><span class="num">5</span> Tus datos</h2>
+            <div class="caja">
+                <div id="resumen" class="resumen"></div>
+                <label for="cli-nombre">Tu nombre</label>
+                <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" placeholder="Nombre y apellido">
+                <label for="cli-telefono">Tu WhatsApp (10 dígitos)</label>
+                <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="228 123 4567">
+                <p class="privacidad">Usamos tu nombre y tu WhatsApp solo para tu cita y para avisarte si hay algún cambio.</p>
+                <div id="msg-error" class="error" role="alert"></div>
+                <button type="button" id="btn-confirmar" class="boton" onclick="confirmar()">Confirmar cita</button>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- ───────── Cita confirmada ───────── -->
+    <section id="vista-listo" class="vista">
+        <div class="caja centrado">
+            <div class="palomita" aria-hidden="true">✓</div>
+            <h2>¡Tu cita está confirmada!</h2>
+            <div id="listo-resumen" class="resumen"></div>
+            <a id="btn-whatsapp" class="boton verde" href="#" target="_blank" rel="noopener">Avisar por WhatsApp</a>
+            <p class="suave">Guarda este enlace: con él puedes cancelar o cambiar la hora de tu cita.</p>
+            <a id="listo-enlace" class="boton secundario" href="#">Ver o cambiar mi cita</a>
+            <button type="button" class="boton-texto" onclick="agendarOtra()">Agendar otra cita</button>
+        </div>
+    </section>
+
+    <!-- ───────── Mi cita (se abre con el enlace ?t=...) ───────── -->
+    <section id="vista-cita" class="vista">
+        <div class="caja">
+            <h2>Tu cita</h2>
+            <div id="cita-estado" class="chip"></div>
+            <div id="cita-resumen" class="resumen"></div>
+            <div id="cita-acciones" class="acciones">
+                <button type="button" class="boton secundario" onclick="abrirReprogramar()">Cambiar la hora</button>
+                <button type="button" class="boton peligro" onclick="cancelarMiCita()">Cancelar mi cita</button>
+            </div>
+            <p id="cita-msg" class="suave" role="status"></p>
+        </div>
+
+        <div id="bloque-reprogramar" class="caja oculto">
+            <h2>Elige el nuevo día y hora</h2>
+            <div id="rep-tira-dias" class="tira"></div>
+            <div id="rep-lista-horas" class="horas"></div>
+            <div id="rep-error" class="error" role="alert"></div>
+            <button type="button" id="btn-reprogramar" class="boton" onclick="confirmarReprogramar()">Confirmar el cambio</button>
+        </div>
+    </section>
+
+</main>
+
+<footer id="pie">
+    <span>Agenda Ya</span>
+</footer>
+
+<script src="js/cita.js"></script>
+<script src="js/cita-confirmar.js"></script>
+</body>
+</html>
