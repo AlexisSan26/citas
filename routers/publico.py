@@ -246,6 +246,28 @@ def ver_cita(request: Request, token: str = TokenCita):
             cursor.close()
         conexion.close()
 
+@router.get("/cita/{token}/horas_libres")
+@limiter.limit("60/minute")
+def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCita):
+    """Horas libres para cambiar una cita: mismo prestador y servicio, y la propia
+    cita no cuenta como ocupada (así se puede mover media hora dentro del mismo horario)."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cita = _cita_por_token(cursor, token)
+        _validar_cita_modificable(cita)
+        duracion = _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])
+        return {
+            "fecha": fecha.isoformat(),
+            "duracion_min": duracion,
+            "horas": horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id']),
+        }
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
 
 @router.post("/cita/{token}/cancelar")
 @limiter.limit("10/minute")

@@ -1,0 +1,144 @@
+// Página pública de citas, parte 3: «Mi cita». Se abre con el enlace ?t=<token> que recibe el cliente.
+// Desde aquí puede ver su cita, cancelarla o cambiar el día y la hora.
+// Usa las utilidades de cita.js y htmlResumen() de cita-confirmar.js (por eso se carga al final).
+
+let _token = null;
+let _cita = null;
+const _rep = { fecha: null, hora: null };
+let _repReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
+
+const ESTADOS = { activa: "Cita activa", cancelada: "Cita cancelada", no_llego: "No asististe", completada: "Cita completada" };
+
+async function iniciarMiCita(token) {
+    _token = token;
+    try {
+        _cita = await apiPublica(`/cita/${token}`);
+    } catch (e) {
+        mostrarError(e.message === "Cita no encontrada"
+            ? "No encontramos esta cita. Revisa que el enlace esté completo."
+            : e.message);
+        return;
+    }
+    _slug = _cita.slug;
+    try {   // con los colores y el nombre del negocio; si no se pueden cargar, la cita se muestra igual
+        _negocio = await apiPublica(`/publico/${_slug}`);
+        aplicarApariencia(_negocio);
+    } catch (e) { /* sin apariencia */ }
+    _pintarMiCita();
+    mostrarVista("vista-cita");
+}
+
+function _yaEmpezo(c) {   // la hora de la cita ya pasó (hora de México)
+    const ahora = new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" });   // AAAA-MM-DD HH:MM:SS
+    return `${c.fecha} ${c.hora_inicio}` <= ahora.slice(0, 16);
+}
+
+function _mensajeCita(texto, esError = false) {
+    const el = $("cita-msg");
+    el.textContent = texto;
+    el.className = esError ? "error" : "suave";
+}
+
+function _pintarMiCita() {
+    const c = _cita;
+    $("cita-estado").textContent = ESTADOS[c.estado] || c.estado;
+    $("cita-estado").className = `chip chip-${c.estado}`;
+    $("cita-resumen").innerHTML = htmlResumen(c);
+
+    const modificable = c.estado === "activa" && !_yaEmpezo(c);
+    $("cita-acciones").classList.toggle("oculto", !modificable);
+    if (!modificable) $("bloque-reprogramar").classList.add("oculto");
+
+    if (c.estado === "cancelada") {
+        _mensajeCita("Esta cita fue cancelada y su hora quedó libre.");
+    } else if (c.estado === "activa" && !modificable) {
+        _mensajeCita("Esta cita ya pasó, por eso ya no se puede cambiar.");
+    } else if (c.estado !== "activa") {
+        _mensajeCita("");
+    }
+
+    // Si la cita ya no sirve, se ofrece agendar una nueva
+    if (!modificable) {
+        const nueva = `${window.location.pathname}?n=${encodeURIComponent(c.slug)}`;
+        if (!$("cita-nueva")) {
+            $("cita-msg").insertAdjacentHTML("afterend",
+                `<a id="cita-nueva" class="boton" href="${esc(nueva)}">Agendar una nueva cita</a>`);
+        }
+    } else if ($("cita-nueva")) {
+        $("cita-nueva").remove();
+    }
+}
+
+// ───────── Cancelar ─────────
+async function cancelarMiCita() {
+    if (!confirm("¿Seguro que quieres cancelar tu cita? Esta hora quedará libre para otros clientes.")) return;
+    try {
+        _cita = await apiPublica(`/cita/${_token}/cancelar`, "POST");
+        _pintarMiCita();
+        _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
+    } catch (e) {
+        _mensajeCita(e.message, true);
+    }
+}
+
+// ───────── Cambiar la hora ─────────
+function abrirReprogramar() {
+    _rep.fecha = _rep.hora = null;
+    $("rep-error").textContent = "";
+    $("rep-lista-horas").innerHTML = '<p class="sin-horas">Elige un día para ver las horas libres.</p>';
+    _pintarDias("rep-tira-dias", "elegirDiaRep");
+    $("bloque-reprogramar").classList.remove("oculto");
+    $("bloque-reprogramar").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function elegirDiaRep(fecha, boton) {
+    _marcar("rep-tira-dias", boton);
+    _rep.fecha = fecha;
+    _rep.hora = null;
+    $("rep-error").textContent = "";
+    const peticion = ++_repReq;
+    $("rep-lista-horas").innerHTML = '<p class="sin-horas">Buscando horas libres…</p>';
+    try {
+        const r = await apiPublica(`/cita/${_token}/horas_libres?fecha=${fecha}`);
+        if (peticion !== _repReq) return;
+        $("rep-lista-horas").innerHTML = _htmlHoras(r.horas, "elegirHoraRep");
+    } catch (e) {
+        if (peticion !== _repReq) return;
+        $("rep-lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+    }
+}
+
+function elegirHoraRep(hhmm, boton) {
+    _marcar("rep-lista-horas", boton);
+    _rep.hora = hhmm;
+    $("rep-error").textContent = "";
+}
+
+async function confirmarReprogramar() {
+    const error = $("rep-error");
+    error.textContent = "";
+    if (!_rep.fecha || !_rep.hora) { error.textContent = "Elige el nuevo día y la nueva hora."; return; }
+
+    const boton = $("btn-reprogramar");
+    boton.disabled = true;
+    boton.textContent = "Guardando…";
+    try {
+        _cita = await apiPublica(`/cita/${_token}/reprogramar`, "POST", { fecha: _rep.fecha, hora: _rep.hora });
+        $("bloque-reprogramar").classList.add("oculto");
+        _pintarMiCita();
+        _mensajeCita("Listo, cambiamos tu cita. Te esperamos.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+        error.textContent = e.message;
+        if (e.message.startsWith("Esa hora ya no está disponible")) {   // alguien la tomó: se recargan las horas de ese día
+            _rep.hora = null;
+            try {
+                const r = await apiPublica(`/cita/${_token}/horas_libres?fecha=${_rep.fecha}`);
+                $("rep-lista-horas").innerHTML = _htmlHoras(r.horas, "elegirHoraRep");
+            } catch (e2) { /* la lista queda como estaba */ }
+        }
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Confirmar el cambio";
+    }
+}

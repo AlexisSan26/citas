@@ -258,4 +258,5 @@ function elegirHora(hhmm, boton) {
     if (typeof prepararDatos === "function") prepararDatos();   // paso 5: cita-confirmar.js
 }
 
-iniciarPagina();
+// Espera a que carguen todos los scripts de la página (cita-confirmar.js y cita-mi-cita.js)
+document.addEventListener("DOMContentLoaded", iniciarPagina);
