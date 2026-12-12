@@ -2,7 +2,7 @@ const API_URL = window.location.hostname === "127.0.0.1" || window.location.host
     ? "http://127.0.0.1:8000"
     : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
         ? `http://${window.location.hostname}:8000`
-        : "https://PENDIENTE.onrender.com";  // Fase 6: pon aquí la URL del servicio de citas en Render
+        : "https://agenda-ya-api.onrender.com";
 
 const TOKEN_KEY = "citas_token";
 
