@@ -1,0 +1,50 @@
+const API_URL = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+    ? "http://127.0.0.1:8000"
+    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
+        ? `http://${window.location.hostname}:8000`
+        : "https://PENDIENTE.onrender.com";  // Fase 6: pon aquí la URL del servicio de citas en Render
+
+const TOKEN_KEY = "citas_token";
+
+// Agrega el token a cada petición al API (menos el login) y cierra la sesión si expiró.
+const originalFetch = window.fetch;
+window.fetch = async (url, options = {}) => {
+    if (typeof url === "string" && url.startsWith(API_URL) && !url.includes("/login")) {
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (token) {
+            options.headers = { ...options.headers, "Authorization": `Bearer ${token}` };
+        }
+    }
+    const res = await originalFetch(url, options);
+    if (res.status === 401 && typeof url === "string" && !url.includes("/login")) {
+        if (typeof cerrarSesion === "function") cerrarSesion();
+        throw new Error("Sesión expirada");
+    }
+    return res;
+};
+
+// Atajo para el panel: devuelve el JSON o lanza un Error con el mensaje del servidor.
+async function api(ruta, metodo = "GET", cuerpo = null) {
+    const opciones = { method: metodo };
+    if (cuerpo !== null) {
+        opciones.headers = { "Content-Type": "application/json" };
+        opciones.body = JSON.stringify(cuerpo);
+    }
+    let res;
+    try {
+        res = await fetch(`${API_URL}${ruta}`, opciones);
+    } catch (e) {
+        if (e.message === "Sesión expirada") throw e;
+        throw new Error("Sin conexión con el servidor");
+    }
+    const datos = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        // 422 trae una lista de errores; los demás traen un texto en "detail"
+        const detalle = Array.isArray(datos.detail)
+            ? datos.detail.map(d => d.msg).join(". ")
+            : datos.detail;
+        throw new Error(detalle || "Algo salió mal");
+    }
+    return datos;
+}

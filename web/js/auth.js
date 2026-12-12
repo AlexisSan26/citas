@@ -1,0 +1,161 @@
+// ───────── Utilidades compartidas por todas las pantallas ─────────
+function esc(texto) {
+    return String(texto ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function hoyMX() {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });  // AAAA-MM-DD
+}
+
+function sumarDias(fechaISO, n) {
+    const d = new Date(fechaISO + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+}
+
+function fechaLarga(fechaISO) {
+    return new Date(fechaISO + "T12:00:00Z")
+        .toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+let _timerToast = null;
+function mostrarToast(mensaje, esError = false) {
+    const el = document.getElementById("toast");
+    el.textContent = mensaje;
+    el.className = "visible" + (esError ? " error" : "");
+    clearTimeout(_timerToast);
+    _timerToast = setTimeout(() => { el.className = ""; }, 3000);
+}
+
+function abrirModal(id) { document.getElementById(id).style.display = "flex"; }
+function cerrarModal(id) { document.getElementById(id).style.display = "none"; }
+
+// ───────── Sesión ─────────
+function rolDelToken() {
+    try {
+        const payload = localStorage.getItem(TOKEN_KEY).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        return JSON.parse(atob(payload)).rol || null;
+    } catch (e) { return null; }
+}
+
+function mostrarLogin() {
+    document.getElementById("pantalla-login").classList.remove("oculto");
+    document.getElementById("login-pass").value = "";
+}
+
+function cerrarSesion() {
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    cerrarMenu();
+    mostrarLogin();
+}
+
+async function iniciarSesion(evento) {
+    evento.preventDefault();
+    const email = document.getElementById("login-email").value.trim();
+    const password = document.getElementById("login-pass").value;
+    const msg = document.getElementById("login-msg");
+    const boton = document.getElementById("btn-login");
+    msg.textContent = "";
+    boton.disabled = true;
+    try {
+        const res = await originalFetch(`${API_URL}/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password })
+        });
+        if (res.status === 429) { msg.textContent = "Demasiados intentos. Espera un minuto."; return; }
+        if (!res.ok) { msg.textContent = "Correo o contraseña incorrectos."; return; }
+        const datos = await res.json();
+        if (datos.rol !== "dueno") {
+            msg.textContent = "Este panel es solo para el dueño del negocio.";
+            return;
+        }
+        localStorage.setItem(TOKEN_KEY, datos.access_token);
+        await iniciarPanel();
+    } catch (e) {
+        msg.textContent = "No se pudo conectar con el servidor.";
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+async function iniciarPanel() {
+    if (!localStorage.getItem(TOKEN_KEY) || rolDelToken() !== "dueno") { mostrarLogin(); return; }
+    try {
+        const yo = await api("/yo");
+        document.getElementById("nombre-negocio").textContent = yo.nombre_negocio;
+    } catch (e) {
+        mostrarLogin();
+        return;
+    }
+    document.getElementById("pantalla-login").classList.add("oculto");
+    let pantalla = "agenda";
+    try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}
+    irA(document.getElementById("pantalla-" + pantalla) ? pantalla : "agenda");
+}
+
+// ───────── Menú y pantallas ─────────
+function toggleMenu() { document.getElementById("menu-lateral").classList.toggle("abierto"); }
+function cerrarMenu() { document.getElementById("menu-lateral").classList.remove("abierto"); }
+
+// pantalla -> [título, función de su archivo que la carga]
+const PANTALLAS = {
+    agenda:         ["Agenda", "abrirAgenda"],
+    recordatorios:  ["Recordatorios", "abrirRecordatorios"],
+    servicios:      ["Servicios", "cargarServicios"],
+    prestadores:    ["Prestadores", "cargarPrestadores"],
+    horarios:       ["Horarios", "abrirHorarios"],
+    bloqueos:       ["Bloqueos", "abrirBloqueos"],
+    apariencia:     ["Apariencia", "abrirApariencia"],
+};
+
+function irA(nombre) {
+    const [titulo, cargador] = PANTALLAS[nombre];
+    document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
+    document.getElementById("pantalla-" + nombre).classList.add("activa");
+    document.querySelectorAll(".menu-item").forEach(b => b.classList.remove("activo"));
+    const botonMenu = document.getElementById("menu-" + nombre);
+    if (botonMenu) botonMenu.classList.add("activo");
+    document.getElementById("titulo-pantalla").textContent = titulo;
+    try { localStorage.setItem("citas_pantalla", nombre); } catch (e) {}
+    cerrarMenu();
+    window.scrollTo(0, 0);
+    if (typeof window[cargador] === "function") window[cargador]();  // los archivos de cada pantalla llegan en los siguientes pasos
+}
+
+// ───────── Cambiar contraseña ─────────
+function abrirCambiarPassword() {
+    cerrarMenu();
+    ["pwd-actual", "pwd-nueva", "pwd-repetir"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("pwd-msg").textContent = "";
+    document.getElementById("btn-guardar-pwd").disabled = false;
+    abrirModal("modal-pwd");
+}
+
+async function guardarCambiarPassword() {
+    const actual = document.getElementById("pwd-actual").value;
+    const nueva = document.getElementById("pwd-nueva").value;
+    const repetir = document.getElementById("pwd-repetir").value;
+    const msg = document.getElementById("pwd-msg");
+    const boton = document.getElementById("btn-guardar-pwd");
+    msg.textContent = "";
+
+    if (!actual || !nueva || !repetir) { msg.textContent = "Completa los tres campos."; return; }
+    if (nueva.length < 6) { msg.textContent = "La contraseña nueva debe tener al menos 6 caracteres."; return; }
+    if (nueva.length > 72) { msg.textContent = "La contraseña nueva es demasiado larga (máximo 72)."; return; }
+    if (nueva !== repetir) { msg.textContent = "Las contraseñas nuevas no coinciden."; return; }
+
+    boton.disabled = true;
+    try {
+        const datos = await api("/yo/password", "PUT", { password_actual: actual, password_nueva: nueva });
+        if (datos.access_token) localStorage.setItem(TOKEN_KEY, datos.access_token);  // la sesión sigue viva con el token nuevo
+        cerrarModal("modal-pwd");
+        mostrarToast("Contraseña actualizada");
+    } catch (e) {
+        msg.textContent = e.message;
+        boton.disabled = false;
+    }
+}
+
+// ───────── Arranque ─────────
+iniciarPanel();
