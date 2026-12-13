@@ -9,7 +9,7 @@ async function abrirEnlace() {
     try {
         const yo = await api("/yo");
         _slugEnlace = yo.slug;
-        const url = new URL(`cita.html?n=${encodeURIComponent(yo.slug)}`, window.location.href).href;
+        const url = urlDeNegocio(yo.slug);
         campo.value = url;
         if (typeof QRCode === "undefined") {   // no cargó la librería: el enlace sigue sirviendo
             caja.textContent = "No se pudo generar el QR. Revisa tu internet y recarga.";

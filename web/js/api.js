@@ -6,6 +6,15 @@ const API_URL = window.location.hostname === "127.0.0.1" || window.location.host
 
 const TOKEN_KEY = "citas_token";
 
+// Dirección pública de un negocio: /elfilo en producción, cita.html?n=elfilo al probar en local o por la red local.
+function urlDeNegocio(slug) {
+    const h = window.location.hostname;
+    const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    return local
+        ? new URL(`cita.html?n=${encodeURIComponent(slug)}`, window.location.href).href
+        : `${window.location.origin}/${encodeURIComponent(slug)}`;
+}
+
 // Agrega el token a cada petición al API (menos el login) y cierra la sesión si expiró.
 const originalFetch = window.fetch;
 window.fetch = async (url, options = {}) => {
