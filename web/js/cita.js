@@ -7,6 +7,18 @@ const API_URL = window.location.hostname === "127.0.0.1" || window.location.host
         ? `http://${window.location.hostname}:8000`
         : "https://agenda-ya-api.onrender.com";
 
+// Dirección pública de un negocio: /elfilo en producción, cita.html?n=elfilo al probar en local o por la red local.
+function urlDeNegocio(slug) {
+    const h = window.location.hostname;
+    const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    return local
+        ? new URL(`cita.html?n=${encodeURIComponent(slug)}`, window.location.href).href
+        : `${window.location.origin}/${encodeURIComponent(slug)}`;
+}
+
+// Nombres que no pueden ser un negocio (rutas del sitio). Deben coincidir con functions/[slug].js
+const SLUGS_RESERVADOS = ["panel", "cita", "index", "admin", "api", "css", "js", "static", "assets"];
+
 const DIAS_A_MOSTRAR = 14;
 let _slug = null;
 let _negocio = null;
@@ -141,7 +153,7 @@ function _leerUrl() {
     let slug = p.get("n");
     if (!slug) {   // en producción la dirección será /nombre-del-negocio
         const partes = window.location.pathname.split("/").filter(Boolean);
-        if (partes.length === 1 && !partes[0].includes(".")) slug = partes[0];
+        if (partes.length === 1 && !partes[0].includes(".") && !SLUGS_RESERVADOS.includes(partes[0].toLowerCase())) slug = partes[0];
     }
     return { token: p.get("t"), slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
 }
