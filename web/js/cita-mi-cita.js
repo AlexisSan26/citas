@@ -59,7 +59,7 @@ function _pintarMiCita() {
 
     // Si la cita ya no sirve, se ofrece agendar una nueva
     if (!modificable) {
-        const nueva = urlDeNegocio(c.slug);
+        const nueva = `${window.location.pathname}?n=${encodeURIComponent(c.slug)}`;
         if (!$("cita-nueva")) {
             $("cita-msg").insertAdjacentHTML("afterend",
                 `<a id="cita-nueva" class="boton" href="${esc(nueva)}">Agendar una nueva cita</a>`);
