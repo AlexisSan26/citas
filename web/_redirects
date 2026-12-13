@@ -1,6 +1,0 @@
-# Cloudflare Pages: dirección corta por negocio.
-# /elfilo  ->  sirve cita.html sin cambiar la URL (200 = reescritura, no redirección).
-# /panel y /cita ya existen como archivos (panel.html, cita.html) y se sirven solos;
-# cita.js además ignora los nombres reservados por si alguno cayera aquí.
-/:slug/   /:slug   301
-/:slug    /cita.html   200
