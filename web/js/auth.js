@@ -86,6 +86,7 @@ async function iniciarPanel() {
         const yo = await api("/yo");
         document.getElementById("nombre-negocio").textContent = yo.nombre_negocio;
         document.title = `${yo.nombre_negocio} · Agenda Ya`;
+        ponerNegocioEnDireccion(yo.slug);
     } catch (e) {
         mostrarLogin();
         return;
@@ -94,6 +95,16 @@ async function iniciarPanel() {
     let pantalla = "agenda";
     try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}
     irA(document.getElementById("pantalla-" + pantalla) ? pantalla : "agenda");
+}
+
+// En producción la barra de direcciones muestra /negocio/nombre-del-negocio.
+// En local o por la red local no se toca: ahí no existe la Function de Cloudflare.
+function ponerNegocioEnDireccion(slug) {
+    const h = window.location.hostname;
+    const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    if (local || !slug) return;
+    const ruta = `/negocio/${encodeURIComponent(slug)}`;
+    if (window.location.pathname !== ruta) history.replaceState(null, "", ruta);
 }
 
 // ───────── Menú y pantallas ─────────

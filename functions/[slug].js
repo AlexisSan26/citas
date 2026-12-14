@@ -3,7 +3,7 @@
 // Todo lo demás (/panel, /cita, /index, /css, /js, archivos con punto) se sirve normal.
 // La lista RESERVADOS debe coincidir con SLUGS_RESERVADOS en web/js/cita.js.
 
-const RESERVADOS = ["panel", "cita", "index", "admin", "api", "css", "js", "static", "assets"];
+const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets"];
 
 export async function onRequest(context) {
     const { request, env, params } = context;
