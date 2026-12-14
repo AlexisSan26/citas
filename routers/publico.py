@@ -297,7 +297,7 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
 
 @router.post("/cita/{token}/cancelar")
 @limiter.limit("10/minute")
-def cancelar_cita(request: Request, token: str = TokenCita):
+def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: str = TokenCita):
     conexion = conectar_bd()
     cursor = None
     try:
@@ -308,6 +308,7 @@ def cancelar_cita(request: Request, token: str = TokenCita):
         cursor.execute("UPDATE citas SET estado = 'cancelada' WHERE id = %s", (cita['id'],))
         conexion.commit()
         cita['estado'] = 'cancelada'
+        background_tasks.add_task(push.avisar_cita_cancelada, cita['negocio_id'], cita)  # aviso al dueño
         return _respuesta_cita(cita, token)
     except HTTPException:
         conexion.rollback()
@@ -324,7 +325,8 @@ def cancelar_cita(request: Request, token: str = TokenCita):
 
 @router.post("/cita/{token}/reprogramar")
 @limiter.limit("10/minute")
-def reprogramar_cita(request: Request, datos: Reprogramacion, token: str = TokenCita):
+def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: BackgroundTasks,
+                     token: str = TokenCita):
     """Mismo prestador y servicio, nueva fecha/hora. El enlace (token) no cambia."""
     conexion = conectar_bd()
     cursor = None
@@ -339,6 +341,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, token: str = Token
                                       cita['servicio_id'], bloquear=True)
         cita = _cita_por_token(cursor, token, bloquear=True)
         _validar_cita_modificable(cita)
+        antes = (cita['fecha'], cita['hora_inicio'])  # para el aviso al dueño
 
         libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                               excluir_cita_id=cita['id'])
@@ -354,6 +357,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, token: str = Token
 
         cita = _cita_por_token(cursor, token)
         conexion.commit()
+        background_tasks.add_task(push.avisar_cita_reprogramada, cita['negocio_id'], cita, antes)  # aviso al dueño
         return _respuesta_cita(cita, token)
     except IntegrityError:
         conexion.rollback()

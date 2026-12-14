@@ -124,3 +124,34 @@ def test_asunto_sin_mailto_se_corrige(client, negocio, dueno, fecha_futura, push
     _suscribir(client, dueno["headers"])
     assert _cita_publica(client, negocio, fecha_futura).status_code == 200
     assert push_activo[0]["vapid_claims"]["sub"] == "mailto:dueno@correo.com"
+
+
+
+
+def test_cancelar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activo):
+    _suscribir(client, dueno["headers"])
+    token = _cita_publica(client, negocio, fecha_futura).json()["token"]
+    assert client.post(f"/cita/{token}/cancelar").status_code == 200
+    assert len(push_activo) == 2                       # la cita nueva y la cancelación
+    aviso = json.loads(push_activo[1]["data"])
+    assert aviso["titulo"] == "Cita cancelada: Juan Pérez"
+    assert "10:00 am" in aviso["cuerpo"]
+
+
+def test_reprogramar_avisa_hora_anterior_y_nueva(client, negocio, dueno, fecha_futura, push_activo):
+    _suscribir(client, dueno["headers"])
+    token = _cita_publica(client, negocio, fecha_futura).json()["token"]
+    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"})
+    assert r.status_code == 200
+    aviso = json.loads(push_activo[1]["data"])
+    assert aviso["titulo"] == "Cita reprogramada: Juan Pérez"
+    assert "10:00 am" in aviso["cuerpo"] and "2:00 pm" in aviso["cuerpo"]
+
+
+def test_aviso_de_cancelar_no_se_manda_si_la_cita_no_se_pudo_cancelar(client, negocio, dueno, fecha_futura,
+                                                                       push_activo):
+    _suscribir(client, dueno["headers"])
+    token = _cita_publica(client, negocio, fecha_futura).json()["token"]
+    client.post(f"/cita/{token}/cancelar")
+    assert client.post(f"/cita/{token}/cancelar").status_code == 409   # ya estaba cancelada
+    assert len(push_activo) == 2                                      # sin aviso repetido

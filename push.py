@@ -64,6 +64,27 @@ def avisar_nueva_cita(negocio_id: int, cita: dict):
     )
 
 
+def avisar_cita_cancelada(negocio_id: int, cita: dict):
+    """Aviso de «cita cancelada» (cuando es el cliente quien cancela)."""
+    avisar_negocio(
+        negocio_id,
+        titulo=f"Cita cancelada: {cita['cliente_nombre']}",
+        cuerpo=f"{cita['servicio']} con {cita['prestador']} · era {_cuando(cita['fecha'], cita['hora_inicio'])}",
+        url="/negocio",
+    )
+
+
+def avisar_cita_reprogramada(negocio_id: int, cita: dict, antes: tuple):
+    """Aviso de «cita reprogramada». `antes` es (fecha, hora_inicio) de la cita antes del cambio."""
+    avisar_negocio(
+        negocio_id,
+        titulo=f"Cita reprogramada: {cita['cliente_nombre']}",
+        cuerpo=(f"{cita['servicio']} con {cita['prestador']} · de {_cuando(*antes)} "
+                f"a {_cuando(cita['fecha'], cita['hora_inicio'])}"),
+        url="/negocio",
+    )
+
+
 def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
     if not _configurado():
         return
