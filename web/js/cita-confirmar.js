@@ -88,6 +88,7 @@ function mostrarListo(cita) {
 
     // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.
     $("listo-enlace").href = `${window.location.origin}${window.location.pathname}?t=${cita.token}`;
+    $("btn-copiar").textContent = "Copiar enlace";
     mostrarVista("vista-listo");
 }
 
@@ -101,3 +102,15 @@ function agendarOtra() {
 }
 
 $("cli-telefono").addEventListener("keydown", e => { if (e.key === "Enter") confirmar(); });
+
+
+
+async function copiarMiEnlace() {
+    const url = $("listo-enlace").href;
+    try {
+        await navigator.clipboard.writeText(url);
+        $("btn-copiar").textContent = "¡Enlace copiado!";
+    } catch (e) {
+        prompt("Copia tu enlace:", url);
+    }
+}
