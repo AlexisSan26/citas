@@ -1,8 +1,237 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agenda Ya</title>
-<h1>Agenda Ya</h1>
-<p>Muy pronto.</p>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Agenda Ya · Agenda en línea para barberías y salones de uñas</title>
+    <meta name="description" content="Tus clientes agendan solos desde un enlace, con tu nombre y tus colores. Tú ves todo en el celular y recuerdas las citas por WhatsApp con un toque.">
+    <meta name="theme-color" content="#16181d">
+    <meta property="og:title" content="Agenda Ya · Que tus clientes agenden solos">
+    <meta property="og:description" content="Agenda en línea para barberías y salones de uñas. Tu propia página, tu panel en el celular y recordatorios por WhatsApp.">
+    <meta property="og:type" content="website">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --tinta: #16181d;
+            --suave: #5b6270;
+            --fondo: #f7f6f2;
+            --blanco: #ffffff;
+            --linea: #e3e1da;
+            --rojo: #d1342f;
+            --azul: #1f4fbf;
+            --verde: #1f9d55;
+            color-scheme: light;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+        body {
+            margin: 0; background: var(--fondo); color: var(--tinta);
+            font: 400 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        h1, h2, h3 { font-family: "Bricolage Grotesque", system-ui, sans-serif; line-height: 1.08; margin: 0; letter-spacing: -.02em; }
+        a { color: inherit; }
+        [hidden] { display: none !important; }
+        :focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
+        .contenedor { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
+        .suave { color: var(--suave); }
+
+        /* Barra */
+        .barra { display: flex; justify-content: space-between; align-items: center; padding: calc(.9rem + env(safe-area-inset-top)) 0 .9rem; }
+        .marca { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 1.35rem; text-decoration: none; }
+        .barra .boton { padding: .55rem 1rem; font-size: .95rem; }
+
+        /* Botones */
+        .boton {
+            display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+            min-height: 52px; padding: .8rem 1.4rem; border-radius: 999px; border: 2px solid var(--tinta);
+            background: var(--tinta); color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; cursor: pointer;
+        }
+        .boton.claro { background: transparent; color: var(--tinta); }
+        .boton.verde { background: var(--verde); border-color: var(--verde); }
+        .boton:active { transform: translateY(1px); }
+
+        /* Franja de barbero */
+        .polo {
+            height: 12px;
+            background: repeating-linear-gradient(135deg, var(--rojo) 0 14px, #fff 14px 28px, var(--azul) 28px 42px, #fff 42px 56px);
+        }
+
+        /* Portada */
+        .portada { display: grid; gap: 2.5rem; padding: 2.5rem 0 3.5rem; align-items: center; }
+        .portada h1 { font-size: clamp(2.4rem, 9vw, 4.2rem); font-weight: 800; }
+        .portada h1 em { font-style: normal; background: linear-gradient(transparent 62%, #ffd84d 62%); }
+        .portada p { font-size: 1.15rem; color: var(--suave); max-width: 34ch; margin: 1rem 0 1.6rem; }
+        .acciones { display: flex; flex-wrap: wrap; gap: .75rem; }
+        @media (min-width: 860px) { .portada { grid-template-columns: 1.15fr .85fr; padding: 4rem 0 5rem; } }
+
+        /* Teléfono de ejemplo */
+        .telefono {
+            width: min(300px, 100%); margin: 0 auto; background: var(--blanco); border: 2px solid var(--tinta);
+            border-radius: 28px; padding: 1.1rem; box-shadow: 10px 10px 0 var(--tinta); transform: rotate(2deg);
+        }
+        .tel-cab { background: var(--azul); color: #fff; border-radius: 14px; padding: .8rem 1rem; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 1.15rem; }
+        .tel-cab small { display: block; font-family: system-ui, sans-serif; font-weight: 400; opacity: .85; font-size: .8rem; }
+        .tel-paso { margin: .9rem 0 .5rem; font-weight: 700; font-size: .9rem; }
+        .tel-opcion { border: 2px solid var(--linea); border-radius: 12px; padding: .55rem .8rem; margin-bottom: .4rem; display: flex; justify-content: space-between; font-size: .9rem; }
+        .tel-opcion.sel { border-color: var(--azul); background: #eef2fd; }
+        .tel-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+        .tel-horas span { border: 2px solid var(--linea); border-radius: 10px; text-align: center; padding: .4rem 0; font-size: .8rem; font-weight: 600; }
+        .tel-horas .sel { background: var(--azul); border-color: var(--azul); color: #fff; }
+        .tel-horas .no { opacity: .35; text-decoration: line-through; }
+        .tel-boton { margin-top: .8rem; background: var(--tinta); color: #fff; border-radius: 12px; text-align: center; padding: .65rem; font-weight: 700; font-size: .9rem; }
+
+        /* Secciones */
+        section { padding: 3.5rem 0; }
+        section h2 { font-size: clamp(1.8rem, 6vw, 2.6rem); font-weight: 800; margin-bottom: .6rem; }
+        .intro { color: var(--suave); max-width: 52ch; margin: 0 0 2rem; }
+        .pasos { display: grid; gap: 1rem; counter-reset: paso; }
+        .paso { background: var(--blanco); border: 2px solid var(--tinta); border-radius: 20px; padding: 1.4rem; counter-increment: paso; }
+        .paso::before {
+            content: counter(paso); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; margin-bottom: .8rem;
+            background: #ffd84d; border: 2px solid var(--tinta); border-radius: 50%; font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 1.2rem;
+        }
+        .paso h3 { font-size: 1.3rem; margin-bottom: .35rem; }
+        .paso p { margin: 0; color: var(--suave); }
+        .cosas { display: grid; gap: .9rem; }
+        .cosa { background: var(--blanco); border: 1px solid var(--linea); border-radius: 16px; padding: 1.2rem; }
+        .cosa b { display: block; font-size: 1.05rem; margin-bottom: .2rem; }
+        .cosa span { color: var(--suave); font-size: .97rem; }
+        @media (min-width: 720px) { .pasos { grid-template-columns: repeat(3, 1fr); } .cosas { grid-template-columns: repeat(3, 1fr); } }
+
+        .oscuro { background: var(--tinta); color: #fff; border-radius: 28px; padding: 2.2rem 1.5rem; text-align: center; }
+        .oscuro p { color: #c7cbd4; max-width: 46ch; margin: .6rem auto 1.5rem; }
+        .oscuro .boton { background: #fff; color: var(--tinta); border-color: #fff; }
+        .oscuro .boton.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
+        .oscuro .acciones { justify-content: center; }
+
+        details { background: var(--blanco); border: 1px solid var(--linea); border-radius: 14px; padding: 1rem 1.2rem; margin-bottom: .6rem; }
+        summary { font-weight: 700; cursor: pointer; }
+        details p { margin: .6rem 0 0; color: var(--suave); }
+
+        footer { padding: 2rem 0 3rem; color: var(--suave); font-size: .92rem; }
+        footer .fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
+    </style>
+</head>
+<body>
+
+<div class="contenedor">
+    <header class="barra">
+        <a class="marca" href="/">✂️ Agenda Ya</a>
+        <a class="boton verde" data-wa href="#" hidden>Pedir informes</a>
+    </header>
+</div>
+<div class="polo" aria-hidden="true"></div>
+
+<main>
+    <div class="contenedor portada">
+        <div>
+            <h1>Que tus clientes <em>agenden solos</em>. Tú solo atiendes.</h1>
+            <p>Agenda en línea para barberías y salones de uñas. Tu propia página, con tu nombre y tus colores, y tu agenda en el celular.</p>
+            <div class="acciones">
+                <a class="boton verde" data-wa href="#" hidden>Quiero mi agenda</a>
+                <a class="boton claro" href="/elfilo">Ver un ejemplo</a>
+            </div>
+        </div>
+
+        <div class="telefono" aria-hidden="true">
+            <div class="tel-cab">Barbería El Filo<small>Agenda tu cita en línea</small></div>
+            <div class="tel-paso">¿Con quién?</div>
+            <div class="tel-opcion sel"><span>Luis</span><span>Corte</span></div>
+            <div class="tel-paso">¿A qué hora?</div>
+            <div class="tel-horas">
+                <span class="no">3:00 pm</span><span>3:30 pm</span><span class="sel">4:00 pm</span>
+                <span class="no">4:30 pm</span><span>5:00 pm</span><span>5:30 pm</span>
+            </div>
+            <div class="tel-boton">Confirmar cita</div>
+        </div>
+    </div>
+
+    <section>
+        <div class="contenedor">
+            <h2>Así de fácil</h2>
+            <p class="intro">Tú no tienes que armar nada: te dejamos la agenda lista para usar.</p>
+            <div class="pasos">
+                <div class="paso"><h3>Te la dejamos lista</h3><p>Ponemos tus servicios, tus precios, tus horarios y los colores de tu negocio.</p></div>
+                <div class="paso"><h3>Compartes tu enlace</h3><p>Lo pones en tu Instagram y en tu WhatsApp, o imprimes tu código QR para el local.</p></div>
+                <div class="paso"><h3>Tus clientes agendan</h3><p>Eligen servicio, barbero, día y hora. Solo ven los horarios libres, así que nunca se encima nadie.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="contenedor">
+            <h2>Lo que incluye</h2>
+            <p class="intro">Pensado para negocios que ya atienden por WhatsApp y quieren dejar de contestar “¿a qué hora tienes?”.</p>
+            <div class="cosas">
+                <div class="cosa"><b>Tu propia página</b><span>Con el nombre, el logo y los colores de tu negocio. Se ve bien en cualquier celular.</span></div>
+                <div class="cosa"><b>Solo horas libres</b><span>Tus clientes ven lo que de verdad está disponible, según tu horario y tus bloqueos.</span></div>
+                <div class="cosa"><b>Cancelar o cambiar la hora</b><span>Cada cita trae su enlace: el cliente la mueve solo, sin escribirte.</span></div>
+                <div class="cosa"><b>Recordatorios por WhatsApp</b><span>Un toque y se abre el chat con el mensaje ya escrito para tu cliente.</span></div>
+                <div class="cosa"><b>Tu agenda en el celular</b><span>Mira tus citas del día, anota al cliente que llega sin cita y marca quién no llegó.</span></div>
+                <div class="cosa"><b>Varios barberos</b><span>Cada quien con su horario y sus servicios. El cliente elige con quién.</span></div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="contenedor">
+            <div class="oscuro">
+                <h2>Pruébala tú mismo</h2>
+                <p>Entra al ejemplo, elige un servicio y una hora, y mira lo que verían tus clientes.</p>
+                <div class="acciones">
+                    <a class="boton" href="/elfilo">Abrir el ejemplo</a>
+                    <a class="boton verde" data-wa href="#" hidden>Quiero la mía</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="contenedor">
+            <h2>Precio</h2>
+            <p class="intro">Un pago único por dejarte todo listo y una mensualidad baja. Escríbenos y te decimos el precio de lanzamiento para tu negocio.</p>
+            <div class="acciones">
+                <a class="boton verde" data-wa href="#" hidden>Preguntar el precio</a>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="contenedor">
+            <h2 style="margin-bottom: 1.2rem">Preguntas frecuentes</h2>
+            <details><summary>¿Mis clientes tienen que instalar algo?</summary><p>No. Abren tu enlace en el navegador del celular y agendan. No necesitan crear cuenta.</p></details>
+            <details><summary>¿Yo tengo que saber de computadoras?</summary><p>No. Nosotros dejamos la agenda configurada, y después tú cambias tus horarios, servicios y precios desde el celular.</p></details>
+            <details><summary>¿Qué pasa si un cliente no puede ir?</summary><p>Cancela o cambia su hora con el enlace de su cita, y esa hora vuelve a quedar libre para otra persona.</p></details>
+            <details><summary>¿Se mandan los recordatorios solos?</summary><p>Por ahora tú das el toque: te mostramos la lista del día y, con un botón por cliente, se abre WhatsApp con el mensaje ya escrito.</p></details>
+            <details><summary>¿Para qué negocios sirve?</summary><p>Para barberías y salones de uñas, y también para cualquier negocio que atienda con cita.</p></details>
+        </div>
+    </section>
+</main>
+
+<div class="polo" aria-hidden="true"></div>
+<footer>
+    <div class="contenedor fila">
+        <span>✂️ Agenda Ya</span>
+        <a href="/panel">Entrar a mi negocio</a>
+    </div>
+</footer>
+
+<script>
+    // Número de WhatsApp para recibir informes: 52 + 10 dígitos, sin espacios (ejemplo: 522281234567).
+    // Mientras esté vacío, los botones de WhatsApp quedan ocultos.
+    const WHATSAPP = "522283176091";
+    const MENSAJE = "Hola, quiero informes de Agenda Ya para mi negocio.";
+    document.querySelectorAll("[data-wa]").forEach(a => {
+        if (/^52\d{10}$/.test(WHATSAPP)) {
+            a.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(MENSAJE)}`;
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.hidden = false;
+        }
+    });
+</script>
+</body>
 </html>

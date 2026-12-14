@@ -93,6 +93,7 @@ async function guardarApariencia() {
     try {
         await api("/panel/apariencia", "PUT", datos);
         document.getElementById("nombre-negocio").textContent = datos.nombre;   // el menú muestra el nombre nuevo
+        document.title = `${datos.nombre} · Agenda Ya`;
         mostrarToast("Apariencia guardada");
     } catch (e) {
         mostrarToast(e.message, true);

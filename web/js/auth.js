@@ -41,6 +41,7 @@ function rolDelToken() {
 function mostrarLogin() {
     document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";
+    document.title = "Agenda Ya";
 }
 
 function cerrarSesion() {
@@ -67,7 +68,7 @@ async function iniciarSesion(evento) {
         if (!res.ok) { msg.textContent = "Correo o contraseña incorrectos."; return; }
         const datos = await res.json();
         if (datos.rol !== "dueno") {
-            msg.textContent = "Este panel es solo para el dueño del negocio.";
+            msg.textContent = "Esta sección es solo para el dueño del negocio.";
             return;
         }
         localStorage.setItem(TOKEN_KEY, datos.access_token);
@@ -84,6 +85,7 @@ async function iniciarPanel() {
     try {
         const yo = await api("/yo");
         document.getElementById("nombre-negocio").textContent = yo.nombre_negocio;
+        document.title = `${yo.nombre_negocio} · Agenda Ya`;
     } catch (e) {
         mostrarLogin();
         return;
