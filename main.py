@@ -10,7 +10,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from auth import register_auth_routes, register_yo_route, limiter
 from database import conectar_bd
-from routers import publico, panel
+from routers import publico, panel, admin
 
 load_dotenv()
 
@@ -55,6 +55,7 @@ register_yo_route(app)
 
 app.include_router(publico.router)
 app.include_router(panel.router)
+app.include_router(admin.router)
 
 
 # ─── Endpoints base ───────────────────────────────────────────────────────────

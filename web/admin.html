@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Superadmin · Agenda Ya</title>
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#212529">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/panel.css" rel="stylesheet">
+</head>
+<body>
+
+<!-- ───────── Login ───────── -->
+<div id="pantalla-login" class="login-fondo">
+    <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
+        <h3 class="text-center fw-bold mb-1">🛠️ Superadmin</h3>
+        <p class="text-center text-muted mb-4">Agenda Ya</p>
+        <input type="email" id="login-email" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
+        <input type="password" id="login-pass" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
+        <div id="login-msg" class="small text-danger mb-2"></div>
+        <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
+    </form>
+</div>
+
+<header id="barra">
+    <span id="titulo-pantalla" class="flex-grow-1">Negocios</span>
+    <button class="btn btn-sm btn-outline-light" onclick="cerrarSesion()">Salir</button>
+</header>
+
+<main id="contenido">
+    <button class="btn btn-dark w-100 mb-3" onclick="abrirAlta()">+ Nuevo negocio</button>
+    <div id="lista"></div>
+</main>
+
+<div id="toast"></div>
+
+<!-- ───────── Alta ───────── -->
+<div id="modal-alta" class="modal-fondo">
+    <form class="card modal-caja" onsubmit="guardarAlta(event)">
+        <h5 class="fw-bold mb-3">Nuevo negocio</h5>
+        <label class="form-label" for="alta-nombre">Nombre</label>
+        <input id="alta-nombre" class="form-control mb-2" minlength="2" maxlength="120" required oninput="sugerirSlug()">
+        <label class="form-label" for="alta-slug">Dirección de su página</label>
+        <input id="alta-slug" class="form-control" minlength="2" maxlength="60" autocapitalize="none" required oninput="_slugEditado = true; verSlug()">
+        <div id="alta-slug-vista" class="small text-muted mb-2"></div>
+        <label class="form-label" for="alta-tipo">Tipo</label>
+        <select id="alta-tipo" class="form-select mb-2">
+            <option value="barberia">Barbería</option>
+            <option value="unas">Salón de uñas</option>
+            <option value="otro">Otro</option>
+        </select>
+        <label class="form-label" for="alta-whatsapp">WhatsApp del negocio (10 dígitos, opcional)</label>
+        <input id="alta-whatsapp" class="form-control mb-2" inputmode="numeric">
+        <label class="form-label" for="alta-email">Correo del dueño</label>
+        <input type="email" id="alta-email" class="form-control mb-2" autocomplete="off" required>
+        <label class="form-label" for="alta-password">Contraseña inicial (mínimo 6)</label>
+        <input id="alta-password" class="form-control mb-2" minlength="6" maxlength="72" autocomplete="off" autocapitalize="none" required>
+        <label class="form-label" for="alta-vence">Vence el (opcional)</label>
+        <input type="date" id="alta-vence" class="form-control mb-3">
+        <div id="alta-msg" class="small text-danger mb-2"></div>
+        <button type="submit" id="btn-alta" class="btn btn-dark w-100 mb-2">Dar de alta</button>
+        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-alta')">Cancelar</button>
+    </form>
+</div>
+
+<!-- ───────── Datos para entregar al dueño ───────── -->
+<div id="modal-listo" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-2">Negocio creado</h5>
+        <p class="small text-muted">Cópialo ahora: la contraseña no se vuelve a mostrar.</p>
+        <textarea id="listo-texto" class="form-control mb-3" rows="9" readonly></textarea>
+        <button class="btn btn-dark w-100 mb-2" onclick="copiarDatos()">Copiar</button>
+        <button class="btn btn-outline-secondary w-100" onclick="cerrarListo()">Cerrar</button>
+    </div>
+</div>
+
+<!-- ───────── Vencimiento ───────── -->
+<div id="modal-vence" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-1">Vencimiento</h5>
+        <p class="vence-nombre text-muted"></p>
+        <input type="date" id="vence-fecha" class="form-control mb-2">
+        <button class="btn btn-outline-dark w-100 mb-3" onclick="sumarUnMes()">+1 mes</button>
+        <button class="btn btn-dark w-100 mb-2" onclick="guardarVence()">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-vence')">Cancelar</button>
+        <div class="small text-muted mt-2">Deja la fecha vacía para que no venza.</div>
+    </div>
+</div>
+
+<!-- ───────── Contraseña del dueño ───────── -->
+<div id="modal-pwd" class="modal-fondo">
+    <form class="card modal-caja" onsubmit="guardarPassword(event)">
+        <h5 class="fw-bold mb-1">Restablecer contraseña</h5>
+        <p id="pwd-nombre" class="text-muted"></p>
+        <input id="pwd-nueva" class="form-control mb-3" placeholder="Contraseña nueva (mínimo 6)" minlength="6" maxlength="72" autocomplete="off" autocapitalize="none" required>
+        <div id="pwd-msg" class="small text-danger mb-2"></div>
+        <button type="submit" class="btn btn-dark w-100 mb-2">Guardar</button>
+        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-pwd')">Cancelar</button>
+    </form>
+</div>
+
+<script src="js/admin.js"></script>
+</body>
+</html>

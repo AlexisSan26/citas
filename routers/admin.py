@@ -1,0 +1,135 @@
+"""
+Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su dueño,
+los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
+"""
+from fastapi import APIRouter, Depends, HTTPException
+from mysql.connector import IntegrityError
+from database import conectar_bd
+from auth import get_current_user, pwd_context
+from models import TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno
+from helpers import _require_admin, _invalidar_cache_negocio
+from disponibilidad import ahora_mx
+
+router = APIRouter(prefix="/admin")
+
+
+def _existe_negocio(cursor, id_negocio: int):
+    cursor.execute("SELECT id FROM negocios WHERE id = %s", (id_negocio,))
+    if not cursor.fetchone():
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+
+
+def _actualizar_negocio(id_negocio: int, columna: str, valor):
+    """`columna` viene siempre fija del código, nunca del cliente."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _existe_negocio(cursor, id_negocio)
+        cursor.execute(f"UPDATE negocios SET {columna} = %s WHERE id = %s", (valor, id_negocio))
+        conexion.commit()
+        _invalidar_cache_negocio(id_negocio)   # el cambio aplica sin esperar a que expire la caché
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/negocios")
+def listar_negocios(user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el,
+                   (SELECT u.email FROM usuarios u
+                    WHERE u.negocio_id = n.id AND u.rol = 'dueno' ORDER BY u.id LIMIT 1) AS email
+            FROM negocios n
+            ORDER BY n.nombre
+        """)
+        hoy = ahora_mx().date()
+        return [{**n, "activo": bool(n["activo"]),
+                 "vencido": n["vence_el"] is not None and n["vence_el"] < hoy}
+                for n in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/negocios")
+def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_user)):
+    """Crea el negocio y el usuario de su dueño en una sola transacción: o los dos, o ninguno."""
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id FROM negocios WHERE slug = %s", (datos.slug,))
+        if cursor.fetchone():
+            raise HTTPException(status_code=409, detail="Esa dirección ya la usa otro negocio")
+        cursor.execute("SELECT id FROM usuarios WHERE email = %s", (datos.email,))
+        if cursor.fetchone():
+            raise HTTPException(status_code=409, detail="Ese correo ya tiene una cuenta")
+
+        cursor.execute(
+            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el) VALUES (%s, %s, %s, %s, %s)",
+            (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.vence_el)
+        )
+        id_negocio = cursor.lastrowid
+        cursor.execute(
+            "INSERT INTO usuarios (negocio_id, email, password_hash, rol) VALUES (%s, %s, %s, 'dueno')",
+            (id_negocio, datos.email, pwd_context.hash(datos.password))
+        )
+        conexion.commit()
+        return {"id": id_negocio, "slug": datos.slug}
+    except IntegrityError:   # dos altas iguales al mismo tiempo
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/negocios/{id_negocio}/activo")
+def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    _actualizar_negocio(id_negocio, "activo", int(datos.activo))
+    return {"mensaje": "Negocio activado" if datos.activo else "Negocio desactivado"}
+
+
+@router.put("/negocios/{id_negocio}/vence")
+def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
+    return {"mensaje": "Vencimiento actualizado"}
+
+
+@router.put("/negocios/{id_negocio}/password")
+def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id FROM usuarios WHERE negocio_id = %s AND rol = 'dueno' ORDER BY id LIMIT 1",
+                       (id_negocio,))
+        dueno = cursor.fetchone()
+        if not dueno:
+            raise HTTPException(status_code=404, detail="Ese negocio no tiene dueño registrado")
+        # token_version + 1 cierra las sesiones que el dueño tenga abiertas
+        cursor.execute("UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
+                       (pwd_context.hash(datos.password), dueno["id"]))
+        conexion.commit()
+        _invalidar_cache_negocio(id_negocio)
+        return {"mensaje": "Contraseña restablecida"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()

@@ -127,3 +127,61 @@ class Apariencia(BaseModel):
             raise ValueError("El WhatsApp debe tener 10 dígitos")
         return digitos
 
+
+# ─── Modelos del superadmin ───────────────────────────────────────────────────
+# Rutas del sitio: ningún negocio puede usarlas como dirección.
+# Debe coincidir con SLUGS_RESERVADOS (web/js/cita.js) y RESERVADOS (functions/[slug].js).
+SLUGS_RESERVADOS = {"panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets"}
+
+
+class NegocioNuevo(BaseModel):
+    nombre: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=60)
+    tipo: Literal["barberia", "unas", "otro"] = "barberia"
+    whatsapp: str | None = None
+    email: str = Field(min_length=5, max_length=150)
+    password: str = Field(min_length=6, max_length=72)
+    vence_el: date | None = None
+
+    @field_validator("nombre")
+    @classmethod
+    def _limpiar_nombre(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Escribe el nombre del negocio")
+        return v
+
+    @field_validator("slug")
+    @classmethod
+    def _validar_slug(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", v):
+            raise ValueError("La dirección solo lleva letras sin acentos, números y guiones (ej. el-filo)")
+        if v in SLUGS_RESERVADOS:
+            raise ValueError("Esa dirección está reservada por el sistema")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def _limpiar_email(cls, v: str) -> str:
+        v = v.strip().lower()   # el login compara en minúsculas
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("Escribe un correo válido")
+        return v
+
+    @field_validator("whatsapp")
+    @classmethod
+    def _limpiar_whatsapp(cls, v: str | None) -> str | None:
+        return Apariencia._limpiar_whatsapp(v)
+
+
+class NegocioActivo(BaseModel):
+    activo: bool
+
+
+class NegocioVence(BaseModel):
+    vence_el: date | None = None   # None = sin fecha de vencimiento
+
+
+class PasswordDueno(BaseModel):
+    password: str = Field(min_length=6, max_length=72)

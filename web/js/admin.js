@@ -1,0 +1,249 @@
+// Superadmin: lista de negocios, alta, activar/desactivar, vencimiento y contraseña del dueño.
+const API_URL = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+    ? "http://127.0.0.1:8000"
+    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
+        ? `http://${window.location.hostname}:8000`
+        : "https://agenda-ya-api.onrender.com";
+
+// Llave distinta a la del panel: entrar aquí no cierra la sesión de dueño en el mismo navegador.
+const TOKEN_KEY = "citas_admin_token";
+
+let _negocios = [];
+let _actual = null;        // negocio de la ventana abierta
+let _slugEditado = false;
+
+const $ = id => document.getElementById(id);
+
+function esc(texto) {
+    return String(texto ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+let _timerToast = null;
+function mostrarToast(mensaje, esError = false) {
+    const el = $("toast");
+    el.textContent = mensaje;
+    el.className = "visible" + (esError ? " error" : "");
+    clearTimeout(_timerToast);
+    _timerToast = setTimeout(() => { el.className = ""; }, 3000);
+}
+
+function abrirModal(id) { $(id).style.display = "flex"; }
+function cerrarModal(id) { $(id).style.display = "none"; }
+
+async function api(ruta, metodo = "GET", cuerpo = null) {
+    const opciones = { method: metodo, headers: {} };
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) opciones.headers["Authorization"] = `Bearer ${token}`;
+    if (cuerpo !== null) {
+        opciones.headers["Content-Type"] = "application/json";
+        opciones.body = JSON.stringify(cuerpo);
+    }
+    let res;
+    try {
+        res = await fetch(`${API_URL}${ruta}`, opciones);
+    } catch (e) {
+        throw new Error("Sin conexión con el servidor");
+    }
+    const datos = await res.json().catch(() => ({}));
+    if (res.status === 401 && ruta !== "/login") {
+        cerrarSesion();
+        throw new Error("Sesión expirada");
+    }
+    if (!res.ok) {
+        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        const detalle = Array.isArray(datos.detail)
+            ? datos.detail.map(d => d.msg.replace(/^Value error, /, "")).join(". ")
+            : datos.detail;
+        throw new Error(detalle || "Algo salió mal");
+    }
+    return datos;
+}
+
+// ───────── Sesión ─────────
+function cerrarSesion() {
+    localStorage.removeItem(TOKEN_KEY);
+    _negocios = [];
+    $("lista").innerHTML = "";
+    document.querySelectorAll(".modal-fondo").forEach(m => m.style.display = "none");
+    $("login-pass").value = "";
+    $("pantalla-login").classList.remove("oculto");
+}
+
+async function iniciarSesion(evento) {
+    evento.preventDefault();
+    const msg = $("login-msg");
+    msg.textContent = "";
+    $("btn-login").disabled = true;
+    try {
+        const datos = await api("/login", "POST", { email: $("login-email").value.trim(), password: $("login-pass").value });
+        if (datos.rol !== "admin") { msg.textContent = "Esta sección es solo para el administrador."; return; }
+        localStorage.setItem(TOKEN_KEY, datos.access_token);
+        await cargarNegocios();
+    } catch (e) {
+        msg.textContent = e.message;
+    } finally {
+        $("btn-login").disabled = false;
+    }
+}
+
+// ───────── Lista ─────────
+async function cargarNegocios() {
+    try {
+        _negocios = await api("/admin/negocios");
+    } catch (e) {
+        mostrarToast(e.message, true);
+        return;
+    }
+    $("pantalla-login").classList.add("oculto");
+    pintarNegocios();
+}
+
+function pintarNegocios() {
+    if (!_negocios.length) {
+        $("lista").innerHTML = '<div class="vacio">Todavía no hay negocios.</div>';
+        return;
+    }
+    $("lista").innerHTML = _negocios.map(n => {
+        const estado = !n.activo ? '<span class="chip chip-cancelada">Desactivado</span>'
+            : n.vencido ? '<span class="chip chip-no_llego">Vencido</span>'
+                : '<span class="chip chip-activa">Activo</span>';
+        const vence = n.vence_el ? `Vence el ${n.vence_el.split("-").reverse().join("/")}` : "Sin vencimiento";
+        return `<div class="tarjeta">
+            <div class="tarjeta-fila">
+                <div class="tarjeta-titulo">${esc(n.nombre)}</div>${estado}
+            </div>
+            <div class="tarjeta-detalle"><a href="/${encodeURIComponent(n.slug)}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
+            <div class="tarjeta-detalle">${vence}</div>
+            <div class="acciones">
+                <button class="btn btn-sm btn-outline-dark" onclick="abrirVence(${n.id})">Vencimiento</button>
+                <button class="btn btn-sm btn-outline-dark" onclick="abrirPassword(${n.id})">Contraseña</button>
+                <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" onclick="cambiarActivo(${n.id})">${n.activo ? "Desactivar" : "Activar"}</button>
+            </div>
+        </div>`;
+    }).join("");
+}
+
+const _buscar = id => _negocios.find(n => n.id === id);
+
+async function cambiarActivo(id) {
+    const n = _buscar(id);
+    if (n.activo && !confirm(`¿Desactivar ${n.nombre}? Su página y su panel dejarán de funcionar.`)) return;
+    try {
+        const r = await api(`/admin/negocios/${id}/activo`, "PUT", { activo: !n.activo });
+        mostrarToast(r.mensaje);
+        await cargarNegocios();
+    } catch (e) { mostrarToast(e.message, true); }
+}
+
+// ───────── Alta ─────────
+function abrirAlta() {
+    document.querySelector("#modal-alta form").reset();
+    $("alta-msg").textContent = "";
+    _slugEditado = false;
+    verSlug();
+    abrirModal("modal-alta");
+}
+
+// "Barbería El Filo" -> "barberia-el-filo" (mientras no se escriba la dirección a mano)
+function sugerirSlug() {
+    if (_slugEditado) return;
+    $("alta-slug").value = $("alta-nombre").value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    verSlug();
+}
+
+function verSlug() {
+    $("alta-slug-vista").textContent = `${window.location.host}/${$("alta-slug").value.trim().toLowerCase()}`;
+}
+
+async function guardarAlta(evento) {
+    evento.preventDefault();
+    $("alta-msg").textContent = "";
+    $("btn-alta").disabled = true;
+    const datos = {
+        nombre: $("alta-nombre").value,
+        slug: $("alta-slug").value,
+        tipo: $("alta-tipo").value,
+        whatsapp: $("alta-whatsapp").value || null,
+        email: $("alta-email").value,
+        password: $("alta-password").value,
+        vence_el: $("alta-vence").value || null,
+    };
+    try {
+        const r = await api("/admin/negocios", "POST", datos);
+        cerrarModal("modal-alta");
+        const origen = window.location.origin;
+        $("listo-texto").value = `${datos.nombre.trim()}\n\n`
+            + `Página para tus clientes:\n${origen}/${r.slug}\n\n`
+            + `Tu panel:\n${origen}/negocio\n\n`
+            + `Correo: ${datos.email.trim().toLowerCase()}\nContraseña: ${datos.password}`;
+        abrirModal("modal-listo");
+        await cargarNegocios();
+    } catch (e) {
+        $("alta-msg").textContent = e.message;
+    } finally {
+        $("btn-alta").disabled = false;
+    }
+}
+
+async function copiarDatos() {
+    try {
+        await navigator.clipboard.writeText($("listo-texto").value);
+        mostrarToast("Copiado");
+    } catch (e) {
+        $("listo-texto").select();
+        mostrarToast("Mantén presionado el texto para copiarlo", true);
+    }
+}
+
+function cerrarListo() {
+    $("listo-texto").value = "";   // no dejar la contraseña en la página
+    cerrarModal("modal-listo");
+}
+
+// ───────── Vencimiento ─────────
+function abrirVence(id) {
+    _actual = _buscar(id);
+    document.querySelector("#modal-vence .vence-nombre").textContent = _actual.nombre;
+    $("vence-fecha").value = _actual.vence_el || "";
+    abrirModal("modal-vence");
+}
+
+// Cuenta desde la fecha actual de vencimiento; si ya pasó o no hay, desde hoy.
+function sumarUnMes() {
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+    const base = $("vence-fecha").value > hoy ? $("vence-fecha").value : hoy;
+    const [a, m, d] = base.split("-").map(Number);
+    const ultimoDia = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();   // 31 ene + 1 mes = 28 feb
+    $("vence-fecha").value = new Date(Date.UTC(a, m, Math.min(d, ultimoDia))).toISOString().slice(0, 10);
+}
+
+async function guardarVence() {
+    try {
+        const r = await api(`/admin/negocios/${_actual.id}/vence`, "PUT", { vence_el: $("vence-fecha").value || null });
+        cerrarModal("modal-vence");
+        mostrarToast(r.mensaje);
+        await cargarNegocios();
+    } catch (e) { mostrarToast(e.message, true); }
+}
+
+// ───────── Contraseña del dueño ─────────
+function abrirPassword(id) {
+    _actual = _buscar(id);
+    $("pwd-nombre").textContent = `${_actual.nombre} · ${_actual.email || "sin dueño"}`;
+    $("pwd-nueva").value = "";
+    $("pwd-msg").textContent = "";
+    abrirModal("modal-pwd");
+}
+
+async function guardarPassword(evento) {
+    evento.preventDefault();
+    try {
+        const r = await api(`/admin/negocios/${_actual.id}/password`, "PUT", { password: $("pwd-nueva").value });
+        cerrarModal("modal-pwd");
+        mostrarToast(r.mensaje);
+    } catch (e) { $("pwd-msg").textContent = e.message; }
+}
+
+// ───────── Arranque ─────────
+if (localStorage.getItem(TOKEN_KEY)) cargarNegocios();
