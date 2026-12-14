@@ -100,6 +100,16 @@ function _marcar(contenedor, elemento) {
 }
 
 // ───────── Apariencia ─────────
+const FUENTES = { moderna: "Oswald:wght@500;700", elegante: "Playfair+Display:wght@700" };   // la clásica usa la del celular
+
+function _aplicarPlantilla(plantilla) {
+    document.body.dataset.plantilla = plantilla;
+    if (!FUENTES[plantilla]) return;
+    const hoja = document.createElement("link");
+    hoja.rel = "stylesheet";
+    hoja.href = `https://fonts.googleapis.com/css2?family=${FUENTES[plantilla]}&display=swap`;
+    document.head.appendChild(hoja);
+}
 function _esClaro(hex) {
     const n = parseInt(hex.slice(1), 16);
     return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55;
@@ -121,6 +131,7 @@ function aplicarApariencia(n) {
     raiz.colorScheme = fondoClaro ? "light" : "dark";
     document.querySelector('meta[name="theme-color"]').setAttribute("content", n.color_principal);
     document.title = `${n.nombre} · Agenda tu cita`;
+    _aplicarPlantilla(n.plantilla);
 
     $("nombre").textContent = n.nombre;
     $("mensaje").textContent = n.mensaje_bienvenida || "Agenda tu cita en línea";

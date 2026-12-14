@@ -55,6 +55,7 @@ function _pintarPreview() {
     const principal = document.getElementById("ap-color-principal").value;
     const fondo = document.getElementById("ap-color-fondo").value;
     const caja = document.getElementById("ap-preview");
+    caja.dataset.plantilla = document.getElementById("ap-plantilla").value;
     caja.style.setProperty("--ap-principal", principal);
     caja.style.setProperty("--ap-fondo", fondo);
     caja.style.setProperty("--ap-texto", _esClaro(fondo) ? "#212529" : "#ffffff");
