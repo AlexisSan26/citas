@@ -9,3 +9,4 @@ python-jose[cryptography]==3.5.0
 python-multipart==0.0.28
 slowapi==0.1.9
 cachetools==7.1.4
+pywebpush==1.14.1

@@ -1,0 +1,117 @@
+"""Avisos push: suscripción del dueño y aviso cuando un cliente agenda."""
+import json
+import pytest
+from pywebpush import WebPushException
+
+# `push` se importa dentro de las pruebas: database.py arma su pool al importarse (ver conftest.py).
+
+ENDPOINT = "https://fcm.googleapis.com/fcm/send/dispositivo-de-prueba-1"
+LLAVES = {"p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+          "auth": "tBHItJI5svbpez7KI4CCXg"}
+
+
+@pytest.fixture
+def push_activo(app, monkeypatch):
+    """Llaves de mentira y envío falso: los tests nunca mandan avisos de verdad."""
+    import push
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "clave-publica-de-prueba")
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "clave-privada-de-prueba")
+    enviados = []
+
+    def falso(**kwargs):
+        enviados.append(kwargs)
+
+    monkeypatch.setattr(push, "webpush", falso)
+    return enviados
+
+
+def _suscribir(client, headers, endpoint=ENDPOINT):
+    return client.post("/panel/push/suscribir", json={"endpoint": endpoint, "keys": LLAVES}, headers=headers)
+
+
+def _cita_publica(client, negocio, fecha):
+    return client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha, "hora": "10:00",
+        "cliente_nombre": "Juan Pérez", "cliente_telefono": "2281234567"})
+
+
+def test_clave_publica(client, dueno, monkeypatch):
+    monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)
+    assert client.get("/panel/push/clave", headers=dueno["headers"]).status_code == 503
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "abc")
+    assert client.get("/panel/push/clave", headers=dueno["headers"]).json() == {"clave": "abc"}
+
+
+def test_suscribir_no_duplica_y_desuscribir(client, negocio, dueno, sql):
+    h = dueno["headers"]
+    assert _suscribir(client, h).status_code == 200
+    assert _suscribir(client, h).status_code == 200   # mismo dispositivo otra vez
+    filas = sql("SELECT negocio_id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))
+    assert [f["negocio_id"] for f in filas] == [negocio["id"]]
+    assert client.post("/panel/push/desuscribir", json={"endpoint": ENDPOINT}, headers=h).status_code == 200
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,)) == []
+
+
+def test_endpoint_no_permitido(client, dueno):
+    for malo in ("http://fcm.googleapis.com/fcm/send/x" + "a" * 10,      # sin https
+                 "https://servidor-interno.local/aviso" + "a" * 10,      # dominio que no es de un navegador
+                 "https://127.0.0.1:8000/" + "a" * 10):
+        assert _suscribir(client, dueno["headers"], malo).status_code == 422
+
+
+def test_un_dueno_no_quita_avisos_de_otro_negocio(client, dueno, crear_negocio, crear_usuario, sql):
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    otro = crear_usuario(crear_negocio()["id"])["headers"]
+    client.post("/panel/push/desuscribir", json={"endpoint": ENDPOINT}, headers=otro)
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
+
+
+def test_agendar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activo, sql):
+    _suscribir(client, dueno["headers"])
+    assert _cita_publica(client, negocio, fecha_futura).status_code == 200
+    assert len(push_activo) == 1
+    assert push_activo[0]["subscription_info"]["endpoint"] == ENDPOINT
+    aviso = json.loads(push_activo[0]["data"])
+    assert "Juan Pérez" in aviso["titulo"] and "Corte con Luis" in aviso["cuerpo"]
+
+
+def test_aviso_solo_al_negocio_de_la_cita(client, negocio, dueno, crear_negocio, crear_usuario,
+                                          fecha_futura, push_activo):
+    otro = crear_usuario(crear_negocio()["id"])["headers"]
+    _suscribir(client, otro, "https://fcm.googleapis.com/fcm/send/dispositivo-de-otro-negocio")
+    assert _cita_publica(client, negocio, fecha_futura).status_code == 200
+    assert push_activo == []
+
+
+def test_sin_llaves_no_avisa_ni_falla(client, negocio, dueno, fecha_futura, monkeypatch):
+    monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
+    _suscribir(client, dueno["headers"])
+    assert _cita_publica(client, negocio, fecha_futura).status_code == 200
+
+
+def test_si_el_aviso_falla_la_cita_queda_guardada(client, negocio, dueno, fecha_futura, push_activo,
+                                                  monkeypatch, sql):
+    import push
+
+    def roto(**kwargs):
+        raise RuntimeError("sin internet")
+    monkeypatch.setattr(push, "webpush", roto)
+    _suscribir(client, dueno["headers"])
+    r = _cita_publica(client, negocio, fecha_futura)
+    assert r.status_code == 200
+    assert sql("SELECT id FROM citas WHERE token = %s", (r.json()["token"],))
+
+
+def test_dispositivo_caducado_se_borra(client, negocio, dueno, fecha_futura, push_activo, monkeypatch, sql):
+    import push
+
+    class Respuesta:
+        status_code = 410
+        text = "Gone"
+
+    def caducado(**kwargs):
+        raise WebPushException("Push failed: 410", response=Respuesta())
+    monkeypatch.setattr(push, "webpush", caducado)
+    _suscribir(client, dueno["headers"])
+    assert _cita_publica(client, negocio, fecha_futura).status_code == 200
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,)) == []

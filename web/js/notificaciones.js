@@ -1,0 +1,65 @@
+// Avisos push: el dueño recibe una notificación en el celular cuando un cliente agenda.
+// El botón vive en el menú (#menu-avisos). Requiere https (en local solo funciona en localhost).
+
+const _esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const _instalada = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const _avisosSoportados = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function _llaveAUint8(base64url) {
+    const relleno = "=".repeat((4 - (base64url.length % 4)) % 4);
+    const crudo = atob((base64url + relleno).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(crudo, c => c.charCodeAt(0));
+}
+
+async function _suscripcionActual() {
+    const reg = await navigator.serviceWorker.getRegistration();
+    return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function actualizarBotonAvisos() {
+    const boton = document.getElementById("menu-avisos");
+    if (!boton) return;
+    let activos = false;
+    try { activos = _avisosSoportados() && Notification.permission === "granted" && !!(await _suscripcionActual()); } catch (e) {}
+    boton.textContent = activos ? "🔕 Desactivar avisos de citas" : "🔔 Activar avisos de citas";
+    boton.dataset.activos = activos ? "1" : "";
+}
+
+async function alternarAvisos() {
+    cerrarMenu();
+    if (!_avisosSoportados()) {
+        mostrarToast(_esIOS() && !_instalada()
+            ? "En iPhone: toca Compartir → «Agregar a pantalla de inicio» y abre Agenda Ya desde ahí."
+            : "Este navegador no permite avisos.", true);
+        return;
+    }
+    const boton = document.getElementById("menu-avisos");
+    try {
+        if (boton.dataset.activos) { await _desactivarAvisos(); mostrarToast("Avisos desactivados"); }
+        else { await _activarAvisos(); mostrarToast("Listo: te avisaremos cuando agenden una cita"); }
+    } catch (e) {
+        mostrarToast(e.message || "No se pudieron activar los avisos", true);
+    }
+    await actualizarBotonAvisos();
+}
+
+async function _activarAvisos() {
+    // El permiso se pide aquí, justo después de tocar el botón (si no, el navegador lo bloquea).
+    if ((await Notification.requestPermission()) !== "granted") {
+        throw new Error("Los avisos están bloqueados. Actívalos en los ajustes del navegador para este sitio.");
+    }
+    const { clave } = await api("/panel/push/clave");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _llaveAUint8(clave) });
+    await api("/panel/push/suscribir", "POST", sub.toJSON());
+}
+
+async function _desactivarAvisos() {
+    const sub = await _suscripcionActual();
+    if (!sub) return;
+    await api("/panel/push/desuscribir", "POST", { endpoint: sub.endpoint });
+    await sub.unsubscribe();
+}
+
+actualizarBotonAvisos();

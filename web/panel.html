@@ -45,6 +45,7 @@
         <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">⛔ Bloqueos</button>
         <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')">🎨 Apariencia</button>
         <button class="menu-item" id="menu-enlace" onclick="irA('enlace')">🔗 Mi enlace</button>
+        <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()">🔔 Activar avisos de citas</button>
         <button class="menu-item" onclick="abrirCambiarPassword()">🔑 Cambiar contraseña</button>
         <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()">🚪 Cerrar sesión</button>
     </nav>
@@ -273,5 +274,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="js/enlace.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+<script src="js/notificaciones.js"></script>
 </body>
 </html>

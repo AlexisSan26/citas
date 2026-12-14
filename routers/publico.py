@@ -13,12 +13,13 @@ import secrets
 import logging
 from datetime import date, datetime, timedelta
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Request, Path, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import limiter
 from models import CitaNueva, Reprogramacion
 from disponibilidad import horas_libres, ahora_mx
+import push
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -213,7 +214,7 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id
 
 @router.post("/publico/{slug}/agendar")
 @limiter.limit("10/minute")
-def agendar(request: Request, slug: str, datos: CitaNueva):
+def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: BackgroundTasks):
     conexion = conectar_bd()
     cursor = None
     try:
@@ -240,6 +241,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva):
 
         cita = _cita_por_token(cursor, token)
         conexion.commit()
+        background_tasks.add_task(push.avisar_nueva_cita, negocio['id'], cita)  # aviso al celular del dueño
         return _respuesta_cita(cita, token)
     except IntegrityError:
         conexion.rollback()  # respaldo: el UNIQUE detectó la cita doble

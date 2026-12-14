@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from urllib.parse import urlparse
 from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
@@ -126,6 +127,34 @@ class Apariencia(BaseModel):
         if len(digitos) != 12 or not digitos.startswith("52"):
             raise ValueError("El WhatsApp debe tener 10 dígitos")
         return digitos
+
+
+class ClavesPush(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=255)
+    auth: str = Field(min_length=10, max_length=100)
+
+
+# Servicios de avisos de los navegadores. Se acepta solo https y solo estos dominios: el servidor
+# hace un POST a esa dirección, así un dueño no puede apuntarlo a una dirección interna.
+_PUSH_DOMINIOS = (".googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+class SuscripcionPush(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=500)
+    keys: ClavesPush
+
+    @field_validator("endpoint")
+    @classmethod
+    def _endpoint_permitido(cls, v: str) -> str:
+        partes = urlparse(v)
+        host = partes.hostname or ""
+        if partes.scheme != "https" or not any(host.endswith(d) for d in _PUSH_DOMINIOS):
+            raise ValueError("Dirección de avisos no válida")
+        return v
+
+
+class EndpointPush(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=500)
 
 
 # ─── Modelos del superadmin ───────────────────────────────────────────────────

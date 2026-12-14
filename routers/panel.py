@@ -13,8 +13,10 @@ from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
-                    BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion)
+                    BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion,
+                    SuscripcionPush, EndpointPush)
 from helpers import _require_dueno
+import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
 from routers.publico import _hhmm, _duracion_servicio, NO_DISPONIBLE
 
@@ -678,6 +680,56 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         cursor.execute(f"UPDATE negocios SET {tipo}_url = NULL WHERE id = %s", (user.id_negocio,))
         conexion.commit()
         return {"mensaje": "Imagen eliminada"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Avisos push (notificaciones en el celular del dueño) ─────────────────────
+@router.get("/push/clave")
+def clave_push(user: TokenData = Depends(get_current_user)):
+    """Llave pública que el navegador necesita para suscribirse."""
+    _require_dueno(user)
+    clave = push.clave_publica()
+    if not clave:
+        raise HTTPException(status_code=503, detail="Los avisos no están activados en el servidor")
+    return {"clave": clave}
+
+
+@router.post("/push/suscribir")
+def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        # Si el dispositivo ya estaba (mismo endpoint) solo se actualiza, no se duplica
+        cursor.execute("""
+            INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+            VALUES (%s, %s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE negocio_id = VALUES(negocio_id), usuario_id = VALUES(usuario_id),
+                                    p256dh = VALUES(p256dh), auth = VALUES(auth)
+        """, (user.id_negocio, user.id_usuario, datos.endpoint, datos.keys.p256dh, datos.keys.auth))
+        conexion.commit()
+        return {"mensaje": "Avisos activados"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/push/desuscribir")
+def desuscribir_push(datos: EndpointPush, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("DELETE FROM push_suscripciones WHERE endpoint = %s AND negocio_id = %s",
+                       (datos.endpoint, user.id_negocio))
+        conexion.commit()
+        return {"mensaje": "Avisos desactivados"}
     finally:
         if cursor:
             cursor.close()

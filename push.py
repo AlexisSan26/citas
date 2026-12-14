@@ -1,0 +1,109 @@
+"""
+Avisos push al celular del dueño (Web Push con llaves VAPID).
+
+Se llama DESPUÉS de guardar la cita, en segundo plano: si el aviso falla, la cita ya
+quedó guardada y el cliente no se entera. Nunca lanza excepciones.
+
+Variables de entorno (en Render y en tu .env). Si faltan, los avisos quedan apagados:
+  VAPID_PUBLIC_KEY   llave pública  (la usa el navegador para suscribirse)
+  VAPID_PRIVATE_KEY  llave privada  (firma los avisos; no se comparte)
+  VAPID_SUBJECT      mailto:tu@correo.com  (Apple lo exige para aceptar los avisos)
+Se generan una sola vez con: python generar_vapid.py
+"""
+import os
+import json
+import logging
+from pywebpush import webpush, WebPushException
+from database import conectar_bd
+from disponibilidad import ahora_mx
+
+logger = logging.getLogger(__name__)
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+def clave_publica() -> str | None:
+    return os.getenv("VAPID_PUBLIC_KEY") or None
+
+
+def _configurado() -> bool:
+    return bool(os.getenv("VAPID_PUBLIC_KEY") and os.getenv("VAPID_PRIVATE_KEY"))
+
+
+def _hora12(td) -> str:
+    minutos = int(td.total_seconds() // 60)
+    h, m = divmod(minutos, 60)
+    return f"{(h % 12) or 12}:{m:02d} {'am' if h < 12 else 'pm'}"
+
+
+def _cuando(fecha, hora_inicio) -> str:
+    hoy = ahora_mx().date()
+    if fecha == hoy:
+        dia = "hoy"
+    elif (fecha - hoy).days == 1:
+        dia = "mañana"
+    else:
+        dia = f"{DIAS[fecha.weekday()]} {fecha.day} {MESES[fecha.month - 1]}"
+    return f"{dia}, {_hora12(hora_inicio)}"
+
+
+def avisar_nueva_cita(negocio_id: int, cita: dict):
+    """Aviso de «cita nueva» para todos los dispositivos del negocio."""
+    avisar_negocio(
+        negocio_id,
+        titulo=f"Nueva cita: {cita['cliente_nombre']}",
+        cuerpo=f"{cita['servicio']} con {cita['prestador']} · {_cuando(cita['fecha'], cita['hora_inicio'])}",
+        url="/negocio",
+    )
+
+
+def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
+    if not _configurado():
+        return
+    conexion = None
+    cursor = None
+    try:
+        conexion = conectar_bd()
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, endpoint, p256dh, auth FROM push_suscripciones WHERE negocio_id = %s",
+                       (negocio_id,))
+        dispositivos = cursor.fetchall()
+        if not dispositivos:
+            return
+
+        mensaje = json.dumps({"titulo": titulo, "cuerpo": cuerpo, "url": url})
+        caducadas = []
+        for d in dispositivos:
+            try:
+                webpush(
+                    subscription_info={"endpoint": d["endpoint"], "keys": {"p256dh": d["p256dh"], "auth": d["auth"]}},
+                    data=mensaje,
+                    vapid_private_key=os.getenv("VAPID_PRIVATE_KEY"),
+                    # Diccionario nuevo en cada envío: pywebpush le agrega campos y no se puede reusar
+                    vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:admin@example.com")},
+                    ttl=86400,                      # si el celular está apagado, el aviso espera hasta 1 día
+                    headers={"Urgency": "high"},    # que Android lo entregue aunque esté en reposo
+                    timeout=10,
+                )
+            except WebPushException as e:
+                codigo = getattr(e.response, "status_code", None)
+                if codigo in (404, 410):            # el dueño quitó el permiso o desinstaló: ya no sirve
+                    caducadas.append(d["id"])
+                else:
+                    logger.warning("Aviso push rechazado (negocio %s, código %s)", negocio_id, codigo)
+            except Exception:
+                logger.exception("Error al enviar aviso push (negocio %s)", negocio_id)
+
+        if caducadas:
+            cursor.execute(
+                f"DELETE FROM push_suscripciones WHERE id IN ({','.join(['%s'] * len(caducadas))})", caducadas
+            )
+            conexion.commit()
+    except Exception:
+        logger.exception("Error en avisos push (negocio %s)", negocio_id)
+    finally:
+        if cursor:
+            cursor.close()
+        if conexion:
+            conexion.close()
