@@ -105,8 +105,10 @@ function _esClaro(hex) {
     return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55;
 }
 
-function _urlSegura(url) {   // solo https o rutas del propio sitio
-    return typeof url === "string" && (url.startsWith("https://") || url.startsWith("/")) ? url : null;
+function _urlImagen(url) {   // las imágenes de la base las sirve el backend; si no, solo https
+    if (typeof url !== "string") return null;
+    if (url.startsWith("/publico/")) return API_URL + url;
+    return url.startsWith("https://") ? url : null;
 }
 
 function aplicarApariencia(n) {
@@ -123,10 +125,10 @@ function aplicarApariencia(n) {
     $("nombre").textContent = n.nombre;
     $("mensaje").textContent = n.mensaje_bienvenida || "Agenda tu cita en línea";
 
-    const logo = _urlSegura(n.logo_url);
+    const logo = _urlImagen(n.logo_url);
     if (logo) { $("logo").src = logo; $("logo").classList.remove("oculto"); }
 
-    const portada = _urlSegura(n.portada_url);
+    const portada = _urlImagen(n.portada_url);
     if (portada) {
         $("portada").style.backgroundImage = `url("${encodeURI(portada)}")`;
         $("cabecera").classList.add("con-portada");

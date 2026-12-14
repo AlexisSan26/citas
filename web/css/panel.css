@@ -143,5 +143,8 @@ input, select, textarea { font-size: 16px !important; }
 }
 
 
+.ap-logo-vista { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; }
+.ap-portada-vista { width: 100%; max-height: 160px; object-fit: cover; border-radius: 8px; }
+
 /* ───────── Mi enlace ───────── */
 .enlace-qr canvas, .enlace-qr img { width: 100%; max-width: 240px; height: auto; margin: 0 auto; }

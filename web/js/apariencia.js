@@ -19,6 +19,8 @@ async function abrirApariencia() {
         document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
         document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
         _pintarPreview();
+        _pintarImagen("logo", a.logo_url);
+        _pintarImagen("portada", a.portada_url);
         if (!_apListo) {
             CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
             document.getElementById("ap-tema").addEventListener("change", _ajustarFondoAlTema);
@@ -99,5 +101,71 @@ async function guardarApariencia() {
         mostrarToast(e.message, true);
     } finally {
         boton.disabled = false;
+    }
+}
+
+
+// ───────── Logo y portada (se guardan al elegir el archivo) ─────────
+const LADO_MAXIMO = { logo: 400, portada: 1400 };   // pixeles del lado más largo
+
+function _pintarImagen(tipo, url) {
+    const img = document.getElementById(`ap-${tipo}-vista`);
+    if (url) img.src = url.startsWith("/publico/") ? API_URL + url : url;
+    img.classList.toggle("d-none", !url);
+    document.getElementById(`ap-${tipo}-quitar`).classList.toggle("d-none", !url);
+}
+
+// Reduce la foto en el celular antes de subirla (una foto de cámara pesa varios MB).
+function _reducirImagen(archivo, tipo) {
+    return new Promise((resolver, rechazar) => {
+        const img = new Image();
+        const temporal = URL.createObjectURL(archivo);
+        img.onload = () => {
+            URL.revokeObjectURL(temporal);
+            const escala = Math.min(1, LADO_MAXIMO[tipo] / Math.max(img.width, img.height));
+            const lienzo = document.createElement("canvas");
+            lienzo.width = Math.round(img.width * escala);
+            lienzo.height = Math.round(img.height * escala);
+            lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+            // El logo va en PNG para conservar la transparencia; la portada en JPG, que pesa menos
+            lienzo.toBlob(b => b ? resolver(b) : rechazar(new Error("No se pudo leer la imagen")),
+                          tipo === "logo" ? "image/png" : "image/jpeg", 0.82);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(temporal);
+            rechazar(new Error("No se pudo leer la imagen. Usa JPG, PNG o WEBP."));
+        };
+        img.src = temporal;
+    });
+}
+
+async function subirImagen(tipo, campo) {
+    const archivo = campo.files[0];
+    if (!archivo) return;
+    campo.disabled = true;
+    try {
+        const cuerpo = new FormData();
+        cuerpo.append("archivo", await _reducirImagen(archivo, tipo), tipo);
+        // No se usa api() porque esa manda JSON
+        const res = await fetch(`${API_URL}/panel/imagen/${tipo}`, { method: "PUT", body: cuerpo });
+        const datos = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : "No se pudo subir la imagen");
+        _pintarImagen(tipo, datos.url);
+        mostrarToast("Imagen guardada");
+    } catch (e) {
+        mostrarToast(e.message, true);
+    } finally {
+        campo.disabled = false;
+        campo.value = "";
+    }
+}
+
+async function quitarImagen(tipo) {
+    try {
+        await api(`/panel/imagen/${tipo}`, "DELETE");
+        _pintarImagen(tipo, null);
+        mostrarToast("Imagen eliminada");
+    } catch (e) {
+        mostrarToast(e.message, true);
     }
 }

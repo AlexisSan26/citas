@@ -12,7 +12,8 @@ Anti-citas dobles (dos capas):
 import secrets
 import logging
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, HTTPException, Request, Path
+from typing import Literal
+from fastapi import APIRouter, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import limiter
@@ -160,6 +161,29 @@ def info_negocio(request: Request, slug: str):
             "servicios": servicios,
             "prestadores": [{**p, "servicio_ids": sorted(hace.get(p['id'], []))} for p in prestadores],
         }
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/publico/{slug}/imagen/{tipo}")
+@limiter.limit("120/minute")
+def ver_imagen(request: Request, slug: str, tipo: Literal["logo", "portada"]):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        cursor.execute("SELECT mime, datos FROM imagenes WHERE negocio_id = %s AND tipo = %s",
+                       (negocio['id'], tipo))
+        imagen = cursor.fetchone()
+        if not imagen:
+            raise HTTPException(status_code=404, detail="Imagen no encontrada")
+        return Response(content=bytes(imagen['datos']), media_type=imagen['mime'], headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        })
     finally:
         if cursor:
             cursor.close()

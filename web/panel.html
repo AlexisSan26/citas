@@ -162,6 +162,18 @@
             </div>
             <button id="btn-guardar-apariencia" class="btn btn-dark w-100" onclick="guardarApariencia()">Guardar apariencia</button>
         </div>
+
+        <div class="card p-3 mt-3">
+            <h6 class="fw-bold">Logo</h6>
+            <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
+            <input type="file" id="ap-logo-archivo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
+            <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('logo')">Quitar logo</button>
+            <hr>
+            <h6 class="fw-bold">Portada</h6>
+            <img id="ap-portada-vista" class="ap-portada-vista mb-2 d-none" alt="Portada actual">
+            <input type="file" id="ap-portada-archivo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
+            <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
+        </div>
     </section>
 
 </main>

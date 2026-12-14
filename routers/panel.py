@@ -7,7 +7,8 @@ import logging
 import secrets
 from urllib.parse import quote
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
@@ -620,3 +621,64 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
             cursor.close()
         conexion.close()
 
+
+
+# ─── Logo y portada ───────────────────────────────────────────────────────────
+MAX_IMAGEN = 1024 * 1024   # 1 MB (el navegador ya la manda reducida)
+
+
+def _tipo_mime(datos: bytes) -> str | None:
+    """Se revisa el contenido real, no el nombre del archivo. SVG no se acepta."""
+    if datos.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if datos.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@router.put("/imagen/{tipo}")
+def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(...),
+                 user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    datos = archivo.file.read(MAX_IMAGEN + 1)
+    if len(datos) > MAX_IMAGEN:
+        raise HTTPException(status_code=413, detail="La imagen pesa demasiado (máximo 1 MB)")
+    mime = _tipo_mime(datos)
+    if not mime:
+        raise HTTPException(status_code=400, detail="Solo se aceptan imágenes JPG, PNG o WEBP")
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("REPLACE INTO imagenes (negocio_id, tipo, mime, datos) VALUES (%s, %s, %s, %s)",
+                       (user.id_negocio, tipo, mime, datos))
+        cursor.execute("SELECT slug FROM negocios WHERE id = %s", (user.id_negocio,))
+        # ?v= cambia en cada subida para que el navegador no muestre la imagen vieja
+        url = f"/publico/{cursor.fetchone()['slug']}/imagen/{tipo}?v={secrets.token_hex(4)}"
+        # `tipo` solo puede ser "logo" o "portada" (lo valida FastAPI)
+        cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
+        conexion.commit()
+        return {"mensaje": "Imagen guardada", "url": url}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.delete("/imagen/{tipo}")
+def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("DELETE FROM imagenes WHERE negocio_id = %s AND tipo = %s", (user.id_negocio, tipo))
+        cursor.execute(f"UPDATE negocios SET {tipo}_url = NULL WHERE id = %s", (user.id_negocio,))
+        conexion.commit()
+        return {"mensaje": "Imagen eliminada"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
