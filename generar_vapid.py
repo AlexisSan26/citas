@@ -21,4 +21,4 @@ publica = _b64(v.public_key.public_bytes(serialization.Encoding.X962,
                                          serialization.PublicFormat.UncompressedPoint))
 print(f"VAPID_PUBLIC_KEY={publica}")
 print(f"VAPID_PRIVATE_KEY={privada}")
-print("VAPID_SUBJECT=sanchezportilla300@gmail.com")
+print("VAPID_SUBJECT=mailto:sanchezportilla300@gmail.com")

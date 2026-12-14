@@ -31,6 +31,12 @@ def _configurado() -> bool:
     return bool(os.getenv("VAPID_PUBLIC_KEY") and os.getenv("VAPID_PRIVATE_KEY"))
 
 
+def _asunto() -> str:
+    """Correo de contacto para los servicios de avisos. Debe empezar con mailto: (si falta, se agrega)."""
+    asunto = (os.getenv("VAPID_SUBJECT") or "mailto:admin@example.com").strip()
+    return asunto if asunto.startswith(("mailto:", "https:")) else f"mailto:{asunto}"
+
+
 def _hora12(td) -> str:
     minutos = int(td.total_seconds() // 60)
     h, m = divmod(minutos, 60)
@@ -81,7 +87,7 @@ def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negoc
                     data=mensaje,
                     vapid_private_key=os.getenv("VAPID_PRIVATE_KEY"),
                     # Diccionario nuevo en cada envío: pywebpush le agrega campos y no se puede reusar
-                    vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:admin@example.com")},
+                    vapid_claims={"sub": _asunto()},
                     ttl=86400,                      # si el celular está apagado, el aviso espera hasta 1 día
                     headers={"Urgency": "high"},    # que Android lo entregue aunque esté en reposo
                     timeout=10,

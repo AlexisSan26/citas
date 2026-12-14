@@ -115,3 +115,12 @@ def test_dispositivo_caducado_se_borra(client, negocio, dueno, fecha_futura, pus
     _suscribir(client, dueno["headers"])
     assert _cita_publica(client, negocio, fecha_futura).status_code == 200
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,)) == []
+
+
+
+
+def test_asunto_sin_mailto_se_corrige(client, negocio, dueno, fecha_futura, push_activo, monkeypatch):
+    monkeypatch.setenv("VAPID_SUBJECT", "dueno@correo.com")     # error común: olvidar el mailto:
+    _suscribir(client, dueno["headers"])
+    assert _cita_publica(client, negocio, fecha_futura).status_code == 200
+    assert push_activo[0]["vapid_claims"]["sub"] == "mailto:dueno@correo.com"
