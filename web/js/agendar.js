@@ -93,6 +93,9 @@ async function guardarCita() {
         mostrarToast(_citaMover ? "Cita movida" : "Cita agendada");
         _campo("agenda-fecha").value = fecha;   // la agenda salta al día de la cita
         cargarAgenda();
+        if (_citaMover && (_citaMover.fecha !== fecha || _citaMover.hora_inicio !== hora)) {
+            ofrecerAvisoCliente("movida", _citaMover, { fecha, hora });   // si cambió la hora, avisar al cliente
+        }
     } catch (e) {
         msg.textContent = e.message;
         boton.disabled = false;

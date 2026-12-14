@@ -95,9 +95,11 @@ const MENSAJE_ESTADO = {
 };
 
 async function cambiarEstadoCita(id, estado) {
+    const cita = _citasAgenda.find(c => c.id === id);   // para ofrecer avisar al cliente si se cancela
     try {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
         mostrarToast(MENSAJE_ESTADO[estado]);
+        if (estado === "cancelada" && cita) ofrecerAvisoCliente("cancelada", cita);
     } catch (e) {
         mostrarToast(e.message, true);
     }

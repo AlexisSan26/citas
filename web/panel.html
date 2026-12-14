@@ -248,6 +248,16 @@
     </div>
 </div>
 
+<div id="modal-avisar" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-2" id="avi-titulo">Avisar al cliente</h5>
+        <p class="small text-muted mb-3" id="avi-texto"></p>
+        <a id="avi-enlace" class="btn btn-success w-100 mb-2" target="_blank" rel="noopener"
+           onclick="cerrarModal('modal-avisar')">💬 Avisar por WhatsApp</a>
+        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-avisar')">Ahora no</button>
+    </div>
+</div>
+
 <div id="modal-pwd" class="modal-fondo">
     <div class="card modal-caja">
         <h5 class="fw-bold mb-3">🔑 Cambiar contraseña</h5>
@@ -265,6 +275,7 @@
 <script src="js/auth.js"></script>
 <script src="js/agenda.js"></script>
 <script src="js/agendar.js"></script>
+<script src="js/avisar-cliente.js"></script>
 <script src="js/recordatorios.js"></script>
 <script src="js/servicios.js"></script>
 <script src="js/prestadores.js"></script>
