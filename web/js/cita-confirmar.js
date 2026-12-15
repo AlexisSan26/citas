@@ -77,17 +77,19 @@ async function _horaOcupada(mensaje) {
 function mostrarListo(cita) {
     $("listo-resumen").innerHTML = htmlResumen(cita);
 
+    // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.
+    const miEnlace = `${window.location.origin}${window.location.pathname}?t=${cita.token}`;
+
     const boton = $("btn-whatsapp");
     if (cita.whatsapp_negocio) {
-        const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.`;
+        const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.\n\nPara ver, cambiar o cancelar mi cita: ${miEnlace}`;
         boton.href = `https://wa.me/${cita.whatsapp_negocio}?text=${encodeURIComponent(texto)}`;
         boton.classList.remove("oculto");
     } else {
         boton.classList.add("oculto");
     }
 
-    // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.
-    $("listo-enlace").href = `${window.location.origin}${window.location.pathname}?t=${cita.token}`;
+    $("listo-enlace").href = miEnlace;
     $("btn-copiar").textContent = "Copiar enlace";
     mostrarVista("vista-listo");
 }

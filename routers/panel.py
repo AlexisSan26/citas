@@ -73,6 +73,7 @@ def _fila_cita(c: dict) -> dict:
         "servicio": c['servicio'],
         "precio": float(c['precio']),
         "recordatorio_enviado": bool(c['recordatorio_enviado']),
+        "token": c['token'],
     }
 
 
