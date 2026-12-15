@@ -115,6 +115,7 @@ function pintarNegocios() {
             <div class="tarjeta-detalle"><a href="/${encodeURIComponent(n.slug)}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
             <div class="tarjeta-detalle">${vence}</div>
             <div class="acciones">
+                <button class="btn btn-sm btn-dark" onclick="abrirCatalogo(${n.id})">Servicios y prestadores</button>
                 <button class="btn btn-sm btn-outline-dark" onclick="abrirVence(${n.id})">Vencimiento</button>
                 <button class="btn btn-sm btn-outline-dark" onclick="abrirPassword(${n.id})">Contraseña</button>
                 <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" onclick="cambiarActivo(${n.id})">${n.activo ? "Desactivar" : "Activar"}</button>

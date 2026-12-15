@@ -1,14 +1,17 @@
 """
 Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su dueño,
 los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
+También captura los servicios y prestadores de cada negocio.
 """
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user, pwd_context
-from models import TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno
+from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
+                    ServicioDatos, PrestadorDatos)
 from helpers import _require_admin, _invalidar_cache_negocio
 from disponibilidad import ahora_mx
+from routers import panel
 
 router = APIRouter(prefix="/admin")
 
@@ -133,3 +136,48 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         if cursor:
             cursor.close()
         conexion.close()
+
+
+# ─── Servicios y prestadores de un negocio ────────────────────────────────────
+# Se reutiliza la lógica del panel: el admin actúa «como el dueño» del negocio de la URL,
+# así las validaciones son las mismas y no hay dos copias que mantener.
+def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _existe_negocio(cursor, id_negocio)
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno")
+
+
+@router.get("/negocios/{id_negocio}/catalogo")
+def ver_catalogo(id_negocio: int, user: TokenData = Depends(get_current_user)):
+    dueno = _como_dueno(id_negocio, user)
+    return {"servicios": panel.listar_servicios(dueno), "prestadores": panel.listar_prestadores(dueno)}
+
+
+@router.post("/negocios/{id_negocio}/servicios")
+def crear_servicio(id_negocio: int, datos: ServicioDatos, user: TokenData = Depends(get_current_user)):
+    return panel.crear_servicio(datos, _como_dueno(id_negocio, user))
+
+
+@router.put("/negocios/{id_negocio}/servicios/{id_servicio}")
+def actualizar_servicio(id_negocio: int, id_servicio: int, datos: ServicioDatos,
+                        user: TokenData = Depends(get_current_user)):
+    return panel.actualizar_servicio(id_servicio, datos, _como_dueno(id_negocio, user))
+
+
+@router.post("/negocios/{id_negocio}/prestadores")
+def crear_prestador(id_negocio: int, datos: PrestadorDatos, user: TokenData = Depends(get_current_user)):
+    return panel.crear_prestador(datos, _como_dueno(id_negocio, user))
+
+
+@router.put("/negocios/{id_negocio}/prestadores/{prestador_id}")
+def actualizar_prestador(id_negocio: int, prestador_id: int, datos: PrestadorDatos,
+                         user: TokenData = Depends(get_current_user)):
+    return panel.actualizar_prestador(prestador_id, datos, _como_dueno(id_negocio, user))

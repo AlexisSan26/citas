@@ -100,6 +100,41 @@
     </form>
 </div>
 
+<!-- ───────── Servicios y prestadores ───────── -->
+<div id="modal-catalogo" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-1">Servicios y prestadores</h5>
+        <p id="cat-nombre" class="text-muted"></p>
+
+        <h6 class="fw-bold">Servicios</h6>
+        <div id="cat-servicios" class="mb-2"></div>
+        <form id="form-servicio" class="border rounded p-2 mb-3" onsubmit="guardarServicio(event)">
+            <input id="srv-nombre" class="form-control mb-2" placeholder="Nombre del servicio" maxlength="80" required>
+            <div class="d-flex gap-2 mb-2">
+                <input type="number" id="srv-precio" class="form-control" placeholder="Precio $" min="0" max="99999" step="0.01" required>
+                <input type="number" id="srv-duracion" class="form-control" placeholder="Minutos" min="5" max="480" step="5" required>
+            </div>
+            <label class="form-check mb-2"><input type="checkbox" id="srv-activo" class="form-check-input" checked> Activo</label>
+            <button type="submit" id="btn-servicio" class="btn btn-dark w-100">Agregar servicio</button>
+            <button type="button" class="btn btn-link w-100" onclick="limpiarServicio()">Limpiar</button>
+        </form>
+
+        <h6 class="fw-bold">Prestadores</h6>
+        <div id="cat-prestadores" class="mb-2"></div>
+        <form id="form-prestador" class="border rounded p-2 mb-3" onsubmit="guardarPrestador(event)">
+            <input id="pre-nombre" class="form-control mb-2" placeholder="Nombre del prestador" maxlength="80" required>
+            <div class="small text-muted">Servicios que hace:</div>
+            <div id="pre-servicios" class="mb-2"></div>
+            <label class="form-check mb-2"><input type="checkbox" id="pre-activo" class="form-check-input" checked> Activo</label>
+            <button type="submit" id="btn-prestador" class="btn btn-dark w-100">Agregar prestador</button>
+            <button type="button" class="btn btn-link w-100" onclick="limpiarPrestador()">Limpiar</button>
+        </form>
+
+        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-catalogo')">Cerrar</button>
+    </div>
+</div>
+
 <script src="js/admin.js"></script>
+<script src="js/admin-catalogo.js"></script>
 </body>
 </html>

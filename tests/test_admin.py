@@ -102,3 +102,39 @@ def test_restablecer_password_cierra_sesiones(client, admin):
 
 def test_negocio_inexistente(client, admin):
     assert client.put("/admin/negocios/999999/activo", json={"activo": True}, headers=admin).status_code == 404
+
+def test_admin_captura_servicios_y_prestadores(client, admin):
+    n = _crear(client, admin)
+    base = f"/admin/negocios/{n['id']}"
+    servicio = {"nombre": "Gelish", "precio": 200, "duracion_min": 60}
+    r = client.post(f"{base}/servicios", json=servicio, headers=admin)
+    assert r.status_code == 200, r.text
+    sid = r.json()["id"]
+    r = client.post(f"{base}/prestadores", json={"nombre": "Lola", "servicio_ids": [sid]}, headers=admin)
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+
+    assert client.put(f"{base}/servicios/{sid}", json={**servicio, "precio": 250}, headers=admin).status_code == 200
+    assert client.put(f"{base}/prestadores/{pid}", json={"nombre": "Lola G", "servicio_ids": [sid]},
+                      headers=admin).status_code == 200
+
+    # el dueño ve lo mismo en su panel
+    h = _sesion(client, n)
+    assert client.get("/panel/servicios", headers=h).json()[0]["precio"] == 250
+    assert client.get("/panel/prestadores", headers=h).json()[0]["nombre"] == "Lola G"
+    assert client.get(f"{base}/catalogo", headers=admin).json()["prestadores"][0]["servicio_ids"] == [sid]
+
+
+def test_catalogo_no_mezcla_negocios(client, admin):
+    a, b = _crear(client, admin), _crear(client, admin)
+    servicio = {"nombre": "Corte", "precio": 100, "duracion_min": 30}
+    sid = client.post(f"/admin/negocios/{a['id']}/servicios", json=servicio, headers=admin).json()["id"]
+    base_b = f"/admin/negocios/{b['id']}"
+    assert client.put(f"{base_b}/servicios/{sid}", json=servicio, headers=admin).status_code == 404
+    assert client.post(f"{base_b}/prestadores", json={"nombre": "X", "servicio_ids": [sid]},
+                       headers=admin).status_code == 400
+
+
+def test_catalogo_solo_para_admin(client, admin, dueno):
+    assert client.get("/admin/negocios/1/catalogo", headers=dueno["headers"]).status_code == 403
+    assert client.get("/admin/negocios/999999/catalogo", headers=admin).status_code == 404
