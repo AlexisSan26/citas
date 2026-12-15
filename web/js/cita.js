@@ -109,8 +109,9 @@ const FUENTES = { moderna: "Oswald:wght@500;700", elegante: "Playfair+Display:wg
 
 function _aplicarPlantilla(plantilla) {
     document.body.dataset.plantilla = plantilla;
-    if (!FUENTES[plantilla]) return;
+    if (!FUENTES[plantilla] || document.querySelector(`link[data-fuente="${plantilla}"]`)) return;   // la vista previa lo llama en cada cambio
     const hoja = document.createElement("link");
+    hoja.dataset.fuente = plantilla;
     hoja.rel = "stylesheet";
     hoja.href = `https://fonts.googleapis.com/css2?family=${FUENTES[plantilla]}&display=swap`;
     document.head.appendChild(hoja);
@@ -189,6 +190,7 @@ function _leerUrl() {
 }
 
 async function iniciarPagina() {
+    if (typeof iniciarVistaPrevia === "function" && iniciarVistaPrevia()) return;   // marco de «Apariencia» (cita-vista-previa.js)
     // Si el servidor estaba dormido tarda en despertar: se avisa para que el cliente no crea que falló.
     _timerLento = setTimeout(() => {
         $("cargando-lento").textContent = "Esto está tardando más de lo normal. Espera un momento y no cierres la página.";

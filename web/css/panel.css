@@ -124,29 +124,17 @@ input, select, textarea { font-size: 16px !important; }
 .rango { display: flex; align-items: center; gap: .4rem; margin-top: .5rem; }
 .rango input { flex: 1; min-width: 0; }
 
-/* ───────── Vista previa de apariencia ───────── */
-.ap-preview {
-    background: var(--ap-fondo, #fff); color: var(--ap-texto, #212529);
-    border: 1px solid var(--borde); border-radius: 12px;
-    padding: 1.5rem 1.25rem; text-align: center;
+/* ───────── Vista previa de apariencia: la página real dentro de un marco de celular ───────── */
+.ap-vista { margin-bottom: 1rem; }
+.ap-telefono {
+    width: 100%; max-width: 380px; margin: 0 auto;
+    border: 8px solid #212529; border-radius: 28px; overflow: hidden; background: #fff;
 }
-.ap-prev-nombre { font-size: 1.4rem; font-weight: 700; }
-.ap-prev-mensaje { margin: .4rem 0 1rem; opacity: .8; }
-.ap-prev-boton {
-    display: inline-block; background: var(--ap-principal, #b8891a);
-    color: var(--ap-boton-texto, #fff); padding: .6rem 1.4rem;
-    border-radius: 999px; font-weight: 600;
-}
-
+.ap-telefono iframe { display: block; width: 100%; height: 540px; border: 0; }
 
 .ap-logo-vista { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; }
 .ap-portada-vista { width: 100%; max-height: 160px; object-fit: cover; border-radius: 8px; }
 
-.ap-preview[data-plantilla="moderna"] { text-align: left; border-radius: 4px; }
-.ap-preview[data-plantilla="moderna"] .ap-prev-nombre { font-family: "Oswald", "Arial Narrow", sans-serif; text-transform: uppercase; }
-.ap-preview[data-plantilla="moderna"] .ap-prev-boton { border-radius: 4px; }
-.ap-preview[data-plantilla="elegante"] { border-radius: 36px; }
-.ap-preview[data-plantilla="elegante"] .ap-prev-nombre { font-family: "Playfair Display", Georgia, serif; }
 
 /* ───────── Mi enlace ───────── */
 .enlace-qr canvas, .enlace-qr img { width: 100%; max-width: 240px; height: auto; margin: 0 auto; }
@@ -175,4 +163,12 @@ input, select, textarea { font-size: 16px !important; }
     #menu-lateral { inset: 56px auto 0 0; width: 260px; z-index: 900; visibility: visible; }
     #menu-fondo { display: none; }
     #menu-panel { position: static; width: 100%; max-width: none; height: 100%; transform: none; transition: none; border-right: 1px solid var(--borde); }
+}
+
+/* Apariencia en computadora: formulario a la derecha y la vista previa fija a la izquierda mientras se edita */
+@media (min-width: 992px) {
+    body[data-pantalla="apariencia"] #contenido { max-width: 1040px; }
+    .ap-disposicion { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    .ap-vista { position: sticky; top: 72px; margin-bottom: 0; }
+    .ap-telefono iframe { height: clamp(420px, calc(100vh - 240px), 680px); }
 }

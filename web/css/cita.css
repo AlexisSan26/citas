@@ -122,6 +122,7 @@ input[type="text"], input[type="tel"] {
     border: 2px solid var(--linea); background: var(--fondo); color: var(--texto);
 }
 input:focus { border-color: var(--principal); outline: none; }
+html.vista-previa body { pointer-events: none; }   /* en la vista previa del panel solo se mira (el desplazamiento sigue funcionando) */
 input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var(--rojo); }
 .privacidad { color: var(--suave); font-size: .85rem; margin: .8rem 0 0; }
 .error { color: var(--rojo); font-weight: 600; min-height: 1.4em; margin: .6rem 0 0; }

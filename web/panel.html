@@ -8,7 +8,6 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
     <link href="css/panel.css" rel="stylesheet">
 </head>
 <body>
@@ -138,12 +137,15 @@
 
     <!-- Apariencia -->
     <section id="pantalla-apariencia" class="pantalla">
-        <div id="ap-preview" class="ap-preview mb-3">
-            <div id="ap-prev-nombre" class="ap-prev-nombre"></div>
-            <p id="ap-prev-mensaje" class="ap-prev-mensaje"></p>
-            <span class="ap-prev-boton">Agendar cita</span>
+        <div class="ap-disposicion">
+        <div class="ap-vista">
+            <div class="ap-telefono">
+                <iframe id="ap-marco" data-src="cita.html?vista_previa=1" title="Vista previa de tu página de citas, tal como la verán tus clientes"></iframe>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Así verán tu página tus clientes. Los cambios se ven aquí al instante y se publican al tocar «Guardar apariencia». El logo y la portada se guardan al elegirlos.</p>
+            <p id="ap-contraste" class="small text-danger mt-2 mb-0" role="status"></p>
         </div>
-        <p id="ap-contraste" class="small text-danger mb-3" role="status"></p>
+        <div class="ap-forma">
         <div class="card p-3">
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
             <input type="text" id="ap-nombre" class="form-control mb-2" maxlength="120">
@@ -189,6 +191,8 @@
             <img id="ap-portada-vista" class="ap-portada-vista mb-2 d-none" alt="Portada actual">
             <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
             <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
+        </div>
+        </div>
         </div>
     </section>
 

@@ -160,6 +160,7 @@ function irA(nombre) {
     const botonMenu = document.getElementById("menu-" + nombre);
     if (botonMenu) botonMenu.classList.add("activo");
     document.getElementById("titulo-pantalla").textContent = titulo;
+    document.body.dataset.pantalla = nombre;   // el CSS ensancha algunas pantallas en computadora
     document.querySelectorAll("#barra-inferior button").forEach(b => b.classList.remove("activo"));
     const enBarra = ["agenda", "recordatorios"].includes(nombre) ? nombre : "mas";   // lo demás vive en «Más»
     document.getElementById("nav-" + enBarra).classList.add("activo");

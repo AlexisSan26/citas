@@ -5,8 +5,18 @@ const CAMPOS_AP = ["ap-nombre", "ap-whatsapp", "ap-mensaje", "ap-instagram", "ap
 const FONDO_CLARO = "#ffffff";
 const FONDO_OSCURO = "#1c1c1e";
 let _apListo = false;   // los escuchas de la vista previa se agregan una sola vez
+let _apImagenes = { logo: null, portada: null };   // direcciones de las imágenes guardadas, para la vista previa
+let _apServicios = [];                              // servicios activos del negocio (si no hay, se muestran de ejemplo)
+let _vpListo = false;                               // el marco ya cargó y puede recibir datos
+let _timerVistaPrevia = null;
+const SERVICIOS_EJEMPLO = [
+    { id: -1, nombre: "Corte de cabello", duracion_min: 30, precio: 120 },
+    { id: -2, nombre: "Barba", duracion_min: 20, precio: 80 },
+];
 
 async function abrirApariencia() {
+    const marco = document.getElementById("ap-marco");
+    if (!marco.getAttribute("src")) marco.src = marco.dataset.src;   // se carga hasta que el dueño abre esta pantalla
     try {
         const a = await api("/panel/apariencia");
         document.getElementById("ap-nombre").value = a.nombre || "";
@@ -18,6 +28,10 @@ async function abrirApariencia() {
         document.getElementById("ap-tema").value = a.tema || "claro";
         document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
         document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
+        try {
+            _apServicios = (await api("/panel/servicios")).filter(s => s.activo)
+                .map(s => ({ id: s.id, nombre: s.nombre, duracion_min: s.duracion_min, precio: s.precio }));
+        } catch (e) { _apServicios = []; }   // sin servicios a la mano se usan los de ejemplo
         _pintarPreview();
         _pintarImagen("logo", a.logo_url);
         _pintarImagen("portada", a.portada_url);
@@ -75,18 +89,47 @@ function _avisoContraste(principal, fondo) {
     return "";
 }
 
+// Lo que se manda al marco tiene la misma forma que lo que responde /publico/{slug}, para que la página lo trate igual.
+function _datosVistaPrevia() {
+    const texto = id => document.getElementById(id).value.trim();
+    const digitos = texto("ap-whatsapp").replace(/\D/g, "").slice(-10);
+    return {
+        nombre: texto("ap-nombre") || "Tu negocio",
+        mensaje_bienvenida: texto("ap-mensaje"),
+        instagram: texto("ap-instagram"),
+        direccion: texto("ap-direccion"),
+        whatsapp: digitos.length === 10 ? "52" + digitos : "",
+        plantilla: document.getElementById("ap-plantilla").value,
+        color_principal: document.getElementById("ap-color-principal").value,
+        color_fondo: document.getElementById("ap-color-fondo").value,
+        logo_url: _apImagenes.logo,
+        portada_url: _apImagenes.portada,
+        servicios: _apServicios.length ? _apServicios : SERVICIOS_EJEMPLO,
+        prestadores: [],
+    };
+}
+
+function _enviarVistaPrevia() {
+    clearTimeout(_timerVistaPrevia);
+    _timerVistaPrevia = setTimeout(() => {   // espera un instante para no repintar en cada letra que se escribe
+        const marco = document.getElementById("ap-marco");
+        if (_vpListo && marco && marco.contentWindow) {
+            marco.contentWindow.postMessage({ tipo: "vista-previa", negocio: _datosVistaPrevia() }, window.location.origin);
+        }
+    }, 120);
+}
+
+window.addEventListener("message", e => {   // la página del marco avisa cuando ya puede recibir datos
+    const marco = document.getElementById("ap-marco");
+    if (e.origin !== window.location.origin || !marco || e.source !== marco.contentWindow) return;
+    if (e.data && e.data.tipo === "vista-previa-lista") { _vpListo = true; _enviarVistaPrevia(); }
+});
+
 function _pintarPreview() {
     const principal = document.getElementById("ap-color-principal").value;
     const fondo = document.getElementById("ap-color-fondo").value;
-    const caja = document.getElementById("ap-preview");
-    caja.dataset.plantilla = document.getElementById("ap-plantilla").value;
-    caja.style.setProperty("--ap-principal", principal);
-    caja.style.setProperty("--ap-fondo", fondo);
-    caja.style.setProperty("--ap-texto", _esClaro(fondo) ? "#212529" : "#ffffff");
-    caja.style.setProperty("--ap-boton-texto", _textoSobre(principal));
-    document.getElementById("ap-prev-nombre").textContent = document.getElementById("ap-nombre").value.trim() || "Tu negocio";
-    document.getElementById("ap-prev-mensaje").textContent = document.getElementById("ap-mensaje").value.trim() || "Agenda tu cita en línea";
     document.getElementById("ap-contraste").textContent = _avisoContraste(principal, fondo);
+    _enviarVistaPrevia();
 }
 
 function _leerApariencia() {   // devuelve { datos } o { error }
@@ -135,6 +178,8 @@ async function guardarApariencia() {
 const LADO_MAXIMO = { logo: 300, portada: 1080 };   // pixeles del lado más largo
 
 function _pintarImagen(tipo, url) {
+    _apImagenes[tipo] = url || null;
+    _enviarVistaPrevia();
     const img = document.getElementById(`ap-${tipo}-vista`);
     if (url) img.src = url.startsWith("/publico/") ? API_URL + url : url;
     img.classList.toggle("d-none", !url);
