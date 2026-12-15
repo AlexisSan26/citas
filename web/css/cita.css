@@ -111,7 +111,8 @@ button { font: inherit; color: inherit; }
     background: var(--tarjeta); border: 2px solid var(--linea); border-radius: 12px;
 }
 .hora.sel { background: var(--principal); border-color: var(--principal); color: var(--boton-texto); }
-.hora.ocupada { opacity: .4; text-decoration: line-through; cursor: not-allowed; } grid-column: 1 / -1; color: var(--suave); padding: .5rem 0; }
+.hora.ocupada { opacity: .4; text-decoration: line-through; cursor: not-allowed; }
+.horas .sin-horas { grid-column: 1 / -1; color: var(--suave); padding: .5rem 0; }
 
 /* ───────── Formulario y resumen ───────── */
 label { display: block; font-weight: 600; margin: .9rem 0 .3rem; }
