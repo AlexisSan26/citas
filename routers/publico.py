@@ -26,6 +26,9 @@ router = APIRouter()
 
 TokenCita = Path(pattern=r"^[0-9a-f]{32}$")
 NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
+MAX_CITAS_POR_CLIENTE = 2   # citas próximas por WhatsApp en cada negocio (solo página pública)
+LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para agendar otra, primero cancela una "
+                    "desde «Mis citas» o desde el enlace que quedó en tu WhatsApp.")
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -92,6 +95,17 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
 
 def _ya_empezo(cita: dict) -> bool:
     return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
+
+
+def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
+    """Solo cuentan las citas activas que todavía no empiezan."""
+    cursor.execute("""
+        SELECT COUNT(*) AS total FROM citas
+        WHERE negocio_id = %s AND cliente_telefono = %s AND estado = 'activa'
+          AND TIMESTAMP(fecha, hora_inicio) > %s
+    """, (id_negocio, telefono, ahora_mx()))
+    if cursor.fetchone()['total'] >= MAX_CITAS_POR_CLIENTE:
+        raise HTTPException(status_code=409, detail=LIMITE_ALCANZADO)
 
 
 def _respuesta_cita(cita: dict, token: str) -> dict:
@@ -226,6 +240,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         negocio = _negocio_activo(cursor, slug)
         duracion = _duracion_servicio(cursor, negocio['id'], datos.prestador_id, datos.servicio_id,
                                       bloquear=True)
+        _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
 

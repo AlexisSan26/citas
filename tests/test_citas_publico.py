@@ -87,6 +87,18 @@ def test_hora_fuera_de_la_rejilla_o_del_horario(client, negocio, fecha_futura):
     assert _agendar(client, negocio, fecha_futura, "22:00").status_code == 409
 
 
+def test_limite_de_citas_por_cliente(client, negocio, fecha_futura):
+    primera = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
+    assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 200
+    r = _agendar(client, negocio, fecha_futura, "12:00")
+    assert r.status_code == 409 and "citas próximas" in r.json()["detail"]
+    # otro WhatsApp sí puede
+    assert _agendar(client, negocio, fecha_futura, "12:00", telefono="2289998877").status_code == 200
+    # al cancelar una, se libera su lugar
+    assert client.post(f"/cita/{primera}/cancelar").status_code == 200
+    assert _agendar(client, negocio, fecha_futura, "13:00").status_code == 200
+
+
 @pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero"])
 def test_telefono_invalido(client, negocio, fecha_futura, telefono):
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono=telefono).status_code == 422
