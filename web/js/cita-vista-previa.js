@@ -23,7 +23,8 @@ function _pintarVistaPrevia(n) {
     // aplicarApariencia solo agrega cosas: se limpia lo que pudo quedar de la vez anterior (logo y portada quitados)
     $("logo").classList.add("oculto");
     $("logo").removeAttribute("src");
-    $("portada").style.backgroundImage = "";
+    $("portada").classList.add("oculto");
+    $("portada").removeAttribute("src");
     $("cabecera").classList.remove("con-portada");
 
     _negocio = n;

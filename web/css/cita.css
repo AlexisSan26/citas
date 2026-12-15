@@ -41,9 +41,11 @@ button { font: inherit; color: inherit; }
     padding: calc(2rem + env(safe-area-inset-top)) 1.25rem 2rem;
     text-align: center;
 }
-#portada { position: absolute; inset: 0; background-size: cover; background-position: center; }
-#cabecera.con-portada { color: #fff; }
-#cabecera.con-portada #portada::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+/* La portada va completa arriba, con su propia proporción; el texto queda debajo, sobre el color principal.
+   Solo si es muy alta se recorta (max-height). */
+#portada { display: block; width: 100%; max-width: 560px; height: auto; max-height: 320px; object-fit: cover; margin: 0 auto; }
+#cabecera.con-portada { padding-top: env(safe-area-inset-top); padding-left: 0; padding-right: 0; }
+.con-portada .cabecera-contenido { padding: 1.25rem 1.25rem 0; }
 .cabecera-contenido { position: relative; max-width: 560px; margin: 0 auto; }
 #logo {
     width: 84px; height: 84px; border-radius: 50%; object-fit: cover;
@@ -176,6 +178,8 @@ a.opcion { text-decoration: none; }
 [data-plantilla="elegante"] :is(h1, h2) { font-family: "Playfair Display", Georgia, serif; }
 [data-plantilla="elegante"] #cabecera { border-radius: 0 0 36px 36px; padding-bottom: 2.5rem; }
 [data-plantilla="elegante"] #logo { width: 108px; height: 108px; }
+[data-plantilla="elegante"] #cabecera.con-portada { padding-top: calc(.75rem + env(safe-area-inset-top)); }
+[data-plantilla="elegante"] #portada { width: calc(100% - 1.5rem); border-radius: 24px; }
 [data-plantilla="elegante"] :is(.opcion, .caja, .resumen) { border-radius: 24px; }
 [data-plantilla="elegante"] .opcion { border-width: 1px; padding: 1rem 1.25rem; }
 [data-plantilla="elegante"] :is(.dia, .hora, .boton, input) { border-radius: 999px; }

@@ -159,7 +159,8 @@ function aplicarApariencia(n) {
 
     const portada = _urlImagen(n.portada_url);
     if (portada) {
-        $("portada").style.backgroundImage = `url("${encodeURI(portada)}")`;
+        $("portada").src = portada;
+        $("portada").classList.remove("oculto");
         $("cabecera").classList.add("con-portada");
     }
 
