@@ -107,7 +107,7 @@ async function guardarApariencia() {
 
 
 // ───────── Logo y portada (se guardan al elegir el archivo) ─────────
-const LADO_MAXIMO = { logo: 400, portada: 1400 };   // pixeles del lado más largo
+const LADO_MAXIMO = { logo: 300, portada: 1080 };   // pixeles del lado más largo
 
 function _pintarImagen(tipo, url) {
     const img = document.getElementById(`ap-${tipo}-vista`);
@@ -128,9 +128,13 @@ function _reducirImagen(archivo, tipo) {
             lienzo.width = Math.round(img.width * escala);
             lienzo.height = Math.round(img.height * escala);
             lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
-            // El logo va en PNG para conservar la transparencia; la portada en JPG, que pesa menos
-            lienzo.toBlob(b => b ? resolver(b) : rechazar(new Error("No se pudo leer la imagen")),
-                          tipo === "logo" ? "image/png" : "image/jpeg", 0.82);
+            const listo = b => b ? resolver(b) : rechazar(new Error("No se pudo leer la imagen"));
+            // WebP pesa menos y conserva la transparencia. Si el navegador no lo sabe crear (algunos iPhone),
+            // se usa lo de siempre: PNG para el logo y JPG para la portada.
+            lienzo.toBlob(webp => {
+                if (webp && webp.type === "image/webp") return resolver(webp);
+                lienzo.toBlob(listo, tipo === "logo" ? "image/png" : "image/jpeg", 0.8);
+            }, "image/webp", 0.8);
         };
         img.onerror = () => {
             URL.revokeObjectURL(temporal);
