@@ -51,6 +51,30 @@ function _esClaro(hex) {   // ¿el color es claro? (para elegir texto negro o bl
     return luz > 0.55;
 }
 
+function _luminancia(hex) {
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+function _contraste(a, b) {
+    const [mayor, menor] = [_luminancia(a), _luminancia(b)].sort((x, y) => y - x);
+    return (mayor + 0.05) / (menor + 0.05);
+}
+
+function _textoSobre(hex) {   // misma regla que la página pública
+    const l = _luminancia(hex);
+    return (l + 0.05) / (_luminancia("#212529") + 0.05) >= 1.05 / (l + 0.05) ? "#212529" : "#ffffff";
+}
+
+// Solo avisa, no bloquea: el dueño decide. Usa el mismo texto (oscuro o blanco) que pone la página pública.
+function _avisoContraste(principal, fondo) {
+    const textoBoton = _textoSobre(principal);
+    if (_contraste(principal, textoBoton) < 4.5) return "Las letras de los botones se leerán con dificultad sobre este color principal. Prueba uno más oscuro o más claro.";
+    if (_contraste(principal, fondo) < 3) return "El color principal casi no se distingue del fondo: los botones y lo que elija el cliente se verán apagados.";
+    return "";
+}
+
 function _pintarPreview() {
     const principal = document.getElementById("ap-color-principal").value;
     const fondo = document.getElementById("ap-color-fondo").value;
@@ -59,9 +83,10 @@ function _pintarPreview() {
     caja.style.setProperty("--ap-principal", principal);
     caja.style.setProperty("--ap-fondo", fondo);
     caja.style.setProperty("--ap-texto", _esClaro(fondo) ? "#212529" : "#ffffff");
-    caja.style.setProperty("--ap-boton-texto", _esClaro(principal) ? "#212529" : "#ffffff");
+    caja.style.setProperty("--ap-boton-texto", _textoSobre(principal));
     document.getElementById("ap-prev-nombre").textContent = document.getElementById("ap-nombre").value.trim() || "Tu negocio";
     document.getElementById("ap-prev-mensaje").textContent = document.getElementById("ap-mensaje").value.trim() || "Agenda tu cita en línea";
+    document.getElementById("ap-contraste").textContent = _avisoContraste(principal, fondo);
 }
 
 function _leerApariencia() {   // devuelve { datos } o { error }

@@ -99,8 +99,9 @@ function _ocultarPasos(...ids) {
 }
 
 function _marcar(contenedor, elemento) {
-    $(contenedor).querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+    $(contenedor).querySelectorAll(".sel").forEach(e => { e.classList.remove("sel"); e.setAttribute("aria-pressed", "false"); });
     elemento.classList.add("sel");
+    elemento.setAttribute("aria-pressed", "true");   // la selección no depende solo del color
 }
 
 // ───────── Apariencia ─────────
@@ -119,6 +120,17 @@ function _esClaro(hex) {
     return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55;
 }
 
+// Texto del botón: el que más contraste da sobre el color principal (oscuro o blanco), no un simple umbral de brillo.
+function _textoSobre(hex) {
+    const lum = h => {
+        const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+            .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const l = lum(hex);
+    return (l + 0.05) / (lum("#212529") + 0.05) >= 1.05 / (l + 0.05) ? "#212529" : "#ffffff";
+}
+
 function _urlImagen(url) {   // las imágenes de la base las sirve el backend; si no, solo https
     if (typeof url !== "string") return null;
     if (url.startsWith("/publico/")) return API_URL + url;
@@ -131,8 +143,9 @@ function aplicarApariencia(n) {
     raiz.setProperty("--principal", n.color_principal);
     raiz.setProperty("--fondo", n.color_fondo);
     raiz.setProperty("--texto", fondoClaro ? "#212529" : "#f5f5f5");
-    raiz.setProperty("--boton-texto", _esClaro(n.color_principal) ? "#212529" : "#ffffff");
+    raiz.setProperty("--boton-texto", _textoSobre(n.color_principal));
     raiz.colorScheme = fondoClaro ? "light" : "dark";
+    raiz.setProperty("--rojo", fondoClaro ? "#c0392b" : "#ff8a80");   // el rojo de error necesita ser más claro sobre fondo oscuro
     document.querySelector('meta[name="theme-color"]').setAttribute("content", n.color_principal);
     document.title = `${n.nombre} · Agenda tu cita`;
     _aplicarPlantilla(n.plantilla);
@@ -209,7 +222,7 @@ function _pintarServicios() {
         return;
     }
     $("lista-servicios").innerHTML = _negocio.servicios.map(s => `
-        <button type="button" class="opcion" data-id="${s.id}" onclick="elegirServicio(${s.id}, this)">
+        <button type="button" class="opcion" data-id="${s.id}" aria-pressed="false" onclick="elegirServicio(${s.id}, this)">
             <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
             <span class="precio">${_dinero(s.precio)}</span>
         </button>`).join("");
@@ -228,7 +241,7 @@ function elegirServicio(id, boton) {
         return;
     }
     $("lista-prestadores").innerHTML = quienes.map(p => `
-        <button type="button" class="opcion" data-id="${p.id}" onclick="elegirPrestador(${p.id}, this)">
+        <button type="button" class="opcion" data-id="${p.id}" aria-pressed="false" onclick="elegirPrestador(${p.id}, this)">
             <span><strong>${esc(p.nombre)}</strong></span>
         </button>`).join("");
     _revelar("paso-prestador");
@@ -253,7 +266,7 @@ function _pintarDias(idTira, funcion) {
         const d = new Date(f + "T12:00:00Z");
         const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
         const mes = d.toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "");
-        return `<button type="button" class="dia" data-fecha="${f}" title="${esc(fechaLarga(f))}"
+        return `<button type="button" class="dia" data-fecha="${f}" aria-pressed="false" title="${esc(fechaLarga(f))}"
                     onclick="${funcion}('${f}', this)"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
     }).join("");
 }
@@ -266,7 +279,7 @@ function _htmlHoras({ horas = [], ocupadas = [] }, funcion) {   // recibe la res
     const aviso = horas.length ? "" : '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
     return aviso + [...horas, ...ocupadas].sort().map(h => ocupadas.includes(h)
         ? `<button type="button" class="hora ocupada" disabled aria-label="${hora12(h)} ocupada">${hora12(h)}</button>`
-        : `<button type="button" class="hora" data-hora="${h}" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
+        : `<button type="button" class="hora" data-hora="${h}" aria-pressed="false" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
 }
 
 async function elegirDia(fecha, boton) {

@@ -107,7 +107,7 @@ function mostrarListo(cita) {
 function agendarOtra() {
     _sel.servicio = _sel.prestador = _sel.fecha = _sel.hora = null;
     ["lista-servicios", "lista-prestadores", "tira-dias", "lista-horas"].forEach(id =>
-        $(id).querySelectorAll(".sel").forEach(e => e.classList.remove("sel")));
+        $(id).querySelectorAll(".sel").forEach(e => { e.classList.remove("sel"); e.setAttribute("aria-pressed", "false"); }));
     _ocultarPasos("paso-prestador", "paso-dia", "paso-hora", "paso-datos");
     $("msg-error").textContent = "";
     mostrarVista("vista-agendar");

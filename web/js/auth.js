@@ -24,7 +24,7 @@ function mostrarToast(mensaje, esError = false) {
     el.textContent = mensaje;
     el.className = "visible" + (esError ? " error" : "");
     clearTimeout(_timerToast);
-    _timerToast = setTimeout(() => { el.className = ""; }, 3000);
+    _timerToast = setTimeout(() => { el.className = ""; }, esError ? 6000 : 3000);   // un error necesita más tiempo para leerse
 }
 
 // Estado de error de una lista: dice qué pasó y deja volver a intentar (reintentar = código que recarga la lista).
@@ -32,8 +32,28 @@ function htmlEstadoError(mensaje, reintentar) {
     return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" onclick="${reintentar}">Reintentar</button></div>`;
 }
 
-function abrirModal(id) { document.getElementById(id).style.display = "flex"; }
-function cerrarModal(id) { document.getElementById(id).style.display = "none"; }
+// Al abrir una ventana el foco pasa a ella (sin abrir el teclado) y al cerrarla vuelve a donde estaba.
+let _focoAntesModal = null;
+function abrirModal(id) {
+    const fondo = document.getElementById(id);
+    _focoAntesModal = document.activeElement;
+    fondo.style.display = "flex";
+    const caja = fondo.querySelector(".modal-caja");
+    if (caja) caja.focus();
+}
+function cerrarModal(id) {
+    document.getElementById(id).style.display = "none";
+    if (_focoAntesModal && document.contains(_focoAntesModal)) _focoAntesModal.focus();
+    _focoAntesModal = null;
+}
+
+// Esc cierra la ventana abierta (o el menú). Tocar fuera no la cierra a propósito: se perderían los datos escritos.
+document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.style.display === "flex");
+    if (abierta) cerrarModal(abierta.id);
+    else cerrarMenu();
+});
 
 // ───────── Sesión ─────────
 function rolDelToken() {
@@ -113,8 +133,12 @@ function ponerNegocioEnDireccion(slug) {
 }
 
 // ───────── Menú y pantallas ─────────
-function toggleMenu() { document.getElementById("menu-lateral").classList.toggle("abierto"); }
-function cerrarMenu() { document.getElementById("menu-lateral").classList.remove("abierto"); }
+function _marcarMenu(abierto) {
+    document.getElementById("btn-menu").setAttribute("aria-expanded", abierto ? "true" : "false");
+    if (abierto) document.getElementById("menu-panel").focus();
+}
+function toggleMenu() { _marcarMenu(document.getElementById("menu-lateral").classList.toggle("abierto")); }
+function cerrarMenu() { document.getElementById("menu-lateral").classList.remove("abierto"); _marcarMenu(false); }
 
 // pantalla -> [título, función de su archivo que la carga]
 const PANTALLAS = {

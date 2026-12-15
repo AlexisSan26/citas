@@ -18,8 +18,8 @@
     <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
         <h3 class="text-center fw-bold mb-1">✂️ Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
-        <input type="email" id="login-email" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
-        <input type="password" id="login-pass" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
+        <input type="email" id="login-email" aria-label="Correo" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
+        <input type="password" id="login-pass" aria-label="Contraseña" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
         <div id="login-msg" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
     </form>
@@ -27,13 +27,13 @@
 
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
-    <button id="btn-menu" onclick="toggleMenu()" aria-label="Menú">☰</button>
+    <button id="btn-menu" onclick="toggleMenu()" aria-label="Menú" aria-expanded="false">☰</button>
     <span id="titulo-pantalla">Agenda</span>
 </header>
 
 <div id="menu-lateral">
     <div id="menu-fondo" onclick="cerrarMenu()"></div>
-    <nav id="menu-panel">
+    <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
             ✂️ <span id="nombre-negocio">Agenda Ya</span>
         </div>
@@ -54,7 +54,7 @@
     </nav>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <nav id="barra-inferior" aria-label="Navegación principal">
     <button id="nav-agenda" onclick="irA('agenda')"><span aria-hidden="true">📅</span>Agenda</button>
@@ -70,11 +70,11 @@
     <section id="pantalla-agenda" class="pantalla">
         <div class="selector-dia">
             <button class="btn btn-outline-dark" onclick="moverDiaAgenda(-1)" aria-label="Día anterior">‹</button>
-            <input type="date" id="agenda-fecha" class="form-control" onchange="cargarAgenda()">
+            <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" onchange="cargarAgenda()">
             <button class="btn btn-outline-dark" onclick="moverDiaAgenda(1)" aria-label="Día siguiente">›</button>
             <button class="btn btn-dark" onclick="hoyAgenda()">Hoy</button>
         </div>
-        <select id="agenda-prestador" class="form-select mb-3" onchange="cargarAgenda()">
+        <select id="agenda-prestador" aria-label="Filtrar por prestador" class="form-select mb-3" onchange="cargarAgenda()">
             <option value="">Todos los prestadores</option>
         </select>
         <button class="btn btn-dark w-100 mb-3" onclick="abrirNuevaCita()">+ Nueva cita</button>
@@ -104,7 +104,7 @@
 
     <!-- Horarios -->
     <section id="pantalla-horarios" class="pantalla">
-        <select id="horarios-prestador" class="form-select mb-3" onchange="cargarHorarios()"></select>
+        <select id="horarios-prestador" aria-label="Prestador" class="form-select mb-3" onchange="cargarHorarios()"></select>
         <div id="horarios-semana"></div>
         <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" onclick="guardarHorarios()">Guardar horario</button>
     </section>
@@ -113,13 +113,13 @@
     <section id="pantalla-bloqueos" class="pantalla">
         <div class="card p-3 mb-3">
             <h6 class="fw-bold">Nuevo bloqueo</h6>
-            <label class="form-label small mb-1">Prestador</label>
+            <label class="form-label small mb-1" for="bloq-prestador">Prestador</label>
             <select id="bloq-prestador" class="form-select mb-2"></select>
-            <label class="form-label small mb-1">Desde</label>
+            <label class="form-label small mb-1" for="bloq-inicio">Desde</label>
             <input type="datetime-local" id="bloq-inicio" class="form-control mb-2">
-            <label class="form-label small mb-1">Hasta</label>
+            <label class="form-label small mb-1" for="bloq-fin">Hasta</label>
             <input type="datetime-local" id="bloq-fin" class="form-control mb-2">
-            <input type="text" id="bloq-motivo" class="form-control mb-2" maxlength="120" placeholder="Motivo (opcional)">
+            <input type="text" id="bloq-motivo" aria-label="Motivo del bloqueo" class="form-control mb-2" maxlength="120" placeholder="Motivo (opcional)">
             <button class="btn btn-dark w-100" onclick="crearBloqueo()">Bloquear</button>
         </div>
         <div id="bloq-aviso"></div>
@@ -130,7 +130,7 @@
     <section id="pantalla-enlace" class="pantalla">
         <div class="card p-3 text-center">
             <p class="mb-2">Tus clientes agendan aquí:</p>
-            <input type="text" id="enlace-url" class="form-control mb-2 text-center" readonly onclick="this.select()">
+            <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly onclick="this.select()">
             <button class="btn btn-dark w-100 mb-3" onclick="copiarEnlace()">Copiar enlace</button>
             <div id="enlace-qr" class="enlace-qr mb-3"></div>
             <button class="btn btn-outline-dark w-100" onclick="descargarQR()">Descargar QR</button>
@@ -144,35 +144,36 @@
             <p id="ap-prev-mensaje" class="ap-prev-mensaje"></p>
             <span class="ap-prev-boton">Agendar cita</span>
         </div>
+        <p id="ap-contraste" class="small text-danger mb-3" role="status"></p>
         <div class="card p-3">
-            <label class="form-label small mb-1">Nombre del negocio</label>
+            <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
             <input type="text" id="ap-nombre" class="form-control mb-2" maxlength="120">
-            <label class="form-label small mb-1">WhatsApp (10 dígitos)</label>
+            <label class="form-label small mb-1" for="ap-whatsapp">WhatsApp (10 dígitos)</label>
             <input type="tel" id="ap-whatsapp" class="form-control mb-2" placeholder="228 123 4567">
-            <label class="form-label small mb-1">Mensaje de bienvenida</label>
+            <label class="form-label small mb-1" for="ap-mensaje">Mensaje de bienvenida</label>
             <input type="text" id="ap-mensaje" class="form-control mb-2" maxlength="255">
-            <label class="form-label small mb-1">Instagram</label>
+            <label class="form-label small mb-1" for="ap-instagram">Instagram</label>
             <input type="text" id="ap-instagram" class="form-control mb-2" maxlength="60" placeholder="@minegocio">
-            <label class="form-label small mb-1">Dirección</label>
+            <label class="form-label small mb-1" for="ap-direccion">Dirección</label>
             <input type="text" id="ap-direccion" class="form-control mb-2" maxlength="200">
-            <label class="form-label small mb-1">Plantilla</label>
+            <label class="form-label small mb-1" for="ap-plantilla">Plantilla</label>
             <select id="ap-plantilla" class="form-select mb-2">
                 <option value="clasica">Clásica</option>
                 <option value="moderna">Moderna</option>
                 <option value="elegante">Elegante</option>
             </select>
-            <label class="form-label small mb-1">Tema</label>
+            <label class="form-label small mb-1" for="ap-tema">Tema</label>
             <select id="ap-tema" class="form-select mb-2">
                 <option value="claro">Claro</option>
                 <option value="oscuro">Oscuro</option>
             </select>
             <div class="row g-2 mb-3">
                 <div class="col-6">
-                    <label class="form-label small mb-1">Color principal</label>
+                    <label class="form-label small mb-1" for="ap-color-principal">Color principal</label>
                     <input type="color" id="ap-color-principal" class="form-control form-control-color w-100">
                 </div>
                 <div class="col-6">
-                    <label class="form-label small mb-1">Color de fondo</label>
+                    <label class="form-label small mb-1" for="ap-color-fondo">Color de fondo</label>
                     <input type="color" id="ap-color-fondo" class="form-control form-control-color w-100">
                 </div>
             </div>
@@ -182,12 +183,12 @@
         <div class="card p-3 mt-3">
             <h6 class="fw-bold">Logo</h6>
             <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
-            <input type="file" id="ap-logo-archivo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
+            <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
             <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('logo')">Quitar logo</button>
             <hr>
             <h6 class="fw-bold">Portada</h6>
             <img id="ap-portada-vista" class="ap-portada-vista mb-2 d-none" alt="Portada actual">
-            <input type="file" id="ap-portada-archivo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
+            <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
             <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
         </div>
     </section>
@@ -196,17 +197,17 @@
 
 <!-- ───────── Ventanas emergentes ───────── -->
 <div id="modal-servicio" class="modal-fondo">
-    <div class="card modal-caja">
+    <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="srv-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="srv-titulo">Servicio</h5>
         <input type="hidden" id="srv-id">
-        <input type="text" id="srv-nombre" class="form-control mb-2" maxlength="80" placeholder="Nombre (ej. Corte)">
+        <input type="text" id="srv-nombre" aria-label="Nombre del servicio" class="form-control mb-2" maxlength="80" placeholder="Nombre (ej. Corte)">
         <div class="row g-2 mb-2">
             <div class="col-6">
-                <label class="form-label small mb-1">Precio ($)</label>
+                <label class="form-label small mb-1" for="srv-precio">Precio ($)</label>
                 <input type="number" id="srv-precio" class="form-control" min="0" step="1" inputmode="decimal">
             </div>
             <div class="col-6">
-                <label class="form-label small mb-1">Duración (min)</label>
+                <label class="form-label small mb-1" for="srv-duracion">Duración (min)</label>
                 <input type="number" id="srv-duracion" class="form-control" min="5" max="480" step="5" inputmode="numeric">
             </div>
         </div>
@@ -221,10 +222,10 @@
 </div>
 
 <div id="modal-prestador" class="modal-fondo">
-    <div class="card modal-caja">
+    <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="prest-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="prest-titulo">Prestador</h5>
         <input type="hidden" id="prest-id">
-        <input type="text" id="prest-nombre" class="form-control mb-3" maxlength="80" placeholder="Nombre (ej. Luis)">
+        <input type="text" id="prest-nombre" aria-label="Nombre del prestador" class="form-control mb-3" maxlength="80" placeholder="Nombre (ej. Luis)">
         <label class="form-label small mb-1">Servicios que hace</label>
         <div id="prest-servicios" class="mb-3"></div>
         <div class="form-check mb-3">
@@ -238,19 +239,19 @@
 </div>
 
 <div id="modal-cita" class="modal-fondo">
-    <div class="card modal-caja">
+    <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="cit-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="cit-titulo">Nueva cita</h5>
         <div id="cit-datos">
-            <label class="form-label small mb-1">Servicio</label>
+            <label class="form-label small mb-1" for="cit-servicio">Servicio</label>
             <select id="cit-servicio" class="form-select mb-2" onchange="llenarPrestadoresCita()"></select>
-            <label class="form-label small mb-1">Con quién</label>
+            <label class="form-label small mb-1" for="cit-prestador">Con quién</label>
             <select id="cit-prestador" class="form-select mb-2" onchange="cargarHorasCita()"></select>
-            <input type="text" id="cit-nombre" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
-            <input type="tel" id="cit-telefono" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
+            <input type="text" id="cit-nombre" aria-label="Nombre del cliente" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
+            <input type="tel" id="cit-telefono" aria-label="WhatsApp del cliente" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
         </div>
-        <label class="form-label small mb-1">Día</label>
+        <label class="form-label small mb-1" for="cit-fecha">Día</label>
         <input type="date" id="cit-fecha" class="form-control mb-2" onchange="cargarHorasCita()">
-        <label class="form-label small mb-1">Hora</label>
+        <label class="form-label small mb-1" for="cit-hora">Hora</label>
         <select id="cit-hora" class="form-select mb-3"></select>
         <div id="cit-msg" class="small text-danger mb-2"></div>
         <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" onclick="guardarCita()">Guardar</button>
@@ -259,7 +260,7 @@
 </div>
 
 <div id="modal-avisar" class="modal-fondo">
-    <div class="card modal-caja">
+    <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="avi-titulo" tabindex="-1">
         <h5 class="fw-bold mb-2" id="avi-titulo">Avisar al cliente</h5>
         <p class="small text-muted mb-3" id="avi-texto"></p>
         <a id="avi-enlace" class="btn btn-success w-100 mb-2" target="_blank" rel="noopener"
@@ -269,11 +270,11 @@
 </div>
 
 <div id="modal-pwd" class="modal-fondo">
-    <div class="card modal-caja">
-        <h5 class="fw-bold mb-3">🔑 Cambiar contraseña</h5>
-        <input type="password" id="pwd-actual" class="form-control mb-2" placeholder="Contraseña actual" autocomplete="current-password">
-        <input type="password" id="pwd-nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 6 caracteres)" autocomplete="new-password">
-        <input type="password" id="pwd-repetir" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
+    <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="pwd-titulo" tabindex="-1">
+        <h5 class="fw-bold mb-3" id="pwd-titulo">🔑 Cambiar contraseña</h5>
+        <input type="password" id="pwd-actual" aria-label="Contraseña actual" class="form-control mb-2" placeholder="Contraseña actual" autocomplete="current-password">
+        <input type="password" id="pwd-nueva" aria-label="Contraseña nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 6 caracteres)" autocomplete="new-password">
+        <input type="password" id="pwd-repetir" aria-label="Repite la contraseña nueva" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
         <div id="pwd-msg" class="small text-danger mb-2"></div>
         <button id="btn-guardar-pwd" class="btn btn-dark w-100 mb-2" onclick="guardarCambiarPassword()">Guardar</button>
         <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-pwd')">Cancelar</button>
