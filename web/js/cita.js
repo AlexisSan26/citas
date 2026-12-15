@@ -166,14 +166,14 @@ function aplicarApariencia(n) {
 
     const contacto = [];
     if (n.direccion) {
-        contacto.push(`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.direccion)}" target="_blank" rel="noopener">📍 ${esc(n.direccion)}</a>`);
+        contacto.push(`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.direccion)}" target="_blank" rel="noopener" aria-label="Cómo llegar: ${esc(n.direccion)}" title="${esc(n.direccion)}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i></a>`);
     }
     const instagram = (n.instagram || "").replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
     if (instagram) {
-        contacto.push(`<a href="https://www.instagram.com/${instagram}" target="_blank" rel="noopener">Instagram @${esc(instagram)}</a>`);
+        contacto.push(`<a href="https://www.instagram.com/${instagram}" target="_blank" rel="noopener" aria-label="Instagram @${esc(instagram)}" title="Instagram"><i class="bi bi-instagram" aria-hidden="true"></i></a>`);
     }
     if (n.whatsapp) {
-        contacto.push(`<a href="https://wa.me/${esc(n.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>`);
+        contacto.push(`<a href="https://wa.me/${esc(n.whatsapp)}" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp"><i class="bi bi-whatsapp" aria-hidden="true"></i></a>`);
     }
     $("contacto").innerHTML = contacto.join("");
     $("cabecera").classList.remove("oculto");
