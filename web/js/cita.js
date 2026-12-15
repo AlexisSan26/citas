@@ -251,12 +251,14 @@ function _pintarDias(idTira, funcion) {
 }
 
 async function _traerHoras(fecha) {
-    return (await apiPublica(`/publico/${_slug}/horas_libres?prestador_id=${_sel.prestador}&servicio_id=${_sel.servicio}&fecha=${fecha}`)).horas;
+    return apiPublica(`/publico/${_slug}/horas_libres?prestador_id=${_sel.prestador}&servicio_id=${_sel.servicio}&fecha=${fecha}`);
 }
 
-function _htmlHoras(horas, funcion) {
-    if (!horas.length) return '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
-    return horas.map(h => `<button type="button" class="hora" data-hora="${h}" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
+function _htmlHoras({ horas = [], ocupadas = [] }, funcion) {   // recibe la respuesta de horas_libres
+    const aviso = horas.length ? "" : '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
+    return aviso + [...horas, ...ocupadas].sort().map(h => ocupadas.includes(h)
+        ? `<button type="button" class="hora ocupada" disabled aria-label="${hora12(h)} ocupada">${hora12(h)}</button>`
+        : `<button type="button" class="hora" data-hora="${h}" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
 }
 
 async function elegirDia(fecha, boton) {

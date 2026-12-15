@@ -215,10 +215,13 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id
         cursor = conexion.cursor(dictionary=True)
         negocio = _negocio_activo(cursor, slug)
         duracion = _duracion_servicio(cursor, negocio['id'], prestador_id, servicio_id)
+        ocupadas = []
+        horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas)
         return {
             "fecha": fecha.isoformat(),
             "duracion_min": duracion,
-            "horas": horas_libres(cursor, prestador_id, fecha, duracion),
+            "horas": horas,
+            "ocupadas": ocupadas,
         }
     finally:
         if cursor:
@@ -299,10 +302,14 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
         cita = _cita_por_token(cursor, token)
         _validar_cita_modificable(cita)
         duracion = _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])
+        ocupadas = []
+        horas = horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id'],
+                             ocupadas=ocupadas)
         return {
             "fecha": fecha.isoformat(),
             "duracion_min": duracion,
-            "horas": horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id']),
+            "horas": horas,
+            "ocupadas": ocupadas,
         }
     finally:
         if cursor:

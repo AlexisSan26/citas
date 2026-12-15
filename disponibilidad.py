@@ -16,7 +16,8 @@ def _minutos(td: timedelta) -> int:
 
 def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
                  excluir_cita_id: int | None = None,
-                 antelacion_min: int = ANTELACION_MIN) -> list[str]:
+                 antelacion_min: int = ANTELACION_MIN,
+                 ocupadas: list[str] | None = None) -> list[str]:
     """Horas de inicio disponibles ('HH:MM') para un prestador en una fecha.
 
     horario del día - bloqueos - citas activas. El cursor debe ser dictionary=True.
@@ -63,7 +64,11 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
         t = ini_rango
         while t + duracion_min <= fin_rango:
             sin_choque = all(t + duracion_min <= o_ini or t >= o_fin for o_ini, o_fin in ocupado)
-            if sin_choque and (minimo is None or t >= minimo):
-                libres.append(f"{t // 60:02d}:{t % 60:02d}")
+            if minimo is None or t >= minimo:
+                hora = f"{t // 60:02d}:{t % 60:02d}"
+                if sin_choque:
+                    libres.append(hora)
+                elif ocupadas is not None:
+                    ocupadas.append(hora)   # para mostrarla tachada en la página
             t += PASO_MIN
     return libres

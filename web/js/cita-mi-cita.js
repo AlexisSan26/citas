@@ -102,7 +102,7 @@ async function elegirDiaRep(fecha, boton) {
     try {
         const r = await apiPublica(`/cita/${_token}/horas_libres?fecha=${fecha}`);
         if (peticion !== _repReq) return;
-        $("rep-lista-horas").innerHTML = _htmlHoras(r.horas, "elegirHoraRep");
+        $("rep-lista-horas").innerHTML = _htmlHoras(r, "elegirHoraRep");
     } catch (e) {
         if (peticion !== _repReq) return;
         $("rep-lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
@@ -135,7 +135,7 @@ async function confirmarReprogramar() {
             _rep.hora = null;
             try {
                 const r = await apiPublica(`/cita/${_token}/horas_libres?fecha=${_rep.fecha}`);
-                $("rep-lista-horas").innerHTML = _htmlHoras(r.horas, "elegirHoraRep");
+                $("rep-lista-horas").innerHTML = _htmlHoras(r, "elegirHoraRep");
             } catch (e2) { /* la lista queda como estaba */ }
         }
     } finally {
