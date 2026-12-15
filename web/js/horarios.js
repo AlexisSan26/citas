@@ -1,10 +1,13 @@
 // Pantalla de horarios: la semana de un prestador. Un día sin turnos = descansa.
-// Se permiten turnos partidos (ej. 10:00–14:00 y 16:00–20:00).
+// Se llena en orden: qué días trabaja, a qué hora (con descansos) y, si hace falta, los días con otro horario.
 const NOMBRES_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];  // 0 = lunes, como en el servidor
 const TURNO_NUEVO = { ini: "10:00", fin: "20:00" };
 
 let _horario = {};   // { 0: [{ini, fin}, ...], 1: [...], ... }
 let _horReq = 0;     // descarta respuestas viejas si cambian de prestador rápido
+let _dias = [];      // ¿trabaja ese día?
+let _general = [];   // horario normal
+let _propios = {};   // días con un horario distinto: { 5: [{ini, fin}], ... }
 
 async function abrirHorarios() {
     const sel = document.getElementById("horarios-prestador");
@@ -34,77 +37,150 @@ async function cargarHorarios() {
     const peticion = ++_horReq;
     const cont = document.getElementById("horarios-semana");
     cont.innerHTML = '<div class="vacio">Cargando…</div>';
+    const boton = document.getElementById("btn-guardar-horarios");
+    boton.disabled = true;   // hasta que cargue, para no guardar encima el horario de otro prestador
     try {
         const filas = await api(`/panel/prestadores/${id}/horarios`);
         if (peticion !== _horReq) return;
         _horario = {};
         filas.forEach(f => (_horario[f.dia_semana] ||= []).push({ ini: f.hora_inicio, fin: f.hora_fin }));
+        _separarHorario();
         _pintarHorarios();
+        boton.disabled = false;
     } catch (e) {
         if (peticion !== _horReq) return;
         cont.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
     }
 }
 
+// El horario que más se repite es el «normal»; los días que no coinciden quedan como distintos.
+function _separarHorario() {
+    const cuenta = {};
+    _dias = NOMBRES_DIAS.map((_, d) => !!_horario[d]);
+    Object.values(_horario).forEach(t => (cuenta[JSON.stringify(t)] = (cuenta[JSON.stringify(t)] || 0) + 1));
+    const comun = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0];
+    _general = comun ? JSON.parse(comun) : [{ ...TURNO_NUEVO }];
+    _propios = {};
+    Object.entries(_horario).forEach(([d, t]) => { if (JSON.stringify(t) !== comun) _propios[d] = t; });
+}
+
+function _armarHorario() {   // lo de la pantalla -> la semana que se guarda
+    _horario = {};
+    _dias.forEach((trabaja, d) => { if (trabaja) _horario[d] = (_propios[d] || _general).map(r => ({ ...r })); });
+}
+
+function _turnos(clave) { return clave === "g" ? _general : _propios[clave]; }
+
+function _hora12(hhmm) {
+    if (!hhmm) return "--";
+    const [h, m] = hhmm.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a.m." : "p.m."}`;
+}
+
+function _resumenHorario() {   // junta los días seguidos con el mismo horario
+    _armarHorario();
+    const grupos = [];
+    NOMBRES_DIAS.forEach((nombre, d) => {
+        const texto = (_horario[d] || []).map(r => `${_hora12(r.ini)} a ${_hora12(r.fin)}`).join(" y ") || "Descansa";
+        const ultimo = grupos[grupos.length - 1];
+        if (ultimo && ultimo.texto === texto) ultimo.fin = nombre;
+        else grupos.push({ ini: nombre, fin: nombre, texto });
+    });
+    return grupos.map(g => `<div><strong>${g.ini === g.fin ? g.ini : `${g.ini} a ${g.fin.toLowerCase()}`}:</strong> ${g.texto}</div>`).join("");
+}
+
+function _campoHora(clave, i, campo, etiqueta) {
+    return `<label class="hor-campo"><span>${etiqueta}</span>
+        <input type="time" class="form-control" value="${esc(_turnos(clave)[i][campo])}"
+               onchange="cambiarTurno('${clave}', ${i}, '${campo}', this.value)"></label>`;
+}
+
+// Entrada y salida; cada hueco entre dos turnos se muestra como un descanso.
+function _editorHorario(clave) {
+    const t = _turnos(clave);
+    const descansos = t.slice(1).map((_, i) => `
+        <div class="hor-fila hor-descanso">
+            ${_campoHora(clave, i, "fin", "🍽️ Descansa de")}
+            ${_campoHora(clave, i + 1, "ini", "Regresa a las")}
+            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Quitar descanso" onclick="quitarDescanso('${clave}', ${i})">✕</button>
+        </div>`).join("");
+    return `
+        <div class="hor-fila">
+            ${_campoHora(clave, 0, "ini", "Entra")}
+            ${_campoHora(clave, t.length - 1, "fin", "Sale")}
+        </div>
+        ${descansos}
+        <button type="button" class="btn btn-link btn-sm p-0 mt-2" onclick="agregarDescanso('${clave}')">+ Agregar descanso (comida)</button>`;
+}
+
 function _pintarHorarios() {
-    const copiar = `<button class="btn btn-outline-dark btn-sm w-100 mb-3" onclick="igualarAlLunes()">Copiar el lunes a todos los días</button>`;
-    document.getElementById("horarios-semana").innerHTML = copiar + NOMBRES_DIAS.map((nombre, d) => {
-        const rangos = _horario[d] || [];
-        const trabaja = rangos.length > 0;
-        return `
-        <div class="dia-horario">
-            <div class="dia-cabecera">
-                <strong>${nombre}</strong>
-                <div class="form-check form-switch m-0">
-                    <input class="form-check-input" type="checkbox" role="switch" id="hor-dia-${d}"
-                           ${trabaja ? "checked" : ""} onchange="alternarDia(${d}, this.checked)">
-                    <label class="form-check-label small" for="hor-dia-${d}">${trabaja ? "Trabaja" : "Descansa"}</label>
-                </div>
-            </div>
-            ${rangos.map((r, i) => `
-            <div class="rango">
-                <input type="time" class="form-control" value="${esc(r.ini)}" aria-label="Entrada"
-                       onchange="cambiarTurno(${d}, ${i}, 'ini', this.value)">
-                <span>a</span>
-                <input type="time" class="form-control" value="${esc(r.fin)}" aria-label="Salida"
-                       onchange="cambiarTurno(${d}, ${i}, 'fin', this.value)">
-                ${rangos.length > 1 ? `<button class="btn btn-outline-danger btn-sm" aria-label="Quitar turno" onclick="quitarTurno(${d}, ${i})">✕</button>` : ""}
-            </div>`).join("")}
-            ${trabaja ? `<button class="btn btn-link btn-sm p-0 mt-2" onclick="agregarTurno(${d})">+ Agregar turno (horario partido)</button>` : ""}
+    const trabajados = NOMBRES_DIAS.map((_, d) => d).filter(d => _dias[d]);
+    const chips = NOMBRES_DIAS.map((nombre, d) => `
+        <button type="button" class="hor-chip ${_dias[d] ? "activo" : ""}" aria-pressed="${_dias[d]}"
+                aria-label="${nombre}" onclick="alternarDia(${d})">${nombre.slice(0, 3)}</button>`).join("");
+    const chipsDistintos = trabajados.map(d => `
+        <button type="button" class="hor-chip ${_propios[d] ? "activo" : ""}" aria-pressed="${!!_propios[d]}"
+                aria-label="${NOMBRES_DIAS[d]} tiene otro horario" onclick="alternarDistinto(${d}, ${!_propios[d]})">${NOMBRES_DIAS[d].slice(0, 3)}</button>`).join("");
+    const distintos = trabajados.filter(d => _propios[d]).map(d => `
+        <div class="hor-distinto"><div class="fw-bold mb-1">${NOMBRES_DIAS[d]}</div>${_editorHorario(String(d))}</div>`).join("");
+
+    document.getElementById("horarios-semana").innerHTML = `
+        <div class="card p-3 mb-3">
+            <h6 class="fw-bold">1. ¿Qué días trabaja?</h6>
+            <p class="small text-muted mb-2">Toca un día para marcarlo o quitarlo.</p>
+            <div class="hor-chips">${chips}</div>
+        </div>
+        ${trabajados.length ? `
+        <div class="card p-3 mb-3">
+            <h6 class="fw-bold">2. ¿En qué horario?</h6>
+            ${_editorHorario("g")}
+        </div>
+        <div class="card p-3 mb-3">
+            <h6 class="fw-bold">3. ¿Algún día es distinto?</h6>
+            <p class="small text-muted mb-2">Toca el día que tiene otro horario. Si no hay, déjalo así.</p>
+            <div class="hor-chips mb-2">${chipsDistintos}</div>
+            ${distintos}
+        </div>` : ""}
+        <div class="alert alert-secondary mb-0">
+            <div class="fw-bold mb-1">Así queda la semana</div>
+            <div id="hor-resumen">${_resumenHorario()}</div>
         </div>`;
-    }).join("");
 }
 
-function alternarDia(dia, trabaja) {
-    _horario[dia] = trabaja ? [{ ...TURNO_NUEVO }] : [];
+function alternarDia(dia) {
+    _dias[dia] = !_dias[dia];
+    if (!_dias[dia]) delete _propios[dia];
     _pintarHorarios();
 }
 
-function cambiarTurno(dia, i, campo, valor) {   // no repinta: así el campo no pierde el foco
-    _horario[dia][i][campo] = valor;
-}
-
-function agregarTurno(dia) {
-    const ultimo = _horario[dia][_horario[dia].length - 1];
-    const [h, m] = ultimo.fin.split(":").map(Number);
-    if (h >= 23) { mostrarToast("No hay espacio para otro turno ese día", true); return; }
-    // el turno nuevo arranca dos horas después del anterior (si cabe) y dura hasta 4 horas
-    const hIni = h + 2 <= 21 ? h + 2 : h;
-    const hFin = Math.min(hIni + 4, 23);
-    const hhmm = hora => `${String(hora).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-    _horario[dia].push({ ini: hhmm(hIni), fin: hhmm(hFin) });
+function alternarDistinto(dia, distinto) {
+    if (distinto) _propios[dia] = _general.map(r => ({ ...r }));
+    else delete _propios[dia];
     _pintarHorarios();
 }
 
-function quitarTurno(dia, i) {
-    _horario[dia].splice(i, 1);
+function cambiarTurno(clave, i, campo, valor) {   // solo repinta el resumen: así el campo no pierde el foco
+    _turnos(clave)[i][campo] = valor;
+    document.getElementById("hor-resumen").innerHTML = _resumenHorario();
+}
+
+// El descanso se abre a la mitad del último turno y dura una hora.
+function agregarDescanso(clave) {
+    const t = _turnos(clave);
+    const ultimo = t[t.length - 1];
+    const [hIni, hFin] = [ultimo.ini, ultimo.fin].map(h => parseInt(h, 10));
+    const h = Math.floor((hIni + hFin) / 2);
+    if (!(h > hIni && h + 1 < hFin)) { mostrarToast("No hay espacio para un descanso en ese horario", true); return; }
+    const hhmm = hora => `${String(hora).padStart(2, "0")}:00`;
+    t.push({ ini: hhmm(h + 1), fin: ultimo.fin });
+    ultimo.fin = hhmm(h);
     _pintarHorarios();
 }
 
-function igualarAlLunes() {
-    if (!confirm("¿Copiar el horario del lunes a todos los días? Reemplaza lo que hay en los demás días.")) return;
-    const lunes = _horario[0] || [];
-    for (let d = 1; d < 7; d++) _horario[d] = lunes.map(r => ({ ...r }));
+function quitarDescanso(clave, i) {   // une el turno de antes con el de después
+    const t = _turnos(clave);
+    t[i].fin = t[i + 1].fin;
+    t.splice(i + 1, 1);
     _pintarHorarios();
 }
 
@@ -113,7 +189,7 @@ function _validarHorario() {
         const rangos = (_horario[d] || []).map(r => ({ ...r })).sort((a, b) => a.ini.localeCompare(b.ini));
         for (const r of rangos) {
             if (!r.ini || !r.fin) return `${NOMBRES_DIAS[d]}: completa la hora de entrada y la de salida.`;
-            if (r.fin <= r.ini) return `${NOMBRES_DIAS[d]}: la salida debe ser después de la entrada.`;
+            if (r.fin <= r.ini) return `${NOMBRES_DIAS[d]}: revisa el orden de las horas (entrada, descanso y salida).`;
         }
         for (let i = 1; i < rangos.length; i++) {
             if (rangos[i - 1].fin > rangos[i].ini) return `${NOMBRES_DIAS[d]}: los turnos se enciman.`;
@@ -125,6 +201,7 @@ function _validarHorario() {
 async function guardarHorarios() {
     const id = document.getElementById("horarios-prestador").value;
     if (!id) return;
+    _armarHorario();
     const error = _validarHorario();
     if (error) { mostrarToast(error, true); return; }
 

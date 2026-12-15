@@ -175,3 +175,13 @@ input, select, textarea { font-size: 16px !important; }
 
 /* Campos de color de «Apariencia» */
 .ap-color { min-height: 46px; text-align: center; text-transform: uppercase; cursor: pointer; }
+
+
+/* Horarios */
+.hor-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.hor-chip { min-height: 46px; padding: 0; border: 2px solid #ced4da; border-radius: 10px; background: #fff; color: #6c757d; font-size: .85rem; font-weight: 600; }
+.hor-chip.activo { background: #212529; border-color: #212529; color: #fff; }
+.hor-fila { display: flex; align-items: flex-end; gap: .5rem; }
+.hor-descanso { margin-top: .6rem; }
+.hor-campo { flex: 1; min-width: 0; font-size: .8rem; color: #6c757d; }
+.hor-distinto { border-top: 1px solid #dee2e6; padding-top: .6rem; margin-top: .6rem; }
