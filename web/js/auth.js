@@ -134,7 +134,7 @@ function ponerNegocioEnDireccion(slug) {
 
 // ───────── Menú y pantallas ─────────
 function _marcarMenu(abierto) {
-    document.getElementById("btn-menu").setAttribute("aria-expanded", abierto ? "true" : "false");
+    document.getElementById("nav-mas").setAttribute("aria-expanded", abierto ? "true" : "false");
     if (abierto) document.getElementById("menu-panel").focus();
 }
 function toggleMenu() { _marcarMenu(document.getElementById("menu-lateral").classList.toggle("abierto")); }

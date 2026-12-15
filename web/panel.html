@@ -27,7 +27,6 @@
 
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
-    <button id="btn-menu" onclick="toggleMenu()" aria-label="Menú" aria-expanded="false">☰</button>
     <span id="titulo-pantalla">Agenda</span>
 </header>
 
@@ -60,7 +59,7 @@
     <button id="nav-agenda" onclick="irA('agenda')"><span aria-hidden="true">📅</span>Agenda</button>
     <button id="nav-recordatorios" onclick="irA('recordatorios')"><span aria-hidden="true">💬</span>Recordar</button>
     <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><span aria-hidden="true">➕</span>Nueva</button>
-    <button id="nav-mas" onclick="toggleMenu()"><span aria-hidden="true">☰</span>Más</button>
+    <button id="nav-mas" onclick="toggleMenu()" aria-expanded="false"><span aria-hidden="true">☰</span>Más</button>
 </nav>
 
 <!-- ───────── Pantallas ───────── -->

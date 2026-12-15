@@ -34,11 +34,7 @@ input, select, textarea { font-size: 16px !important; }
 #barra {
     position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 1000;
     background: var(--barra); color: #fff;
-    display: flex; align-items: center; gap: .75rem; padding: 0 .75rem;
-}
-#btn-menu {
-    background: none; border: 0; color: #fff; font-size: 1.6rem;
-    width: 44px; height: 44px; line-height: 1;
+    display: flex; align-items: center; gap: .75rem; padding: 0 1rem;
 }
 #titulo-pantalla { font-weight: 600; font-size: 1.1rem; }
 
@@ -170,3 +166,13 @@ input, select, textarea { font-size: 16px !important; }
 #barra-inferior button.activo { color: var(--tinta); font-weight: 600; box-shadow: inset 0 3px 0 var(--tinta); }
 #barra-inferior button:active { background: #eef0f2; }
 .menu-grupo { padding: .6rem 1rem .2rem; font-size: .75rem; font-weight: 600; color: #6c757d; text-transform: uppercase; letter-spacing: .04em; }
+
+/* ───────── Computadora: menú fijo a la izquierda y sin barra inferior ───────── */
+@media (min-width: 992px) {
+    body { padding-left: 260px; padding-bottom: 0; }
+    #barra-inferior { display: none; }
+    #toast { bottom: 1.5rem; }
+    #menu-lateral { inset: 56px auto 0 0; width: 260px; z-index: 900; visibility: visible; }
+    #menu-fondo { display: none; }
+    #menu-panel { position: static; width: 100%; max-width: none; height: 100%; transform: none; transition: none; border-right: 1px solid var(--borde); }
+}
