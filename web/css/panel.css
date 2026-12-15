@@ -172,3 +172,6 @@ input, select, textarea { font-size: 16px !important; }
     .ap-vista { position: sticky; top: 72px; margin-bottom: 0; }
     .ap-telefono iframe { height: clamp(420px, calc(100vh - 240px), 680px); }
 }
+
+/* Campos de color de «Apariencia» */
+.ap-color { min-height: 46px; text-align: center; text-transform: uppercase; cursor: pointer; }

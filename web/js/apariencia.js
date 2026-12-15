@@ -14,6 +14,24 @@ const SERVICIOS_EJEMPLO = [
     { id: -2, nombre: "Barba", duracion_min: 20, precio: 80 },
 ];
 
+// Selector de color propio: se ve igual en celular y en computadora (el de Android es muy limitado).
+if (window.Coloris) {
+    Coloris({
+        wrap: false, el: ".ap-color", alpha: false, format: "hex",
+        theme: "large", themeMode: "light", focusInput: false,
+        closeButton: true, closeLabel: "Listo",
+        swatches: ["#000000", "#ffffff", "#1c1c1e", "#b8891a", "#9e2a3f", "#5c2a32", "#fce7e7", "#1d4ed8", "#0f766e", "#6d28d9"],
+    });
+}
+
+function _pintarMuestrasColor() {   // cada campo se pinta de su color y muestra su código
+    ["ap-color-principal", "ap-color-fondo"].forEach(id => {
+        const campo = document.getElementById(id);
+        campo.style.backgroundColor = campo.value;
+        campo.style.color = _textoSobre(campo.value);
+    });
+}
+
 async function abrirApariencia() {
     const marco = document.getElementById("ap-marco");
     if (!marco.getAttribute("src")) marco.src = marco.dataset.src;   // se carga hasta que el dueño abre esta pantalla
@@ -128,6 +146,7 @@ window.addEventListener("message", e => {   // la página del marco avisa cuando
 function _pintarPreview() {
     const principal = document.getElementById("ap-color-principal").value;
     const fondo = document.getElementById("ap-color-fondo").value;
+    _pintarMuestrasColor();
     document.getElementById("ap-contraste").textContent = _avisoContraste(principal, fondo);
     _enviarVistaPrevia();
 }
