@@ -142,6 +142,8 @@ input:focus { border-color: var(--principal); outline: none; }
 .boton-texto { display: block; margin: .9rem auto 0; background: none; border: 0; color: var(--suave); text-decoration: underline; cursor: pointer; }
 .acciones { display: grid; gap: .6rem; margin-top: .5rem; }
 .acciones .boton { margin-top: 0; }
+.boton-mis-citas { margin: 0 0 1.25rem; }
+a.opcion { text-decoration: none; }
 
 /* ───────── Cita confirmada y estado ───────── */
 .palomita {

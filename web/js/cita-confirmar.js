@@ -75,6 +75,7 @@ async function _horaOcupada(mensaje) {
 
 // ───────── Cita confirmada ─────────
 function mostrarListo(cita) {
+    guardarMiCita(_slug, cita.token);
     $("listo-resumen").innerHTML = htmlResumen(cita);
 
     // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.

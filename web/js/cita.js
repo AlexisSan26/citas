@@ -191,6 +191,7 @@ async function iniciarPagina() {
     aplicarApariencia(_negocio);
     _pintarServicios();
     mostrarVista("vista-agendar");
+    actualizarBotonMisCitas();
 }
 
 // ───────── Paso 1: servicio ─────────

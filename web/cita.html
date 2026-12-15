@@ -40,6 +40,8 @@
     <!-- ───────── Agendar ───────── -->
     <section id="vista-agendar" class="vista">
 
+        <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" onclick="abrirMisCitas()">📅 Mis citas</button>
+
         <div class="paso" id="paso-servicio">
             <h2><span class="num">1</span> ¿Qué servicio quieres?</h2>
             <div id="lista-servicios" class="opciones"></div>
@@ -74,6 +76,15 @@
             </div>
         </div>
 
+    </section>
+
+    <!-- ───────── Mis citas (las guardadas en este teléfono) ───────── -->
+    <section id="vista-mis-citas" class="vista">
+        <div class="caja">
+            <h2>Mis citas</h2>
+            <div id="mis-citas-lista" class="opciones"></div>
+            <button type="button" class="boton" onclick="volverAAgendar()">Agendar una cita</button>
+        </div>
     </section>
 
     <!-- ───────── Cita confirmada ───────── -->
@@ -121,5 +132,6 @@
 <script src="js/cita.js"></script>
 <script src="js/cita-confirmar.js"></script>
 <script src="js/cita-mi-cita.js"></script>
+<script src="js/mis-citas.js"></script>
 </body>
 </html>

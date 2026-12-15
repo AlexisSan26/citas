@@ -20,6 +20,7 @@ async function iniciarMiCita(token) {
         return;
     }
     _slug = _cita.slug;
+    guardarMiCita(_slug, token);   // si abrió el enlace de WhatsApp en este teléfono, también queda en «Mis citas»
     try {   // con los colores y el nombre del negocio; si no se pueden cargar, la cita se muestra igual
         _negocio = await apiPublica(`/publico/${_slug}`);
         aplicarApariencia(_negocio);
