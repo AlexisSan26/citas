@@ -28,12 +28,14 @@
     <!-- ───────── Cargando / error ───────── -->
     <section id="vista-cargando" class="vista activa">
         <p class="centrado suave">Cargando…</p>
+        <p id="cargando-lento" class="centrado suave" role="status"></p>
     </section>
 
     <section id="vista-error" class="vista">
         <div class="caja centrado">
             <h2>No pudimos abrir esta página</h2>
             <p id="error-texto" class="suave"></p>
+            <button type="button" id="btn-reintentar" class="boton secundario oculto" onclick="window.location.reload()">Reintentar</button>
         </div>
     </section>
 
@@ -92,8 +94,9 @@
         <div class="caja centrado">
             <div class="palomita" aria-hidden="true">✓</div>
             <h2>¡Tu cita está confirmada!</h2>
+            <p class="suave">Ya quedó registrada, no necesitas hacer nada más.</p>
             <div id="listo-resumen" class="resumen"></div>
-            <a id="btn-whatsapp" class="boton verde" href="#" target="_blank" rel="noopener">Avisar por WhatsApp</a>
+            <a id="btn-whatsapp" class="boton verde" href="#" target="_blank" rel="noopener">Avisar al negocio por WhatsApp</a>
             <p class="suave">Guarda este enlace: con él puedes cancelar o cambiar la hora de tu cita.</p>
             <a id="listo-enlace" class="boton secundario" href="#">Ver o cambiar mi cita</a>
             <button type="button" id="btn-copiar" class="boton secundario" onclick="copiarMiEnlace()">Copiar enlace</button>

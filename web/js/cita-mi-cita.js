@@ -16,7 +16,7 @@ async function iniciarMiCita(token) {
     } catch (e) {
         mostrarError(e.message === "Cita no encontrada"
             ? "No encontramos esta cita. Revisa que el enlace esté completo."
-            : e.message);
+            : e.message, e.message !== "Cita no encontrada");
         return;
     }
     _slug = _cita.slug;

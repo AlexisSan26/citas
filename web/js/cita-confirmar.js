@@ -34,15 +34,24 @@ function _telefonoValido(texto) {   // devuelve los 10 dígitos o null
     return d.length === 10 ? d : null;
 }
 
+// Marca el campo con error y le pasa el cursor: en el celular el mensaje queda debajo del teclado y no se ve qué falló.
+function _campoInvalido(idCampo, mensaje) {
+    $("msg-error").textContent = mensaje;
+    $(idCampo).setAttribute("aria-invalid", "true");
+    $(idCampo).focus();
+}
+
 async function confirmar() {
     const nombre = $("cli-nombre").value.trim().replace(/\s+/g, " ");
     const telefono = _telefonoValido($("cli-telefono").value);
     const error = $("msg-error");
     error.textContent = "";
+    $("cli-nombre").removeAttribute("aria-invalid");
+    $("cli-telefono").removeAttribute("aria-invalid");
 
     if (!_sel.hora) { error.textContent = "Elige primero la hora de tu cita."; return; }
-    if (nombre.length < 2) { error.textContent = "Escribe tu nombre."; return; }
-    if (!telefono) { error.textContent = "Escribe tu WhatsApp con 10 dígitos."; return; }
+    if (nombre.length < 2) { _campoInvalido("cli-nombre", "Escribe tu nombre."); return; }
+    if (!telefono) { _campoInvalido("cli-telefono", "Escribe tu WhatsApp con 10 dígitos."); return; }
 
     const boton = $("btn-confirmar");
     boton.disabled = true;

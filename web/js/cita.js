@@ -72,14 +72,18 @@ async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
 }
 
 // ───────── Vistas ─────────
+let _timerLento = null;   // aviso de «tarda más de lo normal»; se cancela en cuanto se muestra cualquier vista
+
 function mostrarVista(id) {
+    clearTimeout(_timerLento);
     document.querySelectorAll(".vista").forEach(v => v.classList.remove("activa"));
     $(id).classList.add("activa");
     window.scrollTo(0, 0);
 }
 
-function mostrarError(texto) {
+function mostrarError(texto, reintentable = false) {
     $("error-texto").textContent = texto;
+    $("btn-reintentar").classList.toggle("oculto", !reintentable);   // solo cuando volver a intentar puede servir (sin internet, servidor dormido)
     mostrarVista("vista-error");
 }
 
@@ -172,6 +176,10 @@ function _leerUrl() {
 }
 
 async function iniciarPagina() {
+    // Si el servidor estaba dormido tarda en despertar: se avisa para que el cliente no crea que falló.
+    _timerLento = setTimeout(() => {
+        $("cargando-lento").textContent = "Esto está tardando más de lo normal. Espera un momento y no cierres la página.";
+    }, 4000);
     const { token, slug } = _leerUrl();
     if (token) {   // enlace de «Mi cita» (cita-mi-cita.js)
         if (typeof iniciarMiCita === "function") iniciarMiCita(token);
@@ -185,7 +193,7 @@ async function iniciarPagina() {
     } catch (e) {
         mostrarError(e.message === "Negocio no encontrado"
             ? "No encontramos este negocio. Revisa el enlace o pídele uno nuevo."
-            : e.message);
+            : e.message, e.message !== "Negocio no encontrado");
         return;
     }
     aplicarApariencia(_negocio);
