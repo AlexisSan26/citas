@@ -6,19 +6,62 @@ function _ahoraMX() {   // "AAAA-MM-DDTHH:MM" en hora de México
     return new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16).replace(" ", "T");
 }
 
-function _sugerirRangoBloqueo() {
+let _bloqTipo = "horas";   // "horas" | "dia" | "varios"
+
+function _sugerirRangoBloqueo() {   // hoy, a partir de la siguiente hora (de noche, mañana a las 9)
     const ahora = _ahoraMX();
     const hora = parseInt(ahora.slice(11, 13), 10);
-    const dia = hora >= 22 ? sumarDias(ahora.slice(0, 10), 1) : ahora.slice(0, 10);
+    const hoy = ahora.slice(0, 10);
+    const dia = hora >= 22 ? sumarDias(hoy, 1) : hoy;
     const h = hora >= 22 ? 9 : hora + 1;
-    const hh = n => String(n).padStart(2, "0");
-    document.getElementById("bloq-inicio").value = `${dia}T${hh(h)}:00`;
-    document.getElementById("bloq-fin").value = `${dia}T${hh(h + 1)}:00`;
+    const hh = n => `${String(n).padStart(2, "0")}:00`;
+    ["bloq-dia", "bloq-hasta"].forEach(id => {
+        document.getElementById(id).value = dia;
+        document.getElementById(id).min = hoy;
+    });
+    document.getElementById("bloq-de").value = hh(h);
+    document.getElementById("bloq-a").value = hh(h + 1);
+}
+
+function elegirTipoBloqueo(tipo) {
+    _bloqTipo = tipo;
+    document.querySelectorAll(".bloq-tipo").forEach(b => {
+        b.classList.toggle("activo", b.dataset.tipo === tipo);
+        b.setAttribute("aria-pressed", b.dataset.tipo === tipo);
+    });
+    document.getElementById("bloq-horas").classList.toggle("oculto", tipo !== "horas");
+    document.getElementById("bloq-caja-hasta").classList.toggle("oculto", tipo !== "varios");
+    document.getElementById("bloq-dia-etiqueta").textContent = tipo === "varios" ? "Primer día que falta" : "Día";
+    pintarResumenBloqueo();
+}
+
+function diaRapido(dias) {   // botones «Hoy» y «Mañana»
+    document.getElementById("bloq-dia").value = sumarDias(_ahoraMX().slice(0, 10), dias);
+    pintarResumenBloqueo();
+}
+
+// Lo de la pantalla -> "AAAA-MM-DDTHH:MM" de inicio y fin, como los pide el servidor.
+function _rangoBloqueo() {
+    const v = id => document.getElementById(id).value;
+    const dia = v("bloq-dia");
+    const hasta = _bloqTipo === "varios" ? v("bloq-hasta") : dia;
+    const [de, a] = _bloqTipo === "horas" ? [v("bloq-de"), v("bloq-a")] : ["00:00", "23:59"];
+    if (!dia || !hasta || !de || !a) return null;
+    return { inicio: `${dia}T${de}`, fin: `${hasta}T${a}` };
+}
+
+function pintarResumenBloqueo() {
+    const caja = document.getElementById("bloq-resumen");
+    const rango = _rangoBloqueo();
+    const sel = document.getElementById("bloq-prestador");
+    if (!rango || rango.fin <= rango.inicio) { caja.textContent = "Revisa las fechas y las horas: el final debe ser después del inicio."; return; }
+    const nombre = sel.value ? sel.options[sel.selectedIndex].text : "El prestador";
+    caja.textContent = `${nombre} no recibirá citas: ${_cuando(rango.inicio, rango.fin)}.`;
 }
 
 async function abrirBloqueos() {
     document.getElementById("bloq-aviso").innerHTML = "";
-    if (!document.getElementById("bloq-inicio").value) _sugerirRangoBloqueo();
+    if (!document.getElementById("bloq-dia").value) _sugerirRangoBloqueo();
     const sel = document.getElementById("bloq-prestador");
     const elegido = sel.value;
     try {
@@ -30,6 +73,7 @@ async function abrirBloqueos() {
     } catch (e) {
         mostrarToast(e.message, true);
     }
+    elegirTipoBloqueo(_bloqTipo);
     cargarBloqueos();
 }
 
@@ -46,7 +90,9 @@ async function cargarBloqueos() {
 function _cuando(inicio, fin) {   // inicio y fin: "AAAA-MM-DDTHH:MM"
     const [diaIni, horaIni] = inicio.split("T");
     const [diaFin, horaFin] = fin.split("T");
-    if (diaIni === diaFin) return `${fechaLarga(diaIni)} · ${horaIni} a ${horaFin}`;
+    const completo = horaIni === "00:00" && horaFin === "23:59";
+    if (diaIni === diaFin) return `${fechaLarga(diaIni)} · ${completo ? "todo el día" : `${horaIni} a ${horaFin}`}`;
+    if (completo) return `del ${fechaLarga(diaIni)} al ${fechaLarga(diaFin)}`;
     return `${fechaLarga(diaIni)} ${horaIni} → ${fechaLarga(diaFin)} ${horaFin}`;
 }
 
@@ -69,13 +115,13 @@ function _htmlBloqueos() {
 
 async function crearBloqueo() {
     const prestador_id = parseInt(document.getElementById("bloq-prestador").value, 10);
-    const inicio = document.getElementById("bloq-inicio").value;
-    const fin = document.getElementById("bloq-fin").value;
+    const rango = _rangoBloqueo();
     const motivo = document.getElementById("bloq-motivo").value.trim();
 
     if (!prestador_id) { mostrarToast("Elige un prestador", true); return; }
-    if (!inicio || !fin) { mostrarToast("Escribe desde cuándo y hasta cuándo", true); return; }
-    if (fin <= inicio) { mostrarToast("El «hasta» debe ser después del «desde»", true); return; }
+    if (!rango) { mostrarToast("Completa las fechas y las horas", true); return; }
+    const { inicio, fin } = rango;
+    if (fin <= inicio) { mostrarToast("El final debe ser después del inicio", true); return; }
 
     try {
         const r = await api("/panel/bloqueos", "POST", { prestador_id, inicio, fin, motivo: motivo || null });

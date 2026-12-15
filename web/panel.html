@@ -110,18 +110,41 @@
 
     <!-- Bloqueos -->
     <section id="pantalla-bloqueos" class="pantalla">
-        <div class="card p-3 mb-3">
-            <h6 class="fw-bold">Nuevo bloqueo</h6>
-            <label class="form-label small mb-1" for="bloq-prestador">Prestador</label>
-            <select id="bloq-prestador" class="form-select mb-2"></select>
-            <label class="form-label small mb-1" for="bloq-inicio">Desde</label>
-            <input type="datetime-local" id="bloq-inicio" class="form-control mb-2">
-            <label class="form-label small mb-1" for="bloq-fin">Hasta</label>
-            <input type="datetime-local" id="bloq-fin" class="form-control mb-2">
-            <input type="text" id="bloq-motivo" aria-label="Motivo del bloqueo" class="form-control mb-2" maxlength="120" placeholder="Motivo (opcional)">
+        <div class="card p-3 mb-3" oninput="pintarResumenBloqueo()">
+            <p class="small text-muted mb-3">Usa esto cuando alguien no va a atender. En ese tiempo tus clientes no podrán agendar.</p>
+
+            <label class="fw-bold mb-1" for="bloq-prestador">1. ¿Quién no va a estar?</label>
+            <select id="bloq-prestador" class="form-select mb-3"></select>
+
+            <h6 class="fw-bold">2. ¿Cuánto tiempo?</h6>
+            <div class="bloq-tipos mb-3">
+                <button type="button" class="bloq-tipo activo" data-tipo="horas" onclick="elegirTipoBloqueo('horas')">⏰<span>Unas horas</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="dia" onclick="elegirTipoBloqueo('dia')">📅<span>Todo un día</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="varios" onclick="elegirTipoBloqueo('varios')">🌴<span>Varios días</span></button>
+            </div>
+
+            <h6 class="fw-bold">3. ¿Cuándo?</h6>
+            <div class="d-flex gap-2 mb-2">
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(0)">Hoy</button>
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(1)">Mañana</button>
+            </div>
+            <label class="form-label small mb-1" for="bloq-dia" id="bloq-dia-etiqueta">Día</label>
+            <input type="date" id="bloq-dia" class="form-control mb-2">
+            <div id="bloq-caja-hasta" class="oculto">
+                <label class="form-label small mb-1" for="bloq-hasta">Último día que falta</label>
+                <input type="date" id="bloq-hasta" class="form-control mb-2">
+            </div>
+            <div id="bloq-horas" class="row g-2 mb-2">
+                <div class="col-6"><label class="form-label small mb-1" for="bloq-de">Desde las</label><input type="time" id="bloq-de" class="form-control"></div>
+                <div class="col-6"><label class="form-label small mb-1" for="bloq-a">Hasta las</label><input type="time" id="bloq-a" class="form-control"></div>
+            </div>
+            <input type="text" id="bloq-motivo" aria-label="Motivo del bloqueo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional): vacaciones, comida…">
+
+            <div id="bloq-resumen" class="alert alert-secondary" role="status"></div>
             <button class="btn btn-dark w-100" onclick="crearBloqueo()">Bloquear</button>
         </div>
         <div id="bloq-aviso"></div>
+        <h6 class="fw-bold">Bloqueos activos y próximos</h6>
         <div id="bloqueos-lista"></div>
     </section>
 

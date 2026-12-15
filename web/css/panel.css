@@ -185,3 +185,9 @@ input, select, textarea { font-size: 16px !important; }
 .hor-descanso { margin-top: .6rem; }
 .hor-campo { flex: 1; min-width: 0; font-size: .8rem; color: #6c757d; }
 .hor-distinto { border-top: 1px solid #dee2e6; padding-top: .6rem; margin-top: .6rem; }
+
+/* Bloqueos: los tres botones de «¿Cuánto tiempo?» */
+.bloq-tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.bloq-tipo { min-height: 72px; border: 2px solid #ced4da; border-radius: 12px; background: #fff; color: #212529; font-size: 1.4rem; }
+.bloq-tipo span { display: block; font-size: .8rem; font-weight: 600; }
+.bloq-tipo.activo { background: #212529; border-color: #212529; color: #fff; }
