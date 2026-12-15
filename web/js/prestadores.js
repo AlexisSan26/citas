@@ -13,7 +13,7 @@ async function cargarPrestadores() {
         [_prestadores] = await Promise.all([api("/panel/prestadores"), _traerServiciosParaPrestadores()]);
         lista.innerHTML = _htmlPrestadores();
     } catch (e) {
-        lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        lista.innerHTML = htmlEstadoError(e.message, "cargarPrestadores()");
     }
 }
 

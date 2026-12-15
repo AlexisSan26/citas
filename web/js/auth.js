@@ -27,6 +27,11 @@ function mostrarToast(mensaje, esError = false) {
     _timerToast = setTimeout(() => { el.className = ""; }, 3000);
 }
 
+// Estado de error de una lista: dice qué pasó y deja volver a intentar (reintentar = código que recarga la lista).
+function htmlEstadoError(mensaje, reintentar) {
+    return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" onclick="${reintentar}">Reintentar</button></div>`;
+}
+
 function abrirModal(id) { document.getElementById(id).style.display = "flex"; }
 function cerrarModal(id) { document.getElementById(id).style.display = "none"; }
 
@@ -131,6 +136,9 @@ function irA(nombre) {
     const botonMenu = document.getElementById("menu-" + nombre);
     if (botonMenu) botonMenu.classList.add("activo");
     document.getElementById("titulo-pantalla").textContent = titulo;
+    document.querySelectorAll("#barra-inferior button").forEach(b => b.classList.remove("activo"));
+    const enBarra = ["agenda", "recordatorios"].includes(nombre) ? nombre : "mas";   // lo demás vive en «Más»
+    document.getElementById("nav-" + enBarra).classList.add("activo");
     try { localStorage.setItem("citas_pantalla", nombre); } catch (e) {}
     cerrarMenu();
     window.scrollTo(0, 0);

@@ -43,19 +43,19 @@ async function cargarAgenda() {
         lista.innerHTML = _htmlAgenda(fecha, citas);
     } catch (e) {
         if (peticion !== _agendaReq) return;
-        lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        lista.innerHTML = htmlEstadoError(e.message, "cargarAgenda()");
     }
 }
 
 function _htmlAgenda(fecha, citas) {
     const activas = citas.filter(c => c.estado === "activa").length;
     const cabecera = `<div class="text-muted mb-2 text-capitalize">${esc(fechaLarga(fecha))} · ${activas} ${activas === 1 ? "cita activa" : "citas activas"}</div>`;
-    if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día</div>';
+    if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
 
     return cabecera + citas.map(c => {
         const tel = esc(c.cliente_telefono);
         const telVisible = tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
-        const acciones = c.estado !== "activa" ? "" : `
+        const acciones = c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
@@ -66,7 +66,7 @@ function _htmlAgenda(fecha, citas) {
         <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
             <div class="tarjeta-fila">
                 <div>
-                    <div class="tarjeta-hora">${esc(c.hora_inicio)} – ${esc(c.hora_fin)}</div>
+                    <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
                     ${tel ? `<div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a> ·
@@ -76,6 +76,13 @@ function _htmlAgenda(fecha, citas) {
             </div>${acciones}
         </div>`;
     }).join("");
+}
+
+// Una cita marcada por error se puede corregir entre «no llegó» y «completada» (no vuelve a activa).
+function _htmlCorregirEstado(c) {
+    if (c.estado === "no_llego") return `<div class="acciones"><button class="btn btn-outline-success btn-sm" onclick="cambiarEstadoCita(${c.id}, 'completada')">Corregir: sí asistió</button></div>`;
+    if (c.estado === "completada") return `<div class="acciones"><button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">Corregir: no llegó</button></div>`;
+    return "";
 }
 
 function moverDiaAgenda(dias) {
@@ -96,6 +103,7 @@ const MENSAJE_ESTADO = {
 
 async function cambiarEstadoCita(id, estado) {
     const cita = _citasAgenda.find(c => c.id === id);   // para ofrecer avisar al cliente si se cancela
+    if (estado === "no_llego" && !confirm(`¿Marcar a ${cita ? cita.cliente_nombre : "este cliente"} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
     try {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
         mostrarToast(MENSAJE_ESTADO[estado]);

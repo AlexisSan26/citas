@@ -37,14 +37,17 @@
         <div class="menu-cabecera">
             ✂️ <span id="nombre-negocio">Agenda Ya</span>
         </div>
+        <div class="menu-grupo">Día a día</div>
         <button class="menu-item" id="menu-agenda" onclick="irA('agenda')">📅 Agenda</button>
         <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')">💬 Recordatorios</button>
+        <div class="menu-grupo">Configuración</div>
         <button class="menu-item" id="menu-servicios" onclick="irA('servicios')">💈 Servicios</button>
         <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')">👤 Prestadores</button>
         <button class="menu-item" id="menu-horarios" onclick="irA('horarios')">🕘 Horarios</button>
         <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">⛔ Bloqueos</button>
         <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')">🎨 Apariencia</button>
         <button class="menu-item" id="menu-enlace" onclick="irA('enlace')">🔗 Mi enlace</button>
+        <div class="menu-grupo">Cuenta</div>
         <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()">🔔 Activar avisos de citas</button>
         <button class="menu-item" onclick="abrirCambiarPassword()">🔑 Cambiar contraseña</button>
         <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()">🚪 Cerrar sesión</button>
@@ -52,6 +55,13 @@
 </div>
 
 <div id="toast"></div>
+
+<nav id="barra-inferior" aria-label="Navegación principal">
+    <button id="nav-agenda" onclick="irA('agenda')"><span aria-hidden="true">📅</span>Agenda</button>
+    <button id="nav-recordatorios" onclick="irA('recordatorios')"><span aria-hidden="true">💬</span>Recordar</button>
+    <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><span aria-hidden="true">➕</span>Nueva</button>
+    <button id="nav-mas" onclick="toggleMenu()"><span aria-hidden="true">☰</span>Más</button>
+</nav>
 
 <!-- ───────── Pantallas ───────── -->
 <main id="contenido">

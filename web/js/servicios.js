@@ -8,7 +8,7 @@ async function cargarServicios() {
         _servicios = await api("/panel/servicios");
         lista.innerHTML = _htmlServicios();
     } catch (e) {
-        lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        lista.innerHTML = htmlEstadoError(e.message, "cargarServicios()");
     }
 }
 

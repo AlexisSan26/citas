@@ -63,7 +63,7 @@ async function cargarHorasCita() {
         const extra = _citaMover ? `&cita_id=${_citaMover.id}` : "";
         const { horas } = await api(`/panel/horas_libres?prestador_id=${prestador}&servicio_id=${servicio}&fecha=${fecha}${extra}`);
         if (peticion !== _horasCitaReq) return;
-        sel.innerHTML = horas.map(h => `<option value="${h}">${h}</option>`).join("");
+        sel.innerHTML = horas.map(h => `<option value="${h}">${_hora12Cita(h)}</option>`).join("");
         if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
     } catch (e) {
         if (peticion === _horasCitaReq) _campo("cit-msg").textContent = e.message;
