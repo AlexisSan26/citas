@@ -138,3 +138,21 @@ def test_catalogo_no_mezcla_negocios(client, admin):
 def test_catalogo_solo_para_admin(client, admin, dueno):
     assert client.get("/admin/negocios/1/catalogo", headers=dueno["headers"]).status_code == 403
     assert client.get("/admin/negocios/999999/catalogo", headers=admin).status_code == 404
+
+def test_admin_captura_horarios(client, admin):
+    n = _crear(client, admin)
+    base = f"/admin/negocios/{n['id']}/prestadores"
+    pid = client.post(base, json={"nombre": "Lola"}, headers=admin).json()["id"]
+    url = f"{base}/{pid}/horarios"
+    turnos = [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
+              {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
+    assert client.put(url, json=turnos, headers=admin).status_code == 200
+    assert client.get(url, headers=admin).json() == turnos
+    assert client.get(f"/panel/prestadores/{pid}/horarios", headers=_sesion(client, n)).json() == turnos
+
+    encimados = [turnos[0], {"dia_semana": 0, "hora_inicio": "13:00", "hora_fin": "15:00"}]
+    assert client.put(url, json=encimados, headers=admin).status_code == 400
+    otro = _crear(client, admin)
+    ajeno = f"/admin/negocios/{otro['id']}/prestadores/{pid}/horarios"
+    assert client.put(ajeno, json=[], headers=admin).status_code == 404
+    assert client.get(url, headers=admin).json() == turnos

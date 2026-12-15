@@ -134,7 +134,20 @@
     </div>
 </div>
 
+<!-- ───────── Horario de un prestador (va encima de la ventana anterior) ───────── -->
+<div id="modal-horario" class="modal-fondo">
+    <div class="card modal-caja">
+        <h5 class="fw-bold mb-1">Horario</h5>
+        <p id="hor-nombre" class="text-muted"></p>
+        <button type="button" id="btn-copiar-lunes" class="btn btn-outline-dark btn-sm w-100 mb-2" onclick="copiarLunes()">Copiar el lunes a todos los días</button>
+        <div id="hor-semana" class="mb-3"></div>
+        <button type="button" id="btn-horario" class="btn btn-dark w-100 mb-2" onclick="guardarHorario()">Guardar horario</button>
+        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-horario')">Cerrar</button>
+    </div>
+</div>
+
 <script src="js/admin.js"></script>
 <script src="js/admin-catalogo.js"></script>
+<script src="js/admin-horarios.js"></script>
 </body>
 </html>

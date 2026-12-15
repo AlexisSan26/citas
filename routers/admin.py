@@ -1,14 +1,14 @@
 """
 Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su dueño,
 los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
-También captura los servicios y prestadores de cada negocio.
+También captura los servicios, prestadores y horarios de cada negocio.
 """
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
-                    ServicioDatos, PrestadorDatos)
+                    ServicioDatos, PrestadorDatos, RangoHorario)
 from helpers import _require_admin, _invalidar_cache_negocio
 from disponibilidad import ahora_mx
 from routers import panel
@@ -181,3 +181,14 @@ def crear_prestador(id_negocio: int, datos: PrestadorDatos, user: TokenData = De
 def actualizar_prestador(id_negocio: int, prestador_id: int, datos: PrestadorDatos,
                          user: TokenData = Depends(get_current_user)):
     return panel.actualizar_prestador(prestador_id, datos, _como_dueno(id_negocio, user))
+
+
+@router.get("/negocios/{id_negocio}/prestadores/{prestador_id}/horarios")
+def ver_horarios(id_negocio: int, prestador_id: int, user: TokenData = Depends(get_current_user)):
+    return panel.ver_horarios(prestador_id, _como_dueno(id_negocio, user))
+
+
+@router.put("/negocios/{id_negocio}/prestadores/{prestador_id}/horarios")
+def guardar_horarios(id_negocio: int, prestador_id: int, rangos: list[RangoHorario],
+                     user: TokenData = Depends(get_current_user)):
+    return panel.guardar_horarios(prestador_id, rangos, _como_dueno(id_negocio, user))

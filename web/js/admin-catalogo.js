@@ -28,12 +28,13 @@ async function cargarCatalogo() {
     } catch (e) { mostrarToast(e.message, true); }
 }
 
-function _fila(titulo, detalle, activo, accion) {
+function _fila(titulo, detalle, activo, accion, extra = "") {
     return `<div class="d-flex align-items-center gap-2 border-bottom py-2">
         <div class="flex-grow-1">
             <div>${esc(titulo)}${activo ? "" : ' <span class="chip chip-cancelada">Inactivo</span>'}</div>
             <div class="small text-muted">${esc(detalle)}</div>
         </div>
+        ${extra}
         <button type="button" class="btn btn-sm btn-outline-dark" onclick="${accion}">Editar</button>
     </div>`;
 }
@@ -46,7 +47,8 @@ function pintarCatalogo() {
 
     $("cat-prestadores").innerHTML = prestadores.map(p => {
         const hace = servicios.filter(s => p.servicio_ids.includes(s.id)).map(s => s.nombre).join(", ");
-        return _fila(p.nombre, hace || "Sin servicios asignados", p.activo, `editarPrestador(${p.id})`);
+        const horario = `<button type="button" class="btn btn-sm btn-dark" onclick="abrirHorario(${p.id})">Horario</button>`;
+        return _fila(p.nombre, hace || "Sin servicios asignados", p.activo, `editarPrestador(${p.id})`, horario);
     }).join("") || '<div class="small text-muted">Sin prestadores.</div>';
 }
 
