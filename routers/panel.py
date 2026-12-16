@@ -18,7 +18,7 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoH
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import _hhmm, _duracion_servicio, NO_DISPONIBLE
+from routers.publico import _hhmm, _duracion_servicio, _ya_empezo, NO_DISPONIBLE
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel")
@@ -121,13 +121,15 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT estado FROM citas WHERE id = %s AND negocio_id = %s FOR UPDATE",
+        cursor.execute("SELECT estado, fecha, hora_inicio FROM citas WHERE id = %s AND negocio_id = %s FOR UPDATE",
                        (id_cita, user.id_negocio))
         cita = cursor.fetchone()
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita['estado'] == 'cancelada':
             raise HTTPException(status_code=409, detail="La cita ya estaba cancelada")
+        if datos.estado in ('completada', 'no_llego') and not _ya_empezo(cita):
+            raise HTTPException(status_code=409, detail="La cita aún no empieza; no se puede marcar así")
         if datos.estado == 'cancelada' and cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede cancelar una cita activa")
         cursor.execute("UPDATE citas SET estado = %s WHERE id = %s AND negocio_id = %s",

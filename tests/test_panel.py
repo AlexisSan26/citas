@@ -52,8 +52,22 @@ def test_cancelar_desde_el_panel_libera_la_hora(client, negocio, dueno, fecha_fu
     assert r.status_code == 409
 
 
+def test_no_se_marca_completada_ni_no_llego_en_cita_futura(client, negocio, dueno, fecha_futura, sql):
+    id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
+    for estado in ("no_llego", "completada"):
+        r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": estado}, headers=dueno["headers"])
+        assert r.status_code == 409, r.text
+    # sigue activa: la hora no se liberó y nadie más la puede tomar
+    assert sql("SELECT estado FROM citas WHERE id = %s", (id_cita,), uno=True)["estado"] == "activa"
+    otro = client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+        "hora": "13:00", "cliente_nombre": "Otro", "cliente_telefono": "2289998877"})
+    assert otro.status_code != 200
+
+
 def test_marcar_no_llego_y_completada(client, negocio, dueno, fecha_futura, sql):
     id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
+    sql("UPDATE citas SET fecha = CURDATE() - INTERVAL 1 DAY WHERE id = %s", (id_cita,))   # ya pasó
     for estado in ("no_llego", "completada"):
         r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": estado}, headers=dueno["headers"])
         assert r.status_code == 200
