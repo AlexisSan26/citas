@@ -257,8 +257,10 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT nombre FROM negocios WHERE id = %s", (user.id_negocio,))
-        negocio = cursor.fetchone()['nombre']
+        cursor.execute("SELECT nombre, slug FROM negocios WHERE id = %s", (user.id_negocio,))
+        fila_negocio = cursor.fetchone()
+        negocio = fila_negocio['nombre']
+        slug = fila_negocio['slug']
         cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> '' ORDER BY c.hora_inicio",
                        (user.id_negocio, dia))
         hoy = ahora_mx().date()
@@ -270,7 +272,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
                        f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
             if url_publica:
-                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/cita?t={c['token']}"
+                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}?t={c['token']}"
             fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
             resultado.append(fila)
         return resultado
