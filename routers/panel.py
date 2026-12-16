@@ -14,7 +14,7 @@ from database import conectar_bd
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
                     BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion,
-                    SuscripcionPush, EndpointPush)
+                    SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
@@ -574,6 +574,67 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
             raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
         conexion.commit()
         return {"mensaje": "Bloqueo eliminado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+# ─── Números bloqueados ───────────────────────────────────────────────────────
+@router.get("/telefonos_bloqueados")
+def listar_telefonos_bloqueados(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT id, telefono, motivo FROM telefonos_bloqueados
+            WHERE negocio_id = %s ORDER BY id DESC
+        """, (user.id_negocio,))
+        return cursor.fetchall()
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/telefonos_bloqueados")
+def bloquear_telefono(datos: TelefonoBloqueado, user: TokenData = Depends(get_current_user)):
+    """Bloquea un número solo en este negocio. No cancela citas que ya tenga: eso lo decide el dueño."""
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        motivo = (datos.motivo or "").strip() or None
+        try:
+            cursor.execute("INSERT INTO telefonos_bloqueados (negocio_id, telefono, motivo) VALUES (%s, %s, %s)",
+                           (user.id_negocio, datos.telefono, motivo))
+        except IntegrityError:
+            raise HTTPException(status_code=409, detail="Ese número ya está bloqueado")
+        id_nuevo = cursor.lastrowid
+        conexion.commit()
+        return {"mensaje": "Número bloqueado", "id": id_nuevo, "telefono": datos.telefono}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.delete("/telefonos_bloqueados/{id_bloqueado}")
+def desbloquear_telefono(id_bloqueado: int, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("DELETE FROM telefonos_bloqueados WHERE id = %s AND negocio_id = %s",
+                       (id_bloqueado, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Número no encontrado")
+        conexion.commit()
+        return {"mensaje": "Número desbloqueado"}
     finally:
         if cursor:
             cursor.close()

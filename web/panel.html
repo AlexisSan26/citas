@@ -54,6 +54,7 @@
         <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')">👥 Mi equipo</button>
         <button class="menu-item" id="menu-horarios" onclick="irA('horarios')">🕘 Horarios</button>
         <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">🌴 Días libres</button>
+        <button class="menu-item" id="menu-telefonos" onclick="irA('telefonos')">🚫 Números bloqueados</button>
         <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')">🎨 Apariencia</button>
         <button class="menu-item" id="menu-enlace" onclick="irA('enlace')">🔗 Mi enlace</button>
         <div class="menu-grupo">Cuenta</div>
@@ -157,6 +158,19 @@
         <div id="bloq-aviso"></div>
         <h6 class="fw-bold">Días libres próximos</h6>
         <div id="bloqueos-lista"></div>
+    </section>
+
+    <!-- Números bloqueados -->
+    <section id="pantalla-telefonos" class="pantalla">
+        <div class="card p-3 mb-3">
+            <p class="small text-muted mb-3">Un número bloqueado ya no puede agendar en tu página. No se cancelan sus citas que ya existan. Si el cliente es de confianza, puedes desbloquearlo después.</p>
+            <label class="fw-bold mb-1" for="tel-bloq-numero">Número de WhatsApp</label>
+            <input type="tel" id="tel-bloq-numero" class="form-control mb-2" inputmode="tel" maxlength="20" placeholder="10 dígitos">
+            <input type="text" id="tel-bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional)">
+            <button class="btn btn-dark w-100" onclick="bloquearDesdeFormulario()">Bloquear número</button>
+        </div>
+        <h6 class="fw-bold">Números bloqueados</h6>
+        <div id="telefonos-lista"></div>
     </section>
 
     <!-- Mi enlace -->
@@ -336,6 +350,7 @@
 <script src="js/prestadores.js"></script>
 <script src="js/horarios.js"></script>
 <script src="js/bloqueos.js"></script>
+<script src="js/telefonos.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@melloware/coloris@0.25.0/dist/umd/coloris.min.js"></script>
 <script src="js/apariencia.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>

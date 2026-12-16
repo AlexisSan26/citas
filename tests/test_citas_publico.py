@@ -271,3 +271,9 @@ def test_telefono_bloqueado_no_agenda(client, negocio, fecha_futura, monkeypatch
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono="2285550000").status_code == 200
 
 
+
+
+def test_numero_bloqueado_por_el_dueno_no_agenda(client, negocio, fecha_futura, sql):
+    sql("INSERT INTO telefonos_bloqueados (negocio_id, telefono) VALUES (%s, %s)", (negocio["id"], "2281112233"))
+    assert _agendar(client, negocio, fecha_futura, "10:00", telefono="228 111 2233").status_code == 403
+    assert _agendar(client, negocio, fecha_futura, "10:00", telefono="2285550000").status_code == 200

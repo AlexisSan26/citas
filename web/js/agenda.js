@@ -94,6 +94,7 @@ function _htmlAgenda(fecha, citas) {
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
                 <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar cita</button>
+                ${tel ? `<button class="btn btn-outline-secondary btn-sm" onclick="bloquearDesdeCita(${c.id})">🚫 Bloquear número</button>` : ""}
             </div>`;
         return `
         <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">

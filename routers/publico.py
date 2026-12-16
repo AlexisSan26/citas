@@ -110,6 +110,12 @@ def _telefonos_bloqueados() -> set[str]:
     return {d[-10:] for d in digitos if d}
 
 
+def _telefono_bloqueado_en_negocio(cursor, id_negocio: int, telefono: str) -> bool:
+    cursor.execute("SELECT 1 FROM telefonos_bloqueados WHERE negocio_id = %s AND telefono = %s",
+                   (id_negocio, telefono))
+    return cursor.fetchone() is not None
+
+
 def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
     """Solo cuentan las citas activas que todavía no empiezan."""
     cursor.execute("""
@@ -277,6 +283,8 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         conexion.start_transaction(isolation_level="READ COMMITTED")
 
         negocio = _negocio_activo(cursor, slug)
+        if _telefono_bloqueado_en_negocio(cursor, negocio['id'], datos.cliente_telefono):
+            raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
         duracion = _duracion_servicio(cursor, negocio['id'], datos.prestador_id, datos.servicio_id,
                                       bloquear=True)
         _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)

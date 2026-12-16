@@ -166,6 +166,7 @@ const PANTALLAS = {
     prestadores:    ["Mi equipo", "cargarPrestadores"],
     horarios:       ["Horarios", "abrirHorarios"],
     bloqueos:       ["Días libres", "abrirBloqueos"],
+    telefonos:      ["Números bloqueados", "abrirTelefonos"],
     apariencia:     ["Apariencia", "abrirApariencia"],
     enlace:         ["Mi enlace", "abrirEnlace"],
 };

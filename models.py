@@ -106,6 +106,16 @@ class BloqueoNuevo(BaseModel):
     motivo: str | None = Field(default=None, max_length=120)
 
 
+class TelefonoBloqueado(BaseModel):
+    telefono: str
+    motivo: str | None = Field(default=None, max_length=120)
+
+    @field_validator("telefono")
+    @classmethod
+    def _limpiar_telefono(cls, v: str) -> str:
+        return CitaNueva._limpiar_telefono(v)
+
+
 class Apariencia(BaseModel):
     nombre: str = Field(min_length=1, max_length=120)
     whatsapp: str | None = None
