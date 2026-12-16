@@ -36,6 +36,7 @@ class CitaNueva(BaseModel):
     hora: HoraHHMM
     cliente_nombre: str = Field(min_length=2, max_length=80)
     cliente_telefono: str
+    campo_extra: str = Field(default="", max_length=200)   # campo trampa: una persona lo deja vacío
 
     @field_validator("cliente_nombre")
     @classmethod

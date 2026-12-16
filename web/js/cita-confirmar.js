@@ -61,6 +61,7 @@ async function confirmar() {
             prestador_id: _sel.prestador, servicio_id: _sel.servicio,
             fecha: _sel.fecha, hora: _sel.hora,
             cliente_nombre: nombre, cliente_telefono: telefono,
+            campo_extra: $("cli-extra").value,
         });
         mostrarListo(cita);
     } catch (e) {

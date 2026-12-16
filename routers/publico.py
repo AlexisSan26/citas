@@ -16,7 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from database import conectar_bd
-from auth import limiter
+from auth import limiter, _ip_cliente
 from models import CitaNueva, Reprogramacion
 from disponibilidad import horas_libres, ahora_mx
 import push
@@ -244,6 +244,9 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id
 @router.post("/publico/{slug}/agendar")
 @limiter.limit("10/minute")
 def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: BackgroundTasks):
+    if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
+        logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     conexion = conectar_bd()
     cursor = None
     try:

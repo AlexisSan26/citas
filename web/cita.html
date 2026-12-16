@@ -73,6 +73,10 @@
                 <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" placeholder="Nombre y apellido">
                 <label for="cli-telefono">Tu WhatsApp (10 dígitos)</label>
                 <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="228 123 4567">
+                <div class="campo-extra" aria-hidden="true">
+                    <label for="cli-extra">Déjalo vacío</label>
+                    <input type="text" id="cli-extra" tabindex="-1" autocomplete="off">
+                </div>
                 <p class="privacidad">Usamos tu nombre y tu WhatsApp solo para tu cita y para avisarte si hay algún cambio.</p>
                 <div id="msg-error" class="error" role="alert"></div>
                 <button type="button" id="btn-confirmar" class="boton" onclick="confirmar()">Confirmar cita</button>

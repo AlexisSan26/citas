@@ -133,6 +133,7 @@ input:focus { border-color: var(--principal); outline: none; }
 html.vista-previa body { pointer-events: none; }   /* en la vista previa del panel solo se mira (el desplazamiento sigue funcionando) */
 input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var(--rojo); }
 .privacidad { color: var(--suave); font-size: .85rem; margin: .8rem 0 0; }
+.campo-extra { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }   /* campo trampa */
 .error { color: var(--rojo); font-weight: 600; min-height: 1.4em; margin: .6rem 0 0; }
 .resumen { background: var(--fondo); border: 1px solid var(--linea); border-radius: 12px; padding: .75rem 1rem; margin-bottom: .5rem; }
 .resumen div { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; }

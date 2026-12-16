@@ -228,3 +228,16 @@ def test_concurrencia_traslapes_solo_una_gana(client, negocio, fecha_futura, sql
     for anterior, siguiente in zip(citas, citas[1:]):
         assert anterior["hora_fin"] <= siguiente["hora_inicio"], citas
     assert codigos.count(200) == len(citas)
+
+
+
+def test_campo_trampa_lleno_no_agenda(client, negocio, fecha_futura, sql):
+    datos = {"prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+             "hora": "10:00", "cliente_nombre": "Bot Spam", "cliente_telefono": "2281112233"}
+    r = client.post(f"/publico/{negocio['slug']}/agendar", json={**datos, "campo_extra": "http://spam.example"})
+    assert r.status_code == 409
+    n = sql("SELECT COUNT(*) AS n FROM citas c JOIN negocios g ON g.id = c.negocio_id WHERE g.slug = %s",
+            (negocio["slug"],), uno=True)["n"]
+    assert n == 0
+    # con el campo vacío (lo normal) sí agenda
+    assert client.post(f"/publico/{negocio['slug']}/agendar", json={**datos, "campo_extra": ""}).status_code == 200
