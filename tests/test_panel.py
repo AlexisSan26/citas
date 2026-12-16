@@ -271,3 +271,11 @@ def test_ip_cliente_ignora_cf_connecting_ip():
     from auth import _ip_cliente
     scope = {"type": "http", "headers": [(b"cf-connecting-ip", b"1.2.3.4")], "client": ("9.9.9.9", 1234)}
     assert _ip_cliente(Request(scope)) == "9.9.9.9"
+
+
+
+
+def test_cambiar_password_exige_minimo_8_caracteres(client, dueno):
+    r = client.put("/yo/password", json={"password_actual": "cualquiera", "password_nueva": "1234567"},
+                   headers=dueno["headers"])
+    assert r.status_code == 422

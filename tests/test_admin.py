@@ -38,7 +38,7 @@ def test_un_dueno_no_entra_al_superadmin(client, dueno):
     assert client.get("/admin/negocios", headers=h).status_code == 403
     assert client.post("/admin/negocios", json=_alta(), headers=h).status_code == 403
     for ruta, cuerpo in (("activo", {"activo": False}), ("vence", {"vence_el": None}),
-                         ("password", {"password": "otra123"})):
+                         ("password", {"password": "otra12345"})):
         assert client.put(f"/admin/negocios/1/{ruta}", json=cuerpo, headers=h).status_code == 403
 
 
@@ -60,7 +60,8 @@ def test_alta_repetida_no_deja_nada_a_medias(client, admin, sql):
 
 
 @pytest.mark.parametrize("cambios", [{"slug": "negocio"}, {"slug": "admin"}, {"slug": "el filo"},
-                                     {"slug": "uñas"}, {"email": "sin-arroba"}, {"password": "123"}])
+                                     {"slug": "uñas"}, {"email": "sin-arroba"}, {"password": "123"},
+                                     {"password": "1234567"}])
 def test_alta_con_datos_invalidos(client, admin, cambios):
     assert client.post("/admin/negocios", json=_alta(**cambios), headers=admin).status_code == 422
 

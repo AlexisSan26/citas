@@ -217,7 +217,7 @@ async function guardarCambiarPassword() {
     msg.textContent = "";
 
     if (!actual || !nueva || !repetir) { msg.textContent = "Completa los tres campos."; return; }
-    if (nueva.length < 6) { msg.textContent = "La contraseña nueva debe tener al menos 6 caracteres."; return; }
+    if (nueva.length < 8) { msg.textContent = "La contraseña nueva debe tener al menos 8 caracteres."; return; }
     if (nueva.length > 72) { msg.textContent = "La contraseña nueva es demasiado larga (máximo 72)."; return; }
     if (nueva !== repetir) { msg.textContent = "Las contraseñas nuevas no coinciden."; return; }
 

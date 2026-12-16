@@ -21,7 +21,7 @@ class LoginRequest(BaseModel):
 
 class CambioPassword(BaseModel):
     password_actual: str
-    password_nueva: str = Field(min_length=6, max_length=72)
+    password_nueva: str = Field(min_length=8, max_length=72)
 
 
 
@@ -180,7 +180,7 @@ class NegocioNuevo(BaseModel):
     tipo: Literal["barberia", "unas", "otro"] = "barberia"
     whatsapp: str | None = None
     email: str = Field(min_length=5, max_length=150)
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
     vence_el: date | None = None
 
     @field_validator("nombre")
@@ -224,4 +224,4 @@ class NegocioVence(BaseModel):
 
 
 class PasswordDueno(BaseModel):
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
