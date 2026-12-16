@@ -5,8 +5,8 @@ mysql-connector-python==9.6.0
 python-dotenv==1.2.2
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
-python-jose[cryptography]==3.5.0
-python-multipart==0.0.28
+PyJWT==2.15.1
+python-multipart==0.0.31
 slowapi==0.1.9
 cachetools==7.1.4
 pywebpush==1.14.1

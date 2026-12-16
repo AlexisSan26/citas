@@ -2,7 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -48,7 +48,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         token_version = payload.get("token_version")
         if id_usuario is None or token_version is None:
             raise credentials_exception
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
 
     # La versión va dentro de la clave: un token viejo nunca reusa la caché de uno nuevo.

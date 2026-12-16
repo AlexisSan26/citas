@@ -24,6 +24,19 @@ def test_sin_token_401(client):
     assert client.get("/panel/agenda").status_code == 401
 
 
+def test_token_basura_expirado_o_de_otra_firma_dan_401(client, dueno):
+    from datetime import datetime, timedelta, timezone
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM
+    datos = jwt.decode(dueno["headers"]["Authorization"].split()[1], SECRET_KEY, algorithms=[ALGORITHM])
+    expirado = jwt.encode({**datos, "exp": datetime.now(tz=timezone.utc) - timedelta(minutes=1)},
+                          SECRET_KEY, algorithm=ALGORITHM)
+    ajeno = jwt.encode(datos, "otra-clave-de-prueba-distinta-de-32-bytes", algorithm=ALGORITHM)
+    for token in ("basura", expirado, ajeno):
+        r = client.get("/panel/agenda", headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 401, token
+
+
 @pytest.mark.parametrize("rol", ["admin", "prestador"])
 def test_solo_el_dueno_entra_al_panel(client, negocio, crear_usuario, rol):
     usuario = crear_usuario(None if rol == "admin" else negocio["id"], rol)

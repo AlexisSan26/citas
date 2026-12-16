@@ -175,7 +175,7 @@ def fecha_futura():
 def _crear_usuario(id_negocio, rol: str = "dueno") -> dict:
     """Usuario directo por SQL y su JWT armado a mano (no hace falta pasar por /login)."""
     from auth import SECRET_KEY, ALGORITHM
-    from jose import jwt
+    import jwt
     from datetime import datetime, timezone
 
     email = f"u{next(_slugs)}@test.local"
