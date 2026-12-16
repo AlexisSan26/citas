@@ -181,6 +181,9 @@ def register_yo_route(app):
             )
             cursor.execute("SELECT token_version FROM usuarios WHERE id = %s", (user.id_usuario,))
             nueva_version = cursor.fetchone()['token_version']
+            # Las demás sesiones quedan cerradas, así que sus dispositivos dejan de recibir avisos.
+            # El panel vuelve a registrar el dispositivo actual con el token nuevo.
+            cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (user.id_usuario,))
             conexion.commit()
             _invalidar_cache_negocio(user.id_negocio or 0)
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)

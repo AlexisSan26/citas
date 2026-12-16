@@ -62,4 +62,34 @@ async function _desactivarAvisos() {
     await sub.unsubscribe();
 }
 
+// Al cerrar sesión: este dispositivo deja de recibir los avisos del negocio.
+// Va con originalFetch y el token que se está por borrar (con api() un token vencido daría 401,
+// que vuelve a llamar a cerrarSesion y haría un ciclo). La suscripción del navegador se conserva:
+// al volver a entrar, sincronizarAvisos() la registra de nuevo sin pedir permiso otra vez.
+async function quitarAvisosDeEsteDispositivo(token) {
+    try {
+        if (!token || !_avisosSoportados()) return;
+        const sub = await _suscripcionActual();
+        if (!sub) return;
+        await originalFetch(`${API_URL}/panel/push/desuscribir`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+            keepalive: true
+        });
+    } catch (e) {}
+}
+
+// Al entrar al panel (y al cambiar la contraseña): si el permiso ya estaba dado y el navegador tiene
+// suscripción, se registra de nuevo en el servidor. No pide permiso ni muestra nada.
+// Si el dueño tocó «Desactivar avisos», la suscripción del navegador ya no existe y aquí no se hace nada.
+async function sincronizarAvisos() {
+    try {
+        if (!_avisosSoportados() || Notification.permission !== "granted") return;
+        const sub = await _suscripcionActual();
+        if (sub) await api("/panel/push/suscribir", "POST", sub.toJSON());
+    } catch (e) {}
+    await actualizarBotonAvisos();
+}
+
 actualizarBotonAvisos();

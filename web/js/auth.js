@@ -71,6 +71,12 @@ function mostrarLogin() {
 }
 
 function cerrarSesion() {
+    // Primero se avisa al servidor (con el token de ahora) y después se borra
+    if (typeof quitarAvisosDeEsteDispositivo === "function") {
+        let token = null;
+        try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+        quitarAvisosDeEsteDispositivo(token);
+    }
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     cerrarMenu();
     mostrarLogin();
@@ -120,6 +126,7 @@ async function iniciarPanel() {
     }
     document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.add("oculto");
+    if (typeof sincronizarAvisos === "function") sincronizarAvisos();
     let pantalla = "agenda";
     try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}
     irA(document.getElementById("pantalla-" + pantalla) ? pantalla : "agenda");
@@ -220,6 +227,7 @@ async function guardarCambiarPassword() {
         if (datos.access_token) localStorage.setItem(TOKEN_KEY, datos.access_token);  // la sesión sigue viva con el token nuevo
         cerrarModal("modal-pwd");
         mostrarToast("Contraseña actualizada");
+        if (typeof sincronizarAvisos === "function") sincronizarAvisos();   // el servidor borró los avisos: este celular se vuelve a registrar
     } catch (e) {
         msg.textContent = e.message;
         boton.disabled = false;

@@ -129,6 +129,7 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         # token_version + 1 cierra las sesiones que el dueño tenga abiertas
         cursor.execute("UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
                        (pwd_context.hash(datos.password), dueno["id"]))
+        cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
         conexion.commit()
         _invalidar_cache_negocio(id_negocio)
         return {"mensaje": "Contraseña restablecida"}

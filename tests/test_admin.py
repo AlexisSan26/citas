@@ -100,6 +100,20 @@ def test_restablecer_password_cierra_sesiones(client, admin):
     assert _login(client, n, "nueva456").status_code == 200
 
 
+
+
+def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql):
+    n = _crear(client, admin)
+    endpoint = "https://fcm.googleapis.com/fcm/send/prueba-admin-reset-1"
+    sql("""INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+           SELECT negocio_id, id, %s, 'x', 'y' FROM usuarios WHERE negocio_id = %s AND rol = 'dueno'""",
+        (endpoint, n["id"]))
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,))
+    r = client.put(f"/admin/negocios/{n['id']}/password", json={"password": "nueva456"}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,)) == []
+
+
 def test_negocio_inexistente(client, admin):
     assert client.put("/admin/negocios/999999/activo", json={"activo": True}, headers=admin).status_code == 404
 

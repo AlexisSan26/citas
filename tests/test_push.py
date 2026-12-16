@@ -155,3 +155,27 @@ def test_aviso_de_cancelar_no_se_manda_si_la_cita_no_se_pudo_cancelar(client, ne
     client.post(f"/cita/{token}/cancelar")
     assert client.post(f"/cita/{token}/cancelar").status_code == 409   # ya estaba cancelada
     assert len(push_activo) == 2                                      # sin aviso repetido
+
+
+
+
+def test_cambiar_password_borra_los_avisos_del_usuario(client, negocio, dueno, sql):
+    from auth import pwd_context
+    sql("UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash("vieja123"), dueno["id_usuario"]))
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    r = client.put("/yo/password", json={"password_actual": "vieja123", "password_nueva": "nueva456"},
+                   headers=dueno["headers"])
+    assert r.status_code == 200, r.text
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,)) == []
+
+
+def test_password_incorrecta_no_borra_los_avisos(client, negocio, dueno, sql):
+    from auth import pwd_context
+    sql("UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash("vieja123"), dueno["id_usuario"]))
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    r = client.put("/yo/password", json={"password_actual": "equivocada1", "password_nueva": "nueva456"},
+                   headers=dueno["headers"])
+    assert r.status_code == 400
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
