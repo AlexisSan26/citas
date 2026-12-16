@@ -85,17 +85,40 @@ def avisar_cita_reprogramada(negocio_id: int, cita: dict, antes: tuple):
     )
 
 
-def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
-    if not _configurado():
-        return
-    conexion = None
+def _suscripciones(negocio_id: int) -> list:
+    """Lee los dispositivos del negocio y suelta la conexión de inmediato."""
+    conexion = conectar_bd()
     cursor = None
     try:
-        conexion = conectar_bd()
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("SELECT id, endpoint, p256dh, auth FROM push_suscripciones WHERE negocio_id = %s",
                        (negocio_id,))
-        dispositivos = cursor.fetchall()
+        return cursor.fetchall()
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+def _borrar_suscripciones(ids: list):
+    """Quita los dispositivos caducados con una conexión nueva y breve."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(f"DELETE FROM push_suscripciones WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
+        conexion.commit()
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
+    if not _configurado():
+        return
+    try:
+        dispositivos = _suscripciones(negocio_id)
         if not dispositivos:
             return
 
@@ -123,14 +146,6 @@ def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negoc
                 logger.exception("Error al enviar aviso push (negocio %s)", negocio_id)
 
         if caducadas:
-            cursor.execute(
-                f"DELETE FROM push_suscripciones WHERE id IN ({','.join(['%s'] * len(caducadas))})", caducadas
-            )
-            conexion.commit()
+            _borrar_suscripciones(caducadas)
     except Exception:
         logger.exception("Error en avisos push (negocio %s)", negocio_id)
-    finally:
-        if cursor:
-            cursor.close()
-        if conexion:
-            conexion.close()
