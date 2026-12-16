@@ -64,7 +64,7 @@ async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
     }
     const datos = await res.json().catch(() => ({}));
     if (!res.ok) {
-        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        if (res.status === 429) throw new Error("Demasiados intentos. Espera un momento y vuelve a intentar. Si sigue, escríbele al negocio por WhatsApp.");
         const detalle = Array.isArray(datos.detail) ? datos.detail.map(d => d.msg).join(". ") : datos.detail;
         throw new Error(detalle || "Algo salió mal. Intenta de nuevo.");
     }

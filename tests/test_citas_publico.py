@@ -241,3 +241,22 @@ def test_campo_trampa_lleno_no_agenda(client, negocio, fecha_futura, sql):
     assert n == 0
     # con el campo vacío (lo normal) sí agenda
     assert client.post(f"/publico/{negocio['slug']}/agendar", json={**datos, "campo_extra": ""}).status_code == 200
+
+
+
+
+def test_limite_diario_por_ip_y_negocio(client, negocio, crear_negocio, fecha_futura, monkeypatch):
+    import routers.publico as publico
+    from auth import limiter
+    monkeypatch.setattr(publico, "LIMITE_DIARIO_AGENDAR", "2/day")
+    monkeypatch.setattr(limiter, "enabled", True)   # en las demás pruebas está apagado
+    limiter.reset()
+    try:
+        assert _agendar(client, negocio, fecha_futura, "10:00").status_code == 200
+        assert _agendar(client, negocio, fecha_futura, "11:00", telefono="2289998877").status_code == 200
+        assert _agendar(client, negocio, fecha_futura, "12:00", telefono="2285550000").status_code == 429
+        # otro negocio: la misma IP cuenta aparte
+        otro = crear_negocio()
+        assert _agendar(client, otro, fecha_futura, "10:00").status_code == 200
+    finally:
+        limiter.reset()

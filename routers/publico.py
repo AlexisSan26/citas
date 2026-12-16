@@ -27,6 +27,7 @@ router = APIRouter()
 TokenCita = Path(pattern=r"^[0-9a-f]{32}$")
 NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
 MAX_CITAS_POR_CLIENTE = 2   # citas próximas por WhatsApp en cada negocio (solo página pública)
+LIMITE_DIARIO_AGENDAR = "20/day"   # intentos de agendar por IP en cada negocio (en memoria: se reinicia al reiniciar el servidor)
 LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para agendar otra, primero cancela una "
                     "desde «Mis citas» o desde el enlace que quedó en tu WhatsApp.")
 
@@ -241,8 +242,14 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id
         conexion.close()
 
 
+def _clave_ip_negocio(request: Request) -> str:
+    """La misma IP cuenta por separado en cada negocio. El parámetro debe llamarse `request` (slowapi lo exige)."""
+    return f"{_ip_cliente(request)}:{request.path_params.get('slug', '')}"
+
+
 @router.post("/publico/{slug}/agendar")
 @limiter.limit("10/minute")
+@limiter.limit(lambda: LIMITE_DIARIO_AGENDAR, key_func=_clave_ip_negocio)
 def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: BackgroundTasks):
     if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
         logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
