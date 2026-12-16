@@ -95,9 +95,10 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
 
 # ─── Auth Endpoint ────────────────────────────────────────────────────────────
 def _ip_cliente(request: Request) -> str:
-    # Detrás de un proxy, X-Forwarded-For lo puede falsificar el cliente;
-    # CF-Connecting-IP lo fija Cloudflare. Sin ese encabezado usa la IP directa.
-    return request.headers.get("cf-connecting-ip") or get_remote_address(request)
+    # El API se llama directo en onrender.com (no hay Cloudflare delante), así que CF-Connecting-IP
+    # lo puede escribir cualquiera y no se usa. uvicorn ya deja en request.client la IP real que manda Render.
+    # Si algún día el API queda detrás de Cloudflare (dominio propio), aquí se vuelve a leer ese encabezado.
+    return get_remote_address(request)
 
 
 limiter = Limiter(key_func=_ip_cliente, default_limits=["300/minute"])

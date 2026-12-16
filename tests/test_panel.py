@@ -262,3 +262,12 @@ def test_un_dueno_no_toca_otro_negocio(client, crear_negocio, crear_usuario, fec
     assert (fila["estado"], fila["recordatorio_enviado"]) == ("activa", 0)
     assert sql("SELECT nombre FROM servicios WHERE id = %s", (b["corte"],), uno=True)["nombre"] == "Corte"
     assert sql("SELECT COUNT(*) AS n FROM horarios WHERE prestador_id = %s", (b["luis"],), uno=True)["n"] == 7
+
+
+
+
+def test_ip_cliente_ignora_cf_connecting_ip():
+    from starlette.requests import Request
+    from auth import _ip_cliente
+    scope = {"type": "http", "headers": [(b"cf-connecting-ip", b"1.2.3.4")], "client": ("9.9.9.9", 1234)}
+    assert _ip_cliente(Request(scope)) == "9.9.9.9"
