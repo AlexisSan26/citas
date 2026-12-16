@@ -1,6 +1,8 @@
 import os
+import time
 import mysql.connector
 import mysql.connector.pooling
+from mysql.connector.errors import PoolError
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -36,5 +38,16 @@ db_pool = mysql.connector.pooling.MySQLConnectionPool(
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
+ESPERA_POOL_SEG = 8   # cuánto espera una petición por una conexión libre antes de rendirse
+
+
 def conectar_bd():
-    return db_pool.get_connection()
+    """Pide una conexión al pool; si todas están ocupadas, espera a que se libere una."""
+    limite = time.monotonic() + ESPERA_POOL_SEG
+    while True:
+        try:
+            return db_pool.get_connection()
+        except PoolError:
+            if time.monotonic() >= limite:
+                raise
+            time.sleep(0.05)
