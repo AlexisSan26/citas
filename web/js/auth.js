@@ -145,15 +145,18 @@ const PANTALLAS = {
     agenda:         ["Agenda", "abrirAgenda"],
     recordatorios:  ["Recordatorios", "abrirRecordatorios"],
     servicios:      ["Servicios", "cargarServicios"],
-    prestadores:    ["Prestadores", "cargarPrestadores"],
+    prestadores:    ["Mi equipo", "cargarPrestadores"],
     horarios:       ["Horarios", "abrirHorarios"],
-    bloqueos:       ["Bloqueos", "abrirBloqueos"],
+    bloqueos:       ["Días libres", "abrirBloqueos"],
     apariencia:     ["Apariencia", "abrirApariencia"],
     enlace:         ["Mi enlace", "abrirEnlace"],
 };
 
 function irA(nombre) {
     const [titulo, cargador] = PANTALLAS[nombre];
+    // Salir de Apariencia sin guardar perdería los cambios: se pregunta antes.
+    if (document.body.dataset.pantalla === "apariencia" && nombre !== "apariencia" && hayCambiosApariencia()
+        && !confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
     document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
     document.getElementById("pantalla-" + nombre).classList.add("activa");
     document.querySelectorAll(".menu-item").forEach(b => b.classList.remove("activo"));

@@ -6,11 +6,13 @@ async function abrirEnlace() {
     const caja = document.getElementById("enlace-qr");
     campo.value = "";
     caja.innerHTML = "";
+    document.getElementById("enlace-wa").removeAttribute("href");
     try {
         const yo = await api("/yo");
         _slugEnlace = yo.slug;
         const url = urlDeNegocio(yo.slug);
         campo.value = url;
+        document.getElementById("enlace-wa").href = `https://wa.me/?text=${encodeURIComponent(`Agenda tu cita en ${yo.nombre_negocio}: ${url}`)}`;
         if (typeof QRCode === "undefined") {   // no cargó la librería: el enlace sigue sirviendo
             caja.textContent = "No se pudo generar el QR. Revisa tu internet y recarga.";
             return;

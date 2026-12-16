@@ -11,10 +11,19 @@ async function abrirCatalogo(id) {
     _catalogo = { servicios: [], prestadores: [] };
     $("cat-nombre").textContent = _catNegocio.nombre;
     pintarCatalogo();
+    verSeccionCat("servicios");
     limpiarServicio();
     limpiarPrestador();
     abrirModal("modal-catalogo");
     await cargarCatalogo();
+}
+
+function verSeccionCat(cual) {
+    ["servicios", "equipo"].forEach(s => $(`cat-sec-${s}`).classList.toggle("oculto", s !== cual));
+    document.querySelectorAll("#modal-catalogo [data-seccion]").forEach(b => {
+        b.classList.toggle("activo", b.dataset.seccion === cual);
+        b.setAttribute("aria-selected", b.dataset.seccion === cual);
+    });
 }
 
 async function cargarCatalogo() {
@@ -49,7 +58,7 @@ function pintarCatalogo() {
         const hace = servicios.filter(s => p.servicio_ids.includes(s.id)).map(s => s.nombre).join(", ");
         const horario = `<button type="button" class="btn btn-sm btn-dark" onclick="abrirHorario(${p.id})">Horario</button>`;
         return _fila(p.nombre, hace || "Sin servicios asignados", p.activo, `editarPrestador(${p.id})`, horario);
-    }).join("") || '<div class="small text-muted">Sin prestadores.</div>';
+    }).join("") || '<div class="small text-muted">Sin personas en el equipo.</div>';
 }
 
 const marcados = () => [...document.querySelectorAll("#pre-servicios input:checked")].map(c => Number(c.value));
@@ -106,7 +115,7 @@ function limpiarPrestador() {
     _preId = null;
     $("form-prestador").reset();
     pintarCasillas([]);
-    $("btn-prestador").textContent = "Agregar prestador";
+    $("btn-prestador").textContent = "Agregar persona";
 }
 
 function editarPrestador(id) {

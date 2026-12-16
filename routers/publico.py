@@ -170,11 +170,23 @@ def info_negocio(request: Request, slug: str):
         for fila in cursor.fetchall():
             hace.setdefault(fila['prestador_id'], []).append(fila['servicio_id'])
 
+        # Días de la semana con horario (0 = lunes): la página apaga los que no se trabajan.
+        cursor.execute("""
+            SELECT DISTINCT h.prestador_id, h.dia_semana
+            FROM horarios h
+            JOIN prestadores p ON p.id = h.prestador_id
+            WHERE p.negocio_id = %s AND p.activo = 1
+        """, (negocio['id'],))
+        trabaja = {}
+        for fila in cursor.fetchall():
+            trabaja.setdefault(fila['prestador_id'], []).append(fila['dia_semana'])
+
         return {
             **info,
             "slug": slug,
             "servicios": servicios,
-            "prestadores": [{**p, "servicio_ids": sorted(hace.get(p['id'], []))} for p in prestadores],
+            "prestadores": [{**p, "servicio_ids": sorted(hace.get(p['id'], [])),
+                             "dias": sorted(trabaja.get(p['id'], []))} for p in prestadores],
         }
     finally:
         if cursor:

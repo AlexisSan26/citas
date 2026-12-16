@@ -30,6 +30,24 @@ function _htmlServicios() {
         </div>`).join("");
 }
 
+const DURACIONES = [[30, "30 min"], [45, "45 min"], [60, "1 h"], [90, "1½ h"], [120, "2 h"]];
+let _otraDuracion = false;
+
+function _pintarDuraciones() {
+    const actual = Number(document.getElementById("srv-duracion").value);
+    document.getElementById("srv-duraciones").innerHTML = DURACIONES.concat([["otra", "Otra"]]).map(([min, texto]) => {
+        const activo = min === "otra" ? _otraDuracion : !_otraDuracion && min === actual;
+        return `<button type="button" class="ficha ${activo ? "activo" : ""}" aria-pressed="${activo}" onclick="elegirDuracion('${min}')">${texto}</button>`;
+    }).join("");
+    document.getElementById("srv-caja-otra").classList.toggle("oculto", !_otraDuracion);
+}
+
+function elegirDuracion(min) {
+    _otraDuracion = min === "otra";
+    if (!_otraDuracion) document.getElementById("srv-duracion").value = min;
+    _pintarDuraciones();
+}
+
 // Sin id: servicio nuevo. Con id: edita ese servicio.
 function abrirFormServicio(id = null) {
     const s = id ? _servicios.find(x => x.id === id) : null;
@@ -39,6 +57,8 @@ function abrirFormServicio(id = null) {
     document.getElementById("srv-precio").value = s ? s.precio : "";
     document.getElementById("srv-duracion").value = s ? s.duracion_min : 30;
     document.getElementById("srv-activo").checked = s ? s.activo : true;
+    _otraDuracion = !DURACIONES.some(([min]) => min === Number(document.getElementById("srv-duracion").value));
+    _pintarDuraciones();
     document.getElementById("srv-msg").textContent = "";
     document.getElementById("btn-guardar-servicio").disabled = false;
     abrirModal("modal-servicio");

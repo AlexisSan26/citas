@@ -100,13 +100,18 @@
     </form>
 </div>
 
-<!-- ───────── Servicios y prestadores ───────── -->
+<!-- ───────── Servicios y equipo ───────── -->
 <div id="modal-catalogo" class="modal-fondo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-1">Servicios y prestadores</h5>
+        <h5 class="fw-bold mb-1">Servicios y equipo</h5>
         <p id="cat-nombre" class="text-muted"></p>
 
-        <h6 class="fw-bold">Servicios</h6>
+        <div class="pestanas mb-3" role="tablist" aria-label="Qué editar">
+            <button type="button" role="tab" data-seccion="servicios" onclick="verSeccionCat('servicios')">✂️ Servicios</button>
+            <button type="button" role="tab" data-seccion="equipo" onclick="verSeccionCat('equipo')">👥 Equipo</button>
+        </div>
+
+        <div id="cat-sec-servicios">
         <div id="cat-servicios" class="mb-2"></div>
         <form id="form-servicio" class="border rounded p-2 mb-3" onsubmit="guardarServicio(event)">
             <input id="srv-nombre" class="form-control mb-2" placeholder="Nombre del servicio" maxlength="80" required>
@@ -119,28 +124,31 @@
             <button type="button" class="btn btn-link w-100" onclick="limpiarServicio()">Limpiar</button>
         </form>
 
-        <h6 class="fw-bold">Prestadores</h6>
+        </div>
+
+        <div id="cat-sec-equipo" class="oculto">
         <div id="cat-prestadores" class="mb-2"></div>
         <form id="form-prestador" class="border rounded p-2 mb-3" onsubmit="guardarPrestador(event)">
-            <input id="pre-nombre" class="form-control mb-2" placeholder="Nombre del prestador" maxlength="80" required>
+            <input id="pre-nombre" class="form-control mb-2" placeholder="Nombre de la persona" maxlength="80" required>
             <div class="small text-muted">Servicios que hace:</div>
             <div id="pre-servicios" class="mb-2"></div>
             <label class="form-check mb-2"><input type="checkbox" id="pre-activo" class="form-check-input" checked> Activo</label>
-            <button type="submit" id="btn-prestador" class="btn btn-dark w-100">Agregar prestador</button>
+            <button type="submit" id="btn-prestador" class="btn btn-dark w-100">Agregar persona</button>
             <button type="button" class="btn btn-link w-100" onclick="limpiarPrestador()">Limpiar</button>
         </form>
+
+        </div>
 
         <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-catalogo')">Cerrar</button>
     </div>
 </div>
 
-<!-- ───────── Horario de un prestador (va encima de la ventana anterior) ───────── -->
+<!-- ───────── Horario de una persona (va encima de la ventana anterior) ───────── -->
 <div id="modal-horario" class="modal-fondo">
     <div class="card modal-caja">
         <h5 class="fw-bold mb-1">Horario</h5>
         <p id="hor-nombre" class="text-muted"></p>
-        <button type="button" id="btn-copiar-lunes" class="btn btn-outline-dark btn-sm w-100 mb-2" onclick="copiarLunes()">Copiar el lunes a todos los días</button>
-        <div id="hor-semana" class="mb-3"></div>
+        <div id="horarios-semana" class="mb-3"></div>
         <button type="button" id="btn-horario" class="btn btn-dark w-100 mb-2" onclick="guardarHorario()">Guardar horario</button>
         <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-horario')">Cerrar</button>
     </div>
@@ -148,6 +156,7 @@
 
 <script src="js/admin.js"></script>
 <script src="js/admin-catalogo.js"></script>
+<script src="js/horarios.js"></script>
 <script src="js/admin-horarios.js"></script>
 </body>
 </html>

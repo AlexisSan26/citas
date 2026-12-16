@@ -8,16 +8,18 @@ let _horReq = 0;     // descarta respuestas viejas si cambian de prestador rápi
 let _dias = [];      // ¿trabaja ese día?
 let _general = [];   // horario normal
 let _propios = {};   // días con un horario distinto: { 5: [{ini, fin}], ... }
+let _horPreseleccion = "";   // persona elegida con el botón «Horario» de «Mi equipo»
 
 async function abrirHorarios() {
     const sel = document.getElementById("horarios-prestador");
-    const elegido = sel.value;
+    const elegido = _horPreseleccion || sel.value;
+    _horPreseleccion = "";
     try {
         const prestadores = await api("/panel/prestadores");
         if (!prestadores.length) {
             sel.innerHTML = "";
             document.getElementById("horarios-semana").innerHTML =
-                '<div class="vacio">Primero crea un prestador en la pantalla Prestadores.</div>';
+                '<div class="vacio">Primero agrega a alguien en la pantalla «Mi equipo».</div>';
             document.getElementById("btn-guardar-horarios").classList.add("oculto");
             return;
         }

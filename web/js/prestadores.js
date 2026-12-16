@@ -24,7 +24,7 @@ function _nombresServicios(ids) {
 }
 
 function _htmlPrestadores() {
-    if (!_prestadores.length) return '<div class="vacio">Aún no tienes prestadores. Agrega el primero con el botón de arriba.</div>';
+    if (!_prestadores.length) return '<div class="vacio">Aún no hay nadie en tu equipo. Agrega a la primera persona con el botón de arriba.</div>';
     return _prestadores.map(p => `
         <div class="tarjeta ${p.activo ? "" : "inactiva"}">
             <div class="tarjeta-fila">
@@ -35,10 +35,16 @@ function _htmlPrestadores() {
                 ${p.activo ? "" : '<span class="chip">Inactivo</span>'}
             </div>
             <div class="acciones">
+                <button class="btn btn-dark btn-sm" onclick="irAHorario(${p.id})">🕘 Horario</button>
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirFormPrestador(${p.id})">Editar</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="alternarPrestador(${p.id})">${p.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`).join("");
+}
+
+function irAHorario(id) {   // abre Horarios ya con esa persona elegida
+    _horPreseleccion = String(id);
+    irA("horarios");
 }
 
 // Sin id: prestador nuevo. Con id: edita ese prestador.
@@ -50,7 +56,7 @@ async function abrirFormPrestador(id = null) {
         return;
     }
     const p = id ? _prestadores.find(x => x.id === id) : null;
-    document.getElementById("prest-titulo").textContent = p ? "Editar prestador" : "Nuevo prestador";
+    document.getElementById("prest-titulo").textContent = p ? "Editar persona" : "Nueva persona";
     document.getElementById("prest-id").value = p ? p.id : "";
     document.getElementById("prest-nombre").value = p ? p.nombre : "";
     document.getElementById("prest-activo").checked = p ? p.activo : true;
@@ -77,7 +83,7 @@ async function guardarPrestador() {
     const msg = document.getElementById("prest-msg");
     const boton = document.getElementById("btn-guardar-prestador");
 
-    if (!nombre) { msg.textContent = "Escribe el nombre del prestador."; return; }
+    if (!nombre) { msg.textContent = "Escribe el nombre."; return; }
 
     boton.disabled = true;
     try {
@@ -85,7 +91,7 @@ async function guardarPrestador() {
         if (id) await api(`/panel/prestadores/${id}`, "PUT", datos);
         else await api("/panel/prestadores", "POST", datos);
         cerrarModal("modal-prestador");
-        mostrarToast(id ? "Prestador actualizado" : "Prestador creado. Ahora ponle su horario en la pantalla Horarios");
+        mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
         cargarPrestadores();
     } catch (e) {
         msg.textContent = e.message;
@@ -101,7 +107,7 @@ async function alternarPrestador(id) {
     try {
         await api(`/panel/prestadores/${id}`, "PUT",
             { nombre: p.nombre, activo: !p.activo, servicio_ids: p.servicio_ids });
-        mostrarToast(p.activo ? "Prestador desactivado" : "Prestador activado");
+        mostrarToast(p.activo ? `${p.nombre} ya no recibe citas` : `${p.nombre} vuelve a recibir citas`);
     } catch (e) {
         mostrarToast(e.message, true);
     }

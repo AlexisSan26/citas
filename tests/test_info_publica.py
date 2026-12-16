@@ -17,6 +17,7 @@ def test_info_publica(client, negocio):
     mario = next(p for p in d["prestadores"] if p["id"] == negocio["mario"])
     assert luis["servicio_ids"] == sorted([negocio["corte"], negocio["combo"]])
     assert mario["servicio_ids"] == [negocio["corte"]]
+    assert all(0 <= d <= 6 for d in luis["dias"] + mario["dias"])
 
 
 def test_info_no_expone_datos_internos(client, negocio):

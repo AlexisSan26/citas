@@ -108,6 +108,7 @@ button { font: inherit; color: inherit; }
 }
 .dia small { display: block; color: var(--suave); text-transform: capitalize; font-size: .78rem; }
 .dia b { display: block; font-size: 1.3rem; }
+.dia:disabled { opacity: .35; cursor: default; text-decoration: line-through; }
 .dia.sel { background: var(--principal); border-color: var(--principal); color: var(--boton-texto); }
 .dia.sel small { color: inherit; opacity: .85; }
 

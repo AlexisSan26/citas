@@ -24,15 +24,43 @@ async function _llenarPrestadoresAgenda() {
     const elegido = sel.value;
     try {
         const prestadores = await api("/panel/prestadores");
-        sel.innerHTML = '<option value="">Todos los prestadores</option>' + prestadores.map(p =>
+        sel.innerHTML = '<option value="">Todo el equipo</option>' + prestadores.map(p =>
             `<option value="${p.id}">${esc(p.nombre)}${p.activo ? "" : " (inactivo)"}</option>`).join("");
         sel.value = elegido;
     } catch (e) { /* el filtro es opcional: la agenda se carga igual */ }
 }
 
+// Tira de días tocable: desde ayer hasta dos semanas después (la usa también la ventana de nueva cita).
+function htmlTiraDias(desde, cuantos, elegido, funcion) {
+    const hoy = hoyMX();
+    return Array.from({ length: cuantos }, (_, i) => {
+        const f = sumarDias(desde, i);
+        const d = new Date(f + "T12:00:00Z");
+        const nombre = f === hoy ? "hoy" : d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
+        return `<button type="button" class="dia-ficha ${f === elegido ? "activo" : ""}" aria-pressed="${f === elegido}"
+                    aria-label="${esc(fechaLarga(f))}" onclick="${funcion}('${f}')"><small>${nombre}</small><b>${d.getUTCDate()}</b></button>`;
+    }).join("");
+}
+
+function irADiaAgenda(fecha) {
+    document.getElementById("agenda-fecha").value = fecha;
+    cargarAgenda();
+}
+
+function _pintarTiraAgenda(fecha) {
+    const hoy = hoyMX();
+    const ayer = sumarDias(hoy, -1);
+    const desde = fecha >= ayer && fecha <= sumarDias(hoy, 13) ? ayer : sumarDias(fecha, -1);
+    const tira = document.getElementById("agenda-dias");
+    tira.innerHTML = htmlTiraDias(desde, 15, fecha, "irADiaAgenda");
+    const activo = tira.querySelector(".activo");
+    if (activo) tira.scrollLeft = activo.offsetLeft - tira.offsetLeft - activo.offsetWidth;
+}
+
 async function cargarAgenda() {
     const lista = document.getElementById("agenda-lista");
     const fecha = _fechaAgenda();
+    _pintarTiraAgenda(fecha);
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = ++_agendaReq;
     lista.innerHTML = '<div class="vacio">Cargando…</div>';
@@ -49,18 +77,23 @@ async function cargarAgenda() {
 
 function _htmlAgenda(fecha, citas) {
     const activas = citas.filter(c => c.estado === "activa").length;
-    const cabecera = `<div class="text-muted mb-2 text-capitalize">${esc(fechaLarga(fecha))} · ${activas} ${activas === 1 ? "cita activa" : "citas activas"}</div>`;
+    const cabecera = `<div class="text-muted mb-2">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))} · ${activas} ${activas === 1 ? "cita activa" : "citas activas"}</div>`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
 
     return cabecera + citas.map(c => {
         const tel = esc(c.cliente_telefono);
         const telVisible = tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
+        // A la vista solo lo de diario; lo que se usa poco (y lo que borra) queda detrás de «Más».
         const acciones = c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
+                ${tel ? `<a class="btn btn-success btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+                <button class="btn btn-outline-success btn-sm" onclick="completarCita(${c.id})">✓ Completada</button>
+                <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" onclick="verMasCita(this)">Más ▾</button>
+            </div>
+            <div class="acciones acciones-mas oculto">
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
-                <button class="btn btn-outline-success btn-sm" onclick="cambiarEstadoCita(${c.id}, 'completada')">Completada</button>
-                <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar</button>
+                <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar cita</button>
             </div>`;
         return `
         <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
@@ -69,8 +102,7 @@ function _htmlAgenda(fecha, citas) {
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
-                    ${tel ? `<div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a> ·
-                        <a href="https://wa.me/52${tel}" target="_blank" rel="noopener">WhatsApp</a></div>` : ""}
+                    ${tel ? `<div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a></div>` : ""}
                 </div>
                 <span class="chip chip-${esc(c.estado)}">${esc(ETIQUETA_ESTADO[c.estado] || c.estado)}</span>
             </div>${acciones}
@@ -112,6 +144,17 @@ async function cambiarEstadoCita(id, estado) {
         mostrarToast(e.message, true);
     }
     cargarAgenda();
+}
+
+function verMasCita(boton) {
+    const abierto = !boton.closest(".tarjeta").querySelector(".acciones-mas").classList.toggle("oculto");
+    boton.setAttribute("aria-expanded", abierto);
+    boton.textContent = abierto ? "Menos ▴" : "Más ▾";
+}
+
+function completarCita(id) {
+    const cita = _citasAgenda.find(c => c.id === id);
+    if (confirm(`¿Marcar la cita de ${cita ? cita.cliente_nombre : "este cliente"} como completada?`)) cambiarEstadoCita(id, "completada");
 }
 
 function cancelarCitaPanel(id) {

@@ -1,9 +1,9 @@
 // Pantalla de apariencia: datos y colores de la página pública, con vista previa en vivo.
 // El logo y la portada se suben en la Fase 3c; el slug (la dirección) lo asigna el administrador.
 const CAMPOS_AP = ["ap-nombre", "ap-whatsapp", "ap-mensaje", "ap-instagram", "ap-direccion",
-                   "ap-plantilla", "ap-tema", "ap-color-principal", "ap-color-fondo"];
+                   "ap-plantilla", "ap-color-principal", "ap-color-fondo"];
 const FONDO_CLARO = "#ffffff";
-const FONDO_OSCURO = "#1c1c1e";
+let _apGuardado = null;   // lo último cargado o guardado, para saber si hay cambios sin guardar
 let _apListo = false;   // los escuchas de la vista previa se agregan una sola vez
 let _apImagenes = { logo: null, portada: null };   // direcciones de las imágenes guardadas, para la vista previa
 let _apServicios = [];                              // servicios activos del negocio (si no hay, se muestran de ejemplo)
@@ -42,20 +42,19 @@ async function abrirApariencia() {
         document.getElementById("ap-mensaje").value = a.mensaje_bienvenida || "";
         document.getElementById("ap-instagram").value = a.instagram || "";
         document.getElementById("ap-direccion").value = a.direccion || "";
-        document.getElementById("ap-plantilla").value = a.plantilla || "clasica";
-        document.getElementById("ap-tema").value = a.tema || "claro";
+        _marcarPlantilla(a.plantilla || "clasica");
         document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
         document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
         try {
             _apServicios = (await api("/panel/servicios")).filter(s => s.activo)
                 .map(s => ({ id: s.id, nombre: s.nombre, duracion_min: s.duracion_min, precio: s.precio }));
         } catch (e) { _apServicios = []; }   // sin servicios a la mano se usan los de ejemplo
+        _apGuardado = JSON.stringify(_leerApariencia());
         _pintarPreview();
         _pintarImagen("logo", a.logo_url);
         _pintarImagen("portada", a.portada_url);
         if (!_apListo) {
             CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
-            document.getElementById("ap-tema").addEventListener("change", _ajustarFondoAlTema);
             _apListo = true;
         }
     } catch (e) {
@@ -68,14 +67,32 @@ function _whatsappBonito(numero) {   // "522281234567" -> "228 123 4567"
     return d.length === 10 ? d.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3") : "";
 }
 
-// Al cambiar de tema, si el fondo sigue siendo el de fábrica del otro tema, se cambia al del nuevo.
-function _ajustarFondoAlTema() {
-    const campo = document.getElementById("ap-color-fondo");
-    const tema = document.getElementById("ap-tema").value;
-    if (tema === "oscuro" && campo.value.toLowerCase() === FONDO_CLARO) campo.value = FONDO_OSCURO;
-    if (tema === "claro" && campo.value.toLowerCase() === FONDO_OSCURO) campo.value = FONDO_CLARO;
+function verSeccionAp(cual) {
+    document.querySelectorAll(".ap-seccion").forEach(c => c.classList.toggle("oculto", c.id !== `ap-sec-${cual}`));
+    document.querySelectorAll(".pestanas [data-seccion]").forEach(b => {
+        b.classList.toggle("activo", b.dataset.seccion === cual);
+        b.setAttribute("aria-selected", b.dataset.seccion === cual);
+    });
+}
+
+function _marcarPlantilla(cual) {
+    document.getElementById("ap-plantilla").value = cual;
+    document.querySelectorAll(".plantilla").forEach(b => {
+        b.classList.toggle("activo", b.dataset.plantilla === cual);
+        b.setAttribute("aria-pressed", b.dataset.plantilla === cual);
+    });
+}
+
+function elegirPlantilla(cual) {
+    _marcarPlantilla(cual);
     _pintarPreview();
 }
+
+function hayCambiosApariencia() {
+    return _apGuardado !== null && JSON.stringify(_leerApariencia()) !== _apGuardado;
+}
+
+window.addEventListener("beforeunload", e => { if (hayCambiosApariencia()) e.preventDefault(); });
 
 function _esClaro(hex) {   // ¿el color es claro? (para elegir texto negro o blanco encima)
     const n = parseInt(hex.slice(1), 16);
@@ -165,7 +182,7 @@ function _leerApariencia() {   // devuelve { datos } o { error }
             nombre,
             whatsapp: whatsapp || null,
             plantilla: document.getElementById("ap-plantilla").value,
-            tema: document.getElementById("ap-tema").value,
+            tema: _esClaro(document.getElementById("ap-color-fondo").value) ? "claro" : "oscuro",   // sale del fondo elegido
             color_principal: document.getElementById("ap-color-principal").value,
             color_fondo: document.getElementById("ap-color-fondo").value,
             mensaje_bienvenida: texto("ap-mensaje"),
@@ -182,6 +199,7 @@ async function guardarApariencia() {
     boton.disabled = true;
     try {
         await api("/panel/apariencia", "PUT", datos);
+        _apGuardado = JSON.stringify({ datos });
         document.getElementById("nombre-negocio").textContent = datos.nombre;   // el menú muestra el nombre nuevo
         document.title = `${datos.nombre} · Agenda Ya`;
         mostrarToast("Apariencia guardada");

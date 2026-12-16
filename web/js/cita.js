@@ -262,14 +262,25 @@ function elegirPrestador(id, boton) {
 }
 
 // ───────── Paso 3: día ─────────
+// Días de la semana (0 = lunes) que trabaja quien se eligió; null si no se sabe y no se apaga ninguno.
+function _diasQueTrabaja(idTira) {
+    const lista = (_negocio && _negocio.prestadores) || [];
+    const p = idTira === "tira-dias" ? lista.find(x => x.id === _sel.prestador)
+                                     : lista.find(x => _cita && x.nombre === _cita.prestador);   // «Mi cita»
+    return p && p.dias && p.dias.length ? p.dias : null;
+}
+
 function _pintarDias(idTira, funcion) {
     const hoy = hoyMX();
+    const trabaja = _diasQueTrabaja(idTira);
     $(idTira).innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
         const f = sumarDias(hoy, i);
         const d = new Date(f + "T12:00:00Z");
         const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
         const mes = d.toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "");
-        return `<button type="button" class="dia" data-fecha="${f}" aria-pressed="false" title="${esc(fechaLarga(f))}"
+        const cerrado = trabaja && !trabaja.includes((d.getUTCDay() + 6) % 7);
+        return `<button type="button" class="dia" data-fecha="${f}" aria-pressed="false" ${cerrado ? "disabled" : ""}
+                    title="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
                     onclick="${funcion}('${f}', this)"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
     }).join("");
 }

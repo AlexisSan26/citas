@@ -41,9 +41,9 @@
         <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')">💬 Recordatorios</button>
         <div class="menu-grupo">Configuración</div>
         <button class="menu-item" id="menu-servicios" onclick="irA('servicios')">💈 Servicios</button>
-        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')">👤 Prestadores</button>
+        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')">👥 Mi equipo</button>
         <button class="menu-item" id="menu-horarios" onclick="irA('horarios')">🕘 Horarios</button>
-        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">⛔ Bloqueos</button>
+        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">🌴 Días libres</button>
         <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')">🎨 Apariencia</button>
         <button class="menu-item" id="menu-enlace" onclick="irA('enlace')">🔗 Mi enlace</button>
         <div class="menu-grupo">Cuenta</div>
@@ -73,8 +73,9 @@
             <button class="btn btn-outline-dark" onclick="moverDiaAgenda(1)" aria-label="Día siguiente">›</button>
             <button class="btn btn-dark" onclick="hoyAgenda()">Hoy</button>
         </div>
-        <select id="agenda-prestador" aria-label="Filtrar por prestador" class="form-select mb-3" onchange="cargarAgenda()">
-            <option value="">Todos los prestadores</option>
+        <div id="agenda-dias" class="tira-dias mb-3"></div>
+        <select id="agenda-prestador" aria-label="Filtrar por persona" class="form-select mb-3" onchange="cargarAgenda()">
+            <option value="">Todo el equipo</option>
         </select>
         <button class="btn btn-dark w-100 mb-3" onclick="abrirNuevaCita()">+ Nueva cita</button>
         <div id="agenda-lista"></div>
@@ -97,13 +98,13 @@
 
     <!-- Prestadores -->
     <section id="pantalla-prestadores" class="pantalla">
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormPrestador()">+ Nuevo prestador</button>
+        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormPrestador()">+ Agregar persona</button>
         <div id="prestadores-lista"></div>
     </section>
 
     <!-- Horarios -->
     <section id="pantalla-horarios" class="pantalla">
-        <select id="horarios-prestador" aria-label="Prestador" class="form-select mb-3" onchange="cargarHorarios()"></select>
+        <select id="horarios-prestador" aria-label="¿De quién es el horario?" class="form-select mb-3" onchange="cargarHorarios()"></select>
         <div id="horarios-semana"></div>
         <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" onclick="guardarHorarios()">Guardar horario</button>
     </section>
@@ -138,13 +139,13 @@
                 <div class="col-6"><label class="form-label small mb-1" for="bloq-de">Desde las</label><input type="time" id="bloq-de" class="form-control"></div>
                 <div class="col-6"><label class="form-label small mb-1" for="bloq-a">Hasta las</label><input type="time" id="bloq-a" class="form-control"></div>
             </div>
-            <input type="text" id="bloq-motivo" aria-label="Motivo del bloqueo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional): vacaciones, comida…">
+            <input type="text" id="bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional): vacaciones, comida…">
 
             <div id="bloq-resumen" class="alert alert-secondary" role="status"></div>
-            <button class="btn btn-dark w-100" onclick="crearBloqueo()">Bloquear</button>
+            <button class="btn btn-dark w-100" onclick="crearBloqueo()">Guardar día libre</button>
         </div>
         <div id="bloq-aviso"></div>
-        <h6 class="fw-bold">Bloqueos activos y próximos</h6>
+        <h6 class="fw-bold">Días libres próximos</h6>
         <div id="bloqueos-lista"></div>
     </section>
 
@@ -153,7 +154,8 @@
         <div class="card p-3 text-center">
             <p class="mb-2">Tus clientes agendan aquí:</p>
             <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly onclick="this.select()">
-            <button class="btn btn-dark w-100 mb-3" onclick="copiarEnlace()">Copiar enlace</button>
+            <button class="btn btn-dark w-100 mb-2" onclick="copiarEnlace()">Copiar enlace</button>
+            <a id="enlace-wa" class="btn btn-success w-100 mb-3" target="_blank" rel="noopener">💬 Compartir por WhatsApp</a>
             <div id="enlace-qr" class="enlace-qr mb-3"></div>
             <button class="btn btn-outline-dark w-100" onclick="descargarQR()">Descargar QR</button>
         </div>
@@ -170,7 +172,12 @@
             <p id="ap-contraste" class="small text-danger mt-2 mb-0" role="status"></p>
         </div>
         <div class="ap-forma">
-        <div class="card p-3">
+        <div class="pestanas mb-3" role="tablist" aria-label="Secciones de apariencia">
+            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" onclick="verSeccionAp('datos')">📝 Tus datos</button>
+            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" onclick="verSeccionAp('diseno')">🎨 Diseño</button>
+            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" onclick="verSeccionAp('imagenes')">🖼️ Imágenes</button>
+        </div>
+        <div class="card p-3 ap-seccion" id="ap-sec-datos">
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
             <input type="text" id="ap-nombre" class="form-control mb-2" maxlength="120">
             <label class="form-label small mb-1" for="ap-whatsapp">WhatsApp (10 dígitos)</label>
@@ -180,19 +187,17 @@
             <label class="form-label small mb-1" for="ap-instagram">Instagram</label>
             <input type="text" id="ap-instagram" class="form-control mb-2" maxlength="60" placeholder="@minegocio">
             <label class="form-label small mb-1" for="ap-direccion">Dirección</label>
-            <input type="text" id="ap-direccion" class="form-control mb-2" maxlength="200">
-            <label class="form-label small mb-1" for="ap-plantilla">Plantilla</label>
-            <select id="ap-plantilla" class="form-select mb-2">
-                <option value="clasica">Clásica</option>
-                <option value="moderna">Moderna</option>
-                <option value="elegante">Elegante</option>
-            </select>
-            <label class="form-label small mb-1" for="ap-tema">Tema</label>
-            <select id="ap-tema" class="form-select mb-2">
-                <option value="claro">Claro</option>
-                <option value="oscuro">Oscuro</option>
-            </select>
-            <div class="row g-2 mb-3">
+            <input type="text" id="ap-direccion" class="form-control" maxlength="200">
+        </div>
+        <div class="card p-3 ap-seccion oculto" id="ap-sec-diseno">
+            <div class="form-label small mb-1">Plantilla</div>
+            <input type="hidden" id="ap-plantilla" value="clasica">
+            <div class="plantillas mb-3">
+                <button type="button" class="plantilla" data-plantilla="clasica" onclick="elegirPlantilla('clasica')"><i></i><i></i><span>Clásica</span></button>
+                <button type="button" class="plantilla" data-plantilla="moderna" onclick="elegirPlantilla('moderna')"><i></i><i></i><span>Moderna</span></button>
+                <button type="button" class="plantilla" data-plantilla="elegante" onclick="elegirPlantilla('elegante')"><i></i><i></i><span>Elegante</span></button>
+            </div>
+            <div class="row g-2">
                 <div class="col-6">
                     <label class="form-label small mb-1" for="ap-color-principal">Color principal</label>
                     <input type="text" id="ap-color-principal" class="form-control ap-color" readonly>
@@ -202,10 +207,8 @@
                     <input type="text" id="ap-color-fondo" class="form-control ap-color" readonly>
                 </div>
             </div>
-            <button id="btn-guardar-apariencia" class="btn btn-dark w-100" onclick="guardarApariencia()">Guardar apariencia</button>
         </div>
-
-        <div class="card p-3 mt-3">
+        <div class="card p-3 ap-seccion oculto" id="ap-sec-imagenes">
             <h6 class="fw-bold">Logo</h6>
             <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
             <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
@@ -216,6 +219,7 @@
             <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
             <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
         </div>
+        <button id="btn-guardar-apariencia" class="btn btn-dark w-100 mt-3" onclick="guardarApariencia()">Guardar apariencia</button>
         </div>
         </div>
     </section>
@@ -228,15 +232,13 @@
         <h5 class="fw-bold mb-3" id="srv-titulo">Servicio</h5>
         <input type="hidden" id="srv-id">
         <input type="text" id="srv-nombre" aria-label="Nombre del servicio" class="form-control mb-2" maxlength="80" placeholder="Nombre (ej. Corte)">
-        <div class="row g-2 mb-2">
-            <div class="col-6">
-                <label class="form-label small mb-1" for="srv-precio">Precio ($)</label>
-                <input type="number" id="srv-precio" class="form-control" min="0" step="1" inputmode="decimal">
-            </div>
-            <div class="col-6">
-                <label class="form-label small mb-1" for="srv-duracion">Duración (min)</label>
-                <input type="number" id="srv-duracion" class="form-control" min="5" max="480" step="5" inputmode="numeric">
-            </div>
+        <label class="form-label small mb-1" for="srv-precio">Precio ($)</label>
+        <input type="number" id="srv-precio" class="form-control mb-2" min="0" step="1" inputmode="decimal">
+        <div class="form-label small mb-1">¿Cuánto tarda?</div>
+        <div id="srv-duraciones" class="fichas mb-2"></div>
+        <div id="srv-caja-otra" class="oculto">
+            <label class="form-label small mb-1" for="srv-duracion">Minutos (de 5 en 5)</label>
+            <input type="number" id="srv-duracion" class="form-control mb-2" min="5" max="480" step="5" inputmode="numeric">
         </div>
         <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="srv-activo" checked>
@@ -250,9 +252,9 @@
 
 <div id="modal-prestador" class="modal-fondo">
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="prest-titulo" tabindex="-1">
-        <h5 class="fw-bold mb-3" id="prest-titulo">Prestador</h5>
+        <h5 class="fw-bold mb-3" id="prest-titulo">Mi equipo</h5>
         <input type="hidden" id="prest-id">
-        <input type="text" id="prest-nombre" aria-label="Nombre del prestador" class="form-control mb-3" maxlength="80" placeholder="Nombre (ej. Luis)">
+        <input type="text" id="prest-nombre" aria-label="Nombre de la persona" class="form-control mb-3" maxlength="80" placeholder="Nombre (ej. Luis)">
         <label class="form-label small mb-1">Servicios que hace</label>
         <div id="prest-servicios" class="mb-3"></div>
         <div class="form-check mb-3">
@@ -269,17 +271,22 @@
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="cit-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="cit-titulo">Nueva cita</h5>
         <div id="cit-datos">
-            <label class="form-label small mb-1" for="cit-servicio">Servicio</label>
-            <select id="cit-servicio" class="form-select mb-2" onchange="llenarPrestadoresCita()"></select>
-            <label class="form-label small mb-1" for="cit-prestador">Con quién</label>
-            <select id="cit-prestador" class="form-select mb-2" onchange="cargarHorasCita()"></select>
+            <div class="paso-titulo">¿Qué servicio?</div>
+            <input type="hidden" id="cit-servicio">
+            <div id="cit-servicios" class="fichas mb-3"></div>
+            <div class="paso-titulo">¿Con quién?</div>
+            <input type="hidden" id="cit-prestador">
+            <div id="cit-prestadores" class="fichas mb-3"></div>
             <input type="text" id="cit-nombre" aria-label="Nombre del cliente" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
             <input type="tel" id="cit-telefono" aria-label="WhatsApp del cliente" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
         </div>
-        <label class="form-label small mb-1" for="cit-fecha">Día</label>
-        <input type="date" id="cit-fecha" class="form-control mb-2" onchange="cargarHorasCita()">
-        <label class="form-label small mb-1" for="cit-hora">Hora</label>
-        <select id="cit-hora" class="form-select mb-3"></select>
+        <div class="paso-titulo">¿Qué día?</div>
+        <div id="cit-dias" class="tira-dias mb-2"></div>
+        <label class="form-label small mb-1" for="cit-fecha">Otro día</label>
+        <input type="date" id="cit-fecha" class="form-control mb-3" onchange="elegirDiaCita(this.value)">
+        <div class="paso-titulo">¿A qué hora?</div>
+        <input type="hidden" id="cit-hora">
+        <div id="cit-horas" class="rejilla-horas mb-3"></div>
         <div id="cit-msg" class="small text-danger mb-2"></div>
         <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" onclick="guardarCita()">Guardar</button>
         <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-cita')">Cerrar</button>

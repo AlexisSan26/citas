@@ -55,7 +55,7 @@ function pintarResumenBloqueo() {
     const rango = _rangoBloqueo();
     const sel = document.getElementById("bloq-prestador");
     if (!rango || rango.fin <= rango.inicio) { caja.textContent = "Revisa las fechas y las horas: el final debe ser después del inicio."; return; }
-    const nombre = sel.value ? sel.options[sel.selectedIndex].text : "El prestador";
+    const nombre = sel.value ? sel.options[sel.selectedIndex].text : "Esta persona";
     caja.textContent = `${nombre} no recibirá citas: ${_cuando(rango.inicio, rango.fin)}.`;
 }
 
@@ -68,7 +68,7 @@ async function abrirBloqueos() {
         const prestadores = (await api("/panel/prestadores")).filter(p => p.activo);
         sel.innerHTML = prestadores.length
             ? prestadores.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")
-            : '<option value="">Primero crea un prestador</option>';
+            : '<option value="">Primero agrega a alguien a tu equipo</option>';
         if (elegido && prestadores.some(p => String(p.id) === elegido)) sel.value = elegido;
     } catch (e) {
         mostrarToast(e.message, true);
@@ -87,28 +87,30 @@ async function cargarBloqueos() {
     }
 }
 
+const _mayusculaInicial = t => t.charAt(0).toUpperCase() + t.slice(1);
+
 function _cuando(inicio, fin) {   // inicio y fin: "AAAA-MM-DDTHH:MM"
     const [diaIni, horaIni] = inicio.split("T");
     const [diaFin, horaFin] = fin.split("T");
     const completo = horaIni === "00:00" && horaFin === "23:59";
-    if (diaIni === diaFin) return `${fechaLarga(diaIni)} · ${completo ? "todo el día" : `${horaIni} a ${horaFin}`}`;
+    if (diaIni === diaFin) return `${fechaLarga(diaIni)} · ${completo ? "todo el día" : `${_hora12Cita(horaIni)} a ${_hora12Cita(horaFin)}`}`;
     if (completo) return `del ${fechaLarga(diaIni)} al ${fechaLarga(diaFin)}`;
-    return `${fechaLarga(diaIni)} ${horaIni} → ${fechaLarga(diaFin)} ${horaFin}`;
+    return `${fechaLarga(diaIni)} ${_hora12Cita(horaIni)} → ${fechaLarga(diaFin)} ${_hora12Cita(horaFin)}`;
 }
 
 function _htmlBloqueos() {
-    if (!_bloqueos.length) return '<div class="vacio">No hay bloqueos activos ni próximos</div>';
+    if (!_bloqueos.length) return '<div class="vacio">No hay días libres próximos</div>';
     return _bloqueos.map(b => `
         <div class="tarjeta">
             <div class="tarjeta-fila">
                 <div>
                     <div class="tarjeta-titulo">${esc(b.prestador)}</div>
-                    <div class="tarjeta-detalle text-capitalize">${esc(_cuando(b.inicio, b.fin))}</div>
+                    <div class="tarjeta-detalle">${esc(_mayusculaInicial(_cuando(b.inicio, b.fin)))}</div>
                     ${b.motivo ? `<div class="tarjeta-detalle">${esc(b.motivo)}</div>` : ""}
                 </div>
             </div>
             <div class="acciones">
-                <button class="btn btn-outline-danger btn-sm" onclick="quitarBloqueo(${b.id})">Quitar bloqueo</button>
+                <button class="btn btn-outline-danger btn-sm" onclick="quitarBloqueo(${b.id})">Quitar</button>
             </div>
         </div>`).join("");
 }
@@ -118,7 +120,7 @@ async function crearBloqueo() {
     const rango = _rangoBloqueo();
     const motivo = document.getElementById("bloq-motivo").value.trim();
 
-    if (!prestador_id) { mostrarToast("Elige un prestador", true); return; }
+    if (!prestador_id) { mostrarToast("Elige quién no va a estar", true); return; }
     if (!rango) { mostrarToast("Completa las fechas y las horas", true); return; }
     const { inicio, fin } = rango;
     if (fin <= inicio) { mostrarToast("El final debe ser después del inicio", true); return; }
@@ -127,7 +129,7 @@ async function crearBloqueo() {
         const r = await api("/panel/bloqueos", "POST", { prestador_id, inicio, fin, motivo: motivo || null });
         document.getElementById("bloq-motivo").value = "";
         _mostrarConflictos(r.citas_en_conflicto);
-        mostrarToast("Bloqueo creado");
+        mostrarToast("Día libre guardado");
         cargarBloqueos();
     } catch (e) {
         mostrarToast(e.message, true);
@@ -139,10 +141,10 @@ function _mostrarConflictos(citas) {
     if (!citas.length) { aviso.innerHTML = ""; return; }
     aviso.innerHTML = `
         <div class="alert alert-warning">
-            <strong>⚠️ ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} dentro de este bloqueo.</strong>
+            <strong>⚠️ ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} dentro de ese tiempo.</strong>
             No se cancelaron. Avisa al cliente o cancélalas en la Agenda:
             <ul class="mb-0 mt-2">${citas.map(c => `
-                <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${esc(c.hora_inicio)} ·
+                <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${_hora12Cita(c.hora_inicio)} ·
                     ${esc(c.cliente_nombre)}
                     ${c.cliente_telefono ? `· <a href="https://wa.me/52${esc(c.cliente_telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</li>`).join("")}
             </ul>
@@ -150,10 +152,10 @@ function _mostrarConflictos(citas) {
 }
 
 async function quitarBloqueo(id) {
-    if (!confirm("¿Quitar este bloqueo? Esas horas volverán a estar disponibles para los clientes.")) return;
+    if (!confirm("¿Quitar este día libre? Esas horas volverán a estar disponibles para los clientes.")) return;
     try {
         await api(`/panel/bloqueos/${id}`, "DELETE");
-        mostrarToast("Bloqueo quitado");
+        mostrarToast("Día libre quitado");
     } catch (e) {
         mostrarToast(e.message, true);
     }

@@ -25,7 +25,7 @@ async function cargarRecordatorios(offset, silencioso = false) {
 
 function _htmlRecordatorios(fecha, citas) {
     const pendientes = citas.filter(c => !c.recordatorio_enviado).length;
-    const cabecera = `<div class="text-muted mb-2 text-capitalize">${esc(fechaLarga(fecha))} · ${
+    const cabecera = `<div class="text-muted mb-2">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))} · ${
         citas.length ? `${pendientes} por enviar de ${citas.length}` : "sin citas"}</div>`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas activas para recordar</div>';
 

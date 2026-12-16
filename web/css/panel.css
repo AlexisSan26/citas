@@ -106,7 +106,7 @@ input, select, textarea { font-size: 16px !important; }
 .tarjeta-titulo { font-weight: 600; }
 .tarjeta-detalle { color: #6c757d; font-size: .9rem; }
 .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
-.acciones .btn { flex: 1 1 auto; }
+.acciones .btn { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; }
 .vacio { text-align: center; color: #6c757d; padding: 2rem 1rem; }
 
 .chip {
@@ -191,3 +191,32 @@ input, select, textarea { font-size: 16px !important; }
 .bloq-tipo { min-height: 72px; border: 2px solid #ced4da; border-radius: 12px; background: #fff; color: #212529; font-size: 1.4rem; }
 .bloq-tipo span { display: block; font-size: .8rem; font-weight: 600; }
 .bloq-tipo.activo { background: #212529; border-color: #212529; color: #fff; }
+
+/* Botones para elegir (servicio, persona, hora, duración) */
+.fichas { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ficha { min-height: 44px; padding: .4rem .8rem; border: 2px solid #ced4da; border-radius: 10px; background: #fff; color: #212529; font-weight: 600; font-size: .9rem; line-height: 1.2; }
+.ficha small { display: block; font-weight: 400; font-size: .75rem; opacity: .75; }
+.ficha.activo, .dia-ficha.activo { background: #212529; border-color: #212529; color: #fff; }
+.paso-titulo { font-weight: 700; margin-bottom: .35rem; }
+.rejilla-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.rejilla-horas .ficha { padding: .4rem 0; }
+
+/* Tira de días */
+.tira-dias { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .3rem; }
+.dia-ficha { flex: none; width: 54px; min-height: 58px; border: 2px solid #ced4da; border-radius: 12px; background: #fff; color: #212529; line-height: 1.1; }
+.dia-ficha small { display: block; font-size: .72rem; text-transform: capitalize; }
+.dia-ficha b { font-size: 1.15rem; }
+.modal-caja { min-width: 0; }
+
+/* Apariencia: pestañas y miniaturas de plantilla */
+.pestanas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; background: #e9ecef; border-radius: 12px; padding: .25rem; }
+.pestanas button { min-height: 44px; border: 0; border-radius: 9px; background: none; color: #495057; font-weight: 600; font-size: .85rem; }
+.pestanas button.activo { background: #fff; color: #212529; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.plantillas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.plantilla { padding: .4rem; border: 2px solid #ced4da; border-radius: 12px; background: #fff; color: #212529; font-size: .8rem; font-weight: 600; }
+.plantilla.activo { border-color: #212529; box-shadow: 0 0 0 2px #212529; }
+.plantilla i { display: block; margin-bottom: .3rem; background: #212529; height: 30px; border-radius: 6px; }
+.plantilla i + i { background: #dee2e6; height: 12px; }
+.plantilla[data-plantilla="moderna"] i { border-radius: 0; border-left: 8px solid #6c757d; }
+.plantilla[data-plantilla="elegante"] i { border-radius: 0 0 16px 16px; }
+.plantilla[data-plantilla="elegante"] i + i { border-radius: 99px; }

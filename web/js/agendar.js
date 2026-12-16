@@ -13,6 +13,9 @@ function _prepararVentana(titulo, fecha) {
     _campo("cit-fecha").max = sumarDias(hoyMX(), 60);
     _campo("cit-fecha").value = fecha > hoyMX() ? fecha : hoyMX();
     _campo("cit-msg").textContent = "";
+    _campo("cit-hora").value = "";
+    _campo("cit-horas").innerHTML = "";
+    _pintarDiasCita();
     _campo("btn-guardar-cita").disabled = false;
     abrirModal("modal-cita");
 }
@@ -27,7 +30,8 @@ async function abrirNuevaCita() {
         return;
     }
     _citaMover = null;
-    _campo("cit-servicio").innerHTML = _srvCita.map(s => `<option value="${s.id}">${esc(s.nombre)} (${s.duracion_min} min)</option>`).join("");
+    _campo("cit-servicio").value = _srvCita.length ? _srvCita[0].id : "";
+    _pintarServiciosCita();
     _campo("cit-nombre").value = _campo("cit-telefono").value = "";
     _prepararVentana("Nueva cita", _fechaAgenda());
     llenarPrestadoresCita();
@@ -40,30 +44,88 @@ function abrirMoverCita(id) {
     cargarHorasCita();
 }
 
+// Los campos ocultos (cit-servicio, cit-prestador, cit-hora) guardan lo que se tocó.
+function _htmlFichas(lista, elegido, funcion) {
+    return lista.map(([valor, texto, detalle]) => `
+        <button type="button" class="ficha ${String(valor) === String(elegido) ? "activo" : ""}" aria-pressed="${String(valor) === String(elegido)}"
+                onclick="${funcion}('${valor}')">${esc(texto)}${detalle ? `<small>${esc(detalle)}</small>` : ""}</button>`).join("");
+}
+
+function _pintarServiciosCita() {
+    _campo("cit-servicios").innerHTML = _htmlFichas(
+        _srvCita.map(s => [s.id, s.nombre, `${s.duracion_min} min · ${dinero(s.precio)}`]),
+        _campo("cit-servicio").value, "elegirServicioCita");
+}
+
+function elegirServicioCita(id) {
+    _campo("cit-servicio").value = id;
+    _pintarServiciosCita();
+    llenarPrestadoresCita();
+}
+
 function llenarPrestadoresCita() {
     const servicio = Number(_campo("cit-servicio").value);
-    _campo("cit-prestador").innerHTML = _prestCita.filter(p => p.servicio_ids.includes(servicio))
-        .map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+    const quienes = _prestCita.filter(p => p.servicio_ids.includes(servicio));
+    if (!quienes.some(p => String(p.id) === _campo("cit-prestador").value)) _campo("cit-prestador").value = quienes.length ? quienes[0].id : "";
+    _pintarPrestadoresCita(quienes);
     cargarHorasCita();
 }
 
+function _pintarPrestadoresCita(quienes) {
+    _campo("cit-prestadores").innerHTML = quienes.length
+        ? _htmlFichas(quienes.map(p => [p.id, p.nombre]), _campo("cit-prestador").value, "elegirPrestadorCita")
+        : '<div class="small text-muted">Nadie tiene asignado este servicio. Revísalo en «Mi equipo».</div>';
+}
+
+function elegirPrestadorCita(id) {
+    _campo("cit-prestador").value = id;
+    _pintarPrestadoresCita(_prestCita.filter(p => p.servicio_ids.includes(Number(_campo("cit-servicio").value))));
+    cargarHorasCita();
+}
+
+function _pintarDiasCita() {
+    _campo("cit-dias").innerHTML = htmlTiraDias(hoyMX(), 14, _campo("cit-fecha").value, "elegirDiaCita");
+}
+
+function elegirDiaCita(fecha) {
+    _campo("cit-fecha").value = fecha;
+    _pintarDiasCita();
+    cargarHorasCita();
+}
+
+function _pintarHorasCita(horas) {
+    const elegida = _campo("cit-hora").value;
+    _campo("cit-horas").innerHTML = horas.map(h => `
+        <button type="button" class="ficha ${h === elegida ? "activo" : ""}" aria-pressed="${h === elegida}" data-hora="${h}"
+                onclick="elegirHoraCita(this)">${_hora12Cita(h)}</button>`).join("");
+}
+
+function elegirHoraCita(boton) {
+    _campo("cit-hora").value = boton.dataset.hora;
+    _campo("cit-msg").textContent = "";
+    _campo("cit-horas").querySelectorAll(".ficha").forEach(b => {
+        b.classList.toggle("activo", b === boton);
+        b.setAttribute("aria-pressed", b === boton);
+    });
+}
+
 async function cargarHorasCita() {
-    const sel = _campo("cit-hora");
     const prestador = _citaMover ? _citaMover.prestador_id : _campo("cit-prestador").value;
     const servicio = _citaMover ? _citaMover.servicio_id : _campo("cit-servicio").value;
     const fecha = _campo("cit-fecha").value;
     const peticion = ++_horasCitaReq;
-    sel.innerHTML = "";
+    _campo("cit-hora").value = "";   // cambió servicio, persona o día: hay que volver a tocar la hora
+    _campo("cit-horas").innerHTML = "";
     _campo("cit-msg").textContent = "";
     if (!prestador || !servicio || !fecha) {
-        _campo("cit-msg").textContent = "Falta un servicio con prestador asignado, o el día.";
+        _campo("cit-msg").textContent = "Falta elegir servicio, persona o día.";
         return;
     }
     try {
         const extra = _citaMover ? `&cita_id=${_citaMover.id}` : "";
         const { horas } = await api(`/panel/horas_libres?prestador_id=${prestador}&servicio_id=${servicio}&fecha=${fecha}${extra}`);
         if (peticion !== _horasCitaReq) return;
-        sel.innerHTML = horas.map(h => `<option value="${h}">${_hora12Cita(h)}</option>`).join("");
+        _pintarHorasCita(horas);
         if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
     } catch (e) {
         if (peticion === _horasCitaReq) _campo("cit-msg").textContent = e.message;
@@ -75,7 +137,7 @@ async function guardarCita() {
     const fecha = _campo("cit-fecha").value;
     const hora = _campo("cit-hora").value;
     const nombre = _campo("cit-nombre").value.trim();
-    if (!hora) { msg.textContent = "Elige un día con horas libres."; return; }
+    if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
     if (!_citaMover && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
     const boton = _campo("btn-guardar-cita");
