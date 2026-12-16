@@ -260,3 +260,14 @@ def test_limite_diario_por_ip_y_negocio(client, negocio, crear_negocio, fecha_fu
         assert _agendar(client, otro, fecha_futura, "10:00").status_code == 200
     finally:
         limiter.reset()
+
+
+
+
+def test_telefono_bloqueado_no_agenda(client, negocio, fecha_futura, monkeypatch):
+    monkeypatch.setenv("TELEFONOS_BLOQUEADOS", "2281112233, +52 228 999 8877")
+    assert _agendar(client, negocio, fecha_futura, "10:00", telefono="228 111 2233").status_code == 403
+    assert _agendar(client, negocio, fecha_futura, "10:00", telefono="52 228 999 8877").status_code == 403
+    assert _agendar(client, negocio, fecha_futura, "10:00", telefono="2285550000").status_code == 200
+
+

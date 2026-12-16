@@ -9,6 +9,8 @@ Anti-citas dobles (dos capas):
    de servicios largos, que el UNIQUE solo no detecta).
 2. UNIQUE(prestador_id, fecha, hora_activa) en la tabla citas como respaldo.
 """
+import os
+import re
 import secrets
 import logging
 from datetime import date, datetime, timedelta
@@ -96,6 +98,16 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
 
 def _ya_empezo(cita: dict) -> bool:
     return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
+
+
+TELEFONO_BLOQUEADO = "No se pudo agendar con este número. Comunícate con el negocio por WhatsApp."
+
+
+def _telefonos_bloqueados() -> set[str]:
+    """Números de 10 dígitos de la variable TELEFONOS_BLOQUEADOS (separados por coma, con o sin lada 52)."""
+    crudo = os.getenv("TELEFONOS_BLOQUEADOS", "")
+    digitos = (re.sub(r"\D", "", t) for t in crudo.split(","))
+    return {d[-10:] for d in digitos if d}
 
 
 def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
@@ -254,6 +266,8 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
     if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
         logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+    if datos.cliente_telefono in _telefonos_bloqueados():
+        raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
     conexion = conectar_bd()
     cursor = None
     try:
