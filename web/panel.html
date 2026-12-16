@@ -25,6 +25,16 @@
     </form>
 </div>
 
+<!-- ───────── Sin conexión / suscripción vencida ───────── -->
+<div id="pantalla-error" class="login-fondo oculto">
+    <div class="card shadow-lg login-card text-center" role="alert">
+        <h3 class="fw-bold mb-3">✂️ Agenda Ya</h3>
+        <p id="error-msg" class="mb-4"></p>
+        <button type="button" class="btn btn-dark btn-lg w-100 mb-2" onclick="reintentarPanel()">Reintentar</button>
+        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarSesion()">Salir</button>
+    </div>
+</div>
+
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
     <span id="titulo-pantalla">Agenda</span>

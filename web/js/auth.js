@@ -64,6 +64,7 @@ function rolDelToken() {
 }
 
 function mostrarLogin() {
+    document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";
     document.title = "Agenda Ya";
@@ -113,13 +114,30 @@ async function iniciarPanel() {
         document.title = `${yo.nombre_negocio} · Agenda Ya`;
         ponerNegocioEnDireccion(yo.slug);
     } catch (e) {
-        mostrarLogin();
+        if (e.message === "Sesión expirada") return;   // el 401 ya mandó al login (cerrarSesion)
+        mostrarErrorArranque(e);
         return;
     }
+    document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.add("oculto");
     let pantalla = "agenda";
     try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}
     irA(document.getElementById("pantalla-" + pantalla) ? pantalla : "agenda");
+}
+
+// Si el panel no pudo arrancar por la red, el servidor dormido o la suscripción, no se manda al login:
+// se explica el motivo y se deja reintentar.
+function mostrarErrorArranque(e) {
+    let mensaje = e.message;   // 402 (suscripción vencida) y otros errores del servidor ya traen su texto
+    if (!e.status) mensaje = "No hay conexión con el servidor. Revisa tu internet; si el servidor estaba dormido, tarda cerca de un minuto en despertar.";
+    else if ([502, 503, 504].includes(e.status)) mensaje = "El servidor está despertando. Espera unos segundos y reintenta.";
+    document.getElementById("error-msg").textContent = mensaje;
+    document.getElementById("pantalla-error").classList.remove("oculto");
+}
+
+function reintentarPanel() {
+    document.getElementById("pantalla-error").classList.add("oculto");
+    iniciarPanel();
 }
 
 // En producción la barra de direcciones muestra /negocio/nombre-del-negocio.

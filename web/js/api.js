@@ -48,12 +48,14 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
     }
     const datos = await res.json().catch(() => ({}));
     if (!res.ok) {
-        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        // El error lleva el código HTTP (e.status) para distinguir una caída del servidor (502/503) de otros fallos
+        const fallo = mensaje => Object.assign(new Error(mensaje), { status: res.status });
+        if (res.status === 429) throw fallo("Demasiados intentos. Espera un minuto.");
         // 422 trae una lista de errores; los demás traen un texto en "detail"
         const detalle = Array.isArray(datos.detail)
             ? datos.detail.map(d => d.msg).join(". ")
             : datos.detail;
-        throw new Error(detalle || "Algo salió mal");
+        throw fallo(detalle || "Algo salió mal");
     }
     return datos;
 }
