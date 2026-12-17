@@ -314,3 +314,13 @@ body[data-theme="dark"] .btn-light{--bs-btn-bg:#26382f;--bs-btn-border-color:#3b
 body[data-theme="dark"] .modal-caja{background:var(--superficie);color:var(--tinta)}
 body[data-theme="dark"] .form-check-label,body[data-theme="dark"] .form-label,body[data-theme="dark"] label{color:var(--tinta)}
 body[data-theme="dark"] .alert-warning{--bs-alert-bg:#44391f;--bs-alert-color:#ffe4a3;--bs-alert-border-color:#68552b}
+
+
+/* Iconografía Bootstrap Icons · navegación Emerald */
+.menu-item{display:flex;align-items:center;gap:.8rem}
+.menu-item>.bi{width:1.25rem;flex:0 0 1.25rem;text-align:center;font-size:1.05rem;line-height:1}
+.menu-item.activo>.bi{color:#b8f0d8}
+.menu-cabecera>#menu-icono{display:inline-flex;align-items:center;justify-content:center;width:1.7rem;height:1.7rem;font-size:1.35rem;color:#8ce0bd}
+#barra-inferior button{gap:4px}
+#barra-inferior button>.bi{font-size:1.2rem;line-height:1}
+#barra-inferior button.activo>.bi{color:var(--emerald)}
