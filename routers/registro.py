@@ -1,0 +1,90 @@
+"""El dueño crea su negocio solo, con Google, con 15 días de prueba."""
+import secrets
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, HTTPException, Request
+from mysql.connector import IntegrityError
+from pydantic import BaseModel, Field, ValidationError
+
+import auth
+from database import conectar_bd
+from models import NegocioNuevo
+
+router = APIRouter()
+
+SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
+             "unas": [("Manicura", 180, 60), ("Uñas acrílicas", 350, 120)],
+             "otro": [("Servicio", 100, 30)]}
+
+
+class Registro(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+    nombre: str
+    slug: str
+    tipo: str = "barberia"
+    whatsapp: str = Field(min_length=10, max_length=20)
+    web: str = ""   # campo trampa: una persona no lo ve
+
+
+@router.post("/auth/google/registro")
+@auth.limiter.limit("5/day")
+def registrar(request: Request, datos: Registro):
+    if datos.web:
+        raise HTTPException(status_code=400, detail="No se pudo crear el negocio")
+    try:
+        info = auth._verificar_google(datos.credential)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Tu sesión de Google venció. Vuelve a entrar.")
+    email = (info.get("email") or "").strip().lower()
+    propio = email.endswith("@gmail.com") or info.get("hd")
+    if not info.get("sub") or info.get("email_verified") is not True or not propio:
+        raise HTTPException(status_code=401, detail="Usa una cuenta de Gmail")
+    try:
+        n = NegocioNuevo(nombre=datos.nombre, slug=datos.slug, tipo=datos.tipo, whatsapp=datos.whatsapp,
+                         email=email, password=secrets.token_urlsafe(32))
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail=e.errors()[0]["msg"].replace("Value error, ", ""))
+
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True, buffered=True)
+        for sql, valor, mensaje in (
+                ("SELECT id FROM negocios WHERE slug = %s", n.slug, "Esa dirección ya la usa otro negocio"),
+                ("SELECT id FROM negocios WHERE whatsapp = %s", n.whatsapp, "Ese WhatsApp ya tiene un negocio"),
+                ("SELECT id FROM usuarios WHERE email = %s", email, "Ese correo ya tiene una cuenta")):
+            cursor.execute(sql, (valor,))
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail=mensaje)
+
+        def insertar(sql, params):
+            cursor.execute(sql, params)
+            return cursor.lastrowid
+
+        vence = datetime.now(auth.TZ_MX).date() + timedelta(days=15)
+        negocio = insertar("INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, plan) "
+                           "VALUES (%s, %s, %s, %s, %s, 'prueba')", (n.nombre, n.slug, n.tipo, n.whatsapp, vence))
+        usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol) "
+                           "VALUES (%s, %s, %s, %s, 'dueno')",
+                           (negocio, email, auth.pwd_context.hash(n.password), info["sub"]))
+        nombre = (info.get("given_name") or n.nombre)[:60]
+        prestador = insertar("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, %s)", (negocio, nombre))
+        for servicio, precio, minutos in SERVICIOS[n.tipo]:
+            sid = insertar("INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, %s, %s, %s)",
+                           (negocio, servicio, precio, minutos))
+            insertar("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)", (prestador, sid))
+        for dia in range(6):   # 0 = lunes ... 5 = sábado
+            insertar("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
+                     "VALUES (%s, %s, '10:00', '19:00')", (prestador, dia))
+        conexion.commit()
+        return {"access_token": auth._crear_token(negocio, usuario, "dueno", 0), "token_type": "bearer"}
+    except IntegrityError:
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()

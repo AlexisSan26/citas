@@ -46,7 +46,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
     try:
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("""
-            SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el,
+            SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el, n.plan,
                    (SELECT u.email FROM usuarios u
                     WHERE u.negocio_id = n.id AND u.rol = 'dueno' ORDER BY u.id LIMIT 1) AS email
             FROM negocios n
@@ -110,6 +110,7 @@ def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depe
 @router.put("/negocios/{id_negocio}/vence")
 def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
+    _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
     _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
     return {"mensaje": "Vencimiento actualizado"}
 

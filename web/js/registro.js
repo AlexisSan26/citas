@@ -1,0 +1,48 @@
+// ───────── Crear mi negocio (cuenta de Google sin negocio) ─────────
+function mostrarRegistro(credential) {
+    const login = document.querySelector("#pantalla-login form");
+    const f = document.createElement("form");
+    f.className = login.className;
+    f.innerHTML = `
+        <h4 class="fw-bold text-center mb-1">Crea tu negocio</h4>
+        <p class="text-center text-muted small">15 días de prueba gratis</p>
+        <input name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
+        <select name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
+        <input name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
+        <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
+        <div class="small text-muted mb-2">agenda-ya.pages.dev/<span data-slug></span></div>
+        <input name="web" tabindex="-1" autocomplete="off" class="d-none">
+        <label class="small mb-2"><input type="checkbox" required> Acepto las <a href="/privacidad" target="_blank">condiciones y el aviso de privacidad</a></label>
+        <div data-msg class="small text-danger mb-2"></div>
+        <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
+        <button type="button" class="btn btn-link btn-sm" onclick="location.reload()">Cancelar</button>`;
+    f.slug.oninput = () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); };
+    f.onsubmit = async e => {
+        e.preventDefault();
+        const msg = f.querySelector("[data-msg]");
+        const boton = f.querySelector("button");
+        msg.textContent = "";
+        boton.disabled = true;
+        try {
+            const res = await originalFetch(`${API_URL}/auth/google/registro`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential, ...Object.fromEntries(new FormData(f)) })
+            });
+            const datos = await res.json();
+            if (!res.ok) {
+                msg.textContent = res.status === 429 ? "Demasiados intentos. Prueba mañana."
+                    : typeof datos.detail === "string" ? datos.detail : "Revisa los datos.";
+                return;
+            }
+            localStorage.setItem(TOKEN_KEY, datos.access_token);
+            location.reload();
+        } catch (err) {
+            msg.textContent = "No se pudo conectar con el servidor.";
+        } finally {
+            boton.disabled = false;
+        }
+    };
+    login.classList.add("d-none");
+    login.after(f);
+}

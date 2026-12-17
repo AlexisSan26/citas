@@ -17,7 +17,7 @@ async function entrarConGoogle(respuesta) {
             body: JSON.stringify({ credential: respuesta.credential })
         });
         if (res.status === 429) { msg.textContent = "Demasiados intentos. Espera un minuto."; return; }
-        if (res.status === 404) { msg.textContent = "Ese correo de Google no tiene un negocio registrado."; return; }
+        if (res.status === 404) { mostrarRegistro(respuesta.credential); return; }
         if (!res.ok) { msg.textContent = "No se pudo entrar con Google."; return; }
         const datos = await res.json();
         localStorage.setItem(TOKEN_KEY, datos.access_token);

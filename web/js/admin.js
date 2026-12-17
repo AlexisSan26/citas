@@ -106,7 +106,7 @@ function pintarNegocios() {
     $("lista").innerHTML = _negocios.map(n => {
         const estado = !n.activo ? '<span class="chip chip-cancelada">Desactivado</span>'
             : n.vencido ? '<span class="chip chip-no_llego">Vencido</span>'
-                : '<span class="chip chip-activa">Activo</span>';
+                : `<span class="chip chip-activa">${n.plan === "prueba" ? "Prueba" : "Activo"}</span>`;
         const vence = n.vence_el ? `Vence el ${n.vence_el.split("-").reverse().join("/")}` : "Sin vencimiento";
         return `<div class="tarjeta">
             <div class="tarjeta-fila">

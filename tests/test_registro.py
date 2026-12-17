@@ -1,0 +1,21 @@
+"""Registro con Google (el verificador se simula)."""
+
+
+def _registrar(client, monkeypatch, email="nuevo@gmail.com", **cambios):
+    monkeypatch.setattr("auth._verificar_google",
+                        lambda c: {"email": email, "sub": "s-" + email, "email_verified": True})
+    datos = {"credential": "x" * 40, "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
+    return client.post("/auth/google/registro", json=datos)
+
+
+def test_registro_en_prueba_y_sin_repetir(client, sql, monkeypatch):
+    r = _registrar(client, monkeypatch)
+    assert r.status_code == 200, r.text
+    yo = client.get("/yo", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert yo.json()["slug"] == "nuevo-filo"
+    assert sql("SELECT plan FROM negocios WHERE slug = 'nuevo-filo'", uno=True)["plan"] == "prueba"
+    assert _registrar(client, monkeypatch, "otro@gmail.com", slug="otro-filo").status_code == 409
+
+
+def test_campo_trampa(client, monkeypatch):
+    assert _registrar(client, monkeypatch, web="bot").status_code == 400

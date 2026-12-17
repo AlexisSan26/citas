@@ -82,7 +82,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
             if u['vence_el'] is not None and u['vence_el'] < hoy:
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                    detail="Suscripción vencida. Contacta al administrador para reactivar el servicio."
+                    detail="Terminó tu periodo. Escríbeme por WhatsApp al +52 1 771 888 9377 para continuar."
                 )
 
         # El rol viene de la base de datos, no del token
