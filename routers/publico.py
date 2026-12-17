@@ -9,6 +9,7 @@ Anti-citas dobles (dos capas):
    de servicios largos, que el UNIQUE solo no detecta).
 2. UNIQUE(prestador_id, fecha, hora_activa) en la tabla citas como respaldo.
 """
+import io
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
+from PIL import Image
 from database import conectar_bd
 from auth import limiter, _ip_cliente
 from models import CitaNueva, Reprogramacion
@@ -242,6 +244,43 @@ def ver_imagen(request: Request, slug: str, tipo: Literal["logo", "portada"]):
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
+def _icono_cuadrado(datos: bytes, lado: int, maskable: bool) -> bytes:
+    """Centra el logo en un cuadro blanco y lo entrega como PNG, para el icono de la app."""
+    logo = Image.open(io.BytesIO(datos)).convert("RGBA")
+    # El icono «maskable» de Android se recorta: el logo va más chico para que no pierda orillas
+    maximo = int(lado * (0.7 if maskable else 1))
+    escala = maximo / max(logo.size)
+    logo = logo.resize((max(1, round(logo.width * escala)), max(1, round(logo.height * escala))), Image.LANCZOS)
+    cuadro = Image.new("RGBA", (lado, lado), "white")
+    cuadro.alpha_composite(logo, ((lado - logo.width) // 2, (lado - logo.height) // 2))
+    salida = io.BytesIO()
+    cuadro.convert("RGB").save(salida, "PNG")
+    return salida.getvalue()
+
+
+@router.get("/publico/{slug}/icono/{lado}")
+@limiter.limit("120/minute")
+def ver_icono(request: Request, slug: str, lado: Literal["192", "512"], maskable: bool = False):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        cursor.execute("SELECT datos FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'", (negocio['id'],))
+        imagen = cursor.fetchone()
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+    if not imagen:
+        raise HTTPException(status_code=404, detail="Imagen no encontrada")
+    try:
+        png = _icono_cuadrado(bytes(imagen['datos']), int(lado), maskable)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(status_code=404, detail="Imagen no válida")
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get("/publico/{slug}/horas_libres")
 @limiter.limit("60/minute")
 def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id: int, fecha: date):
