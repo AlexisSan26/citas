@@ -5,6 +5,7 @@ venv/
 __pycache__/
 .idea/
 *.pem
+respaldos/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
