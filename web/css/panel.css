@@ -301,3 +301,16 @@ body[data-theme="dark"] .chip-completada{background:#233a59;color:#bfd7ff}
 body[data-theme="dark"] .alert-secondary{--bs-alert-bg:#24352d;--bs-alert-color:#d5e5dc;--bs-alert-border-color:#3b5949}
 body[data-theme="dark"] #btn-tema-panel{background:#202f28;color:var(--tinta);border-color:var(--borde)}
 @media(prefers-reduced-motion:reduce){.pantalla.activa,.tarjeta,.btn{animation:none!important;transition:none!important}}
+
+/* Utilidades Bootstrap presentes en las pantallas y formularios */
+.text-dark{color:var(--tinta)!important}
+.bg-light{background-color:var(--superficie-2)!important}
+.border{border-color:var(--borde)!important}
+hr{border-color:var(--borde);opacity:1}
+body[data-theme="dark"] .text-dark{color:var(--tinta)!important}
+body[data-theme="dark"] .bg-light{background-color:var(--superficie-2)!important;color:var(--tinta)!important}
+body[data-theme="dark"] .alert-light{--bs-alert-bg:#202f28;--bs-alert-color:#dce9e2;--bs-alert-border-color:#34483d}
+body[data-theme="dark"] .btn-light{--bs-btn-bg:#26382f;--bs-btn-border-color:#3b5045;--bs-btn-color:#e8f1ed;--bs-btn-hover-bg:#31483b;--bs-btn-hover-border-color:#4c6958;--bs-btn-hover-color:#fff}
+body[data-theme="dark"] .modal-caja{background:var(--superficie);color:var(--tinta)}
+body[data-theme="dark"] .form-check-label,body[data-theme="dark"] .form-label,body[data-theme="dark"] label{color:var(--tinta)}
+body[data-theme="dark"] .alert-warning{--bs-alert-bg:#44391f;--bs-alert-color:#ffe4a3;--bs-alert-border-color:#68552b}
