@@ -13,6 +13,9 @@ self.addEventListener("push", event => {
         icon: "/icons/icon-192.png",
         data: { url: aviso.url || "/negocio" },
     }));
+        // Si el panel está abierto, que actualice la agenda sin esperar.
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true })
+        .then(ventanas => ventanas.forEach(v => v.postMessage("cita-nueva"))));
 });
 
 // Al tocar el aviso: si la app ya está abierta se trae al frente; si no, se abre.

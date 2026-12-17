@@ -162,3 +162,38 @@ function cancelarCitaPanel(id) {
     if (!confirm("¿Cancelar esta cita? La hora quedará libre para otros clientes.")) return;
     cambiarEstadoCita(id, "cancelada");
 }
+
+// ───────── La agenda se actualiza sola ─────────
+// Cada 45 segundos, al volver a la app y al llegar un aviso. Solo con la agenda a la vista.
+const SEGUNDOS_ACTUALIZAR = 45;
+
+function _sePuedeActualizar() {
+    return !document.hidden
+        && document.body.dataset.pantalla === "agenda"
+        && document.getElementById("pantalla-login").classList.contains("oculto")
+        && ![...document.querySelectorAll(".modal-fondo")].some(m => m.style.display === "flex")   // no mover nada bajo una ventana
+        && !document.querySelector("#agenda-lista .acciones-mas:not(.oculto)");   // ni cerrar un «Más» abierto
+}
+
+// Sin «Cargando…» ni errores: si falla, se queda lo que ya se ve y se intenta en la siguiente vuelta.
+async function actualizarAgenda() {
+    if (!_sePuedeActualizar()) return;
+    const lista = document.getElementById("agenda-lista");
+    const fecha = _fechaAgenda();
+    const prestador = document.getElementById("agenda-prestador").value;
+    const peticion = _agendaReq;
+    try {
+        const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
+        // Mientras llegaba la respuesta el dueño pudo cambiar de día o abrir algo
+        if (peticion !== _agendaReq || !_sePuedeActualizar()) return;
+        if (JSON.stringify(citas) === JSON.stringify(_citasAgenda) && lista.querySelector(".tarjeta")) return;
+        _citasAgenda = citas;
+        lista.innerHTML = _htmlAgenda(fecha, citas);
+    } catch (e) { /* se reintenta solo */ }
+}
+
+setInterval(actualizarAgenda, SEGUNDOS_ACTUALIZAR * 1000);
+document.addEventListener("visibilitychange", actualizarAgenda);
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+    if (e.data === "cita-nueva") actualizarAgenda();
+});
