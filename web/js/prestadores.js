@@ -88,16 +88,20 @@ async function guardarPrestador() {
     boton.disabled = true;
     try {
         const datos = { nombre, activo, servicio_ids };
-        if (id) await api(`/panel/prestadores/${id}`, "PUT", datos);
+        let r = {};
+        if (id) r = await api(`/panel/prestadores/${id}`, "PUT", datos);
         else await api("/panel/prestadores", "POST", datos);
         cerrarModal("modal-prestador");
         mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
         cargarPrestadores();
+        mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
     } catch (e) {
         msg.textContent = e.message;
         boton.disabled = false;
     }
 }
+
+const AVISO_DESACTIVADO = "Siguen agendadas. Toca «Ver» para cancelarlas y avisar al cliente; para moverlas, primero vuelve a activar a la persona.";
 
 // Los prestadores no se borran (sus citas viejas se conservan): se desactivan y dejan de recibir citas.
 async function alternarPrestador(id) {
@@ -105,9 +109,10 @@ async function alternarPrestador(id) {
     if (!p) return;
     if (p.activo && !confirm(`¿Desactivar a ${p.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
     try {
-        await api(`/panel/prestadores/${id}`, "PUT",
+        const r = await api(`/panel/prestadores/${id}`, "PUT",
             { nombre: p.nombre, activo: !p.activo, servicio_ids: p.servicio_ids });
         mostrarToast(p.activo ? `${p.nombre} ya no recibe citas` : `${p.nombre} vuelve a recibir citas`);
+        mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
     } catch (e) {
         mostrarToast(e.message, true);
     }

@@ -87,6 +87,12 @@ SQL_CITAS = """
     WHERE c.negocio_id = %s
 """
 
+def _citas_pendientes(cursor, id_negocio: int, prestador_id: int) -> list[dict]:
+    """Citas activas de un prestador que todavía no empiezan (cursor dictionary=True)."""
+    cursor.execute(SQL_CITAS + " AND c.prestador_id = %s AND c.estado = 'activa' "
+                   "AND TIMESTAMP(c.fecha, c.hora_inicio) > %s ORDER BY c.fecha, c.hora_inicio",
+                   (id_negocio, prestador_id, ahora_mx()))
+    return cursor.fetchall()
 
 # ─── Agenda ───────────────────────────────────────────────────────────────────
 @router.get("/agenda")
@@ -430,8 +436,11 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.activo, prestador_id, user.id_negocio))
         _guardar_servicios_prestador(cursor, prestador_id, ids)
+        # Al desactivar no se cancela nada: se avisa qué citas quedan para que el dueño decida
+        afectadas = [] if datos.activo else [_fila_cita(c) for c in
+                                             _citas_pendientes(cursor, user.id_negocio, prestador_id)]
         conexion.commit()
-        return {"mensaje": "Prestador actualizado"}
+        return {"mensaje": "Prestador actualizado", "citas_en_conflicto": afectadas}
     except HTTPException:
         conexion.rollback()
         raise
@@ -493,8 +502,14 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
         for r in rangos:
             cursor.execute("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
                            "VALUES (%s, %s, %s, %s)", (prestador_id, r.dia_semana, r.hora_inicio, r.hora_fin))
+        # Citas que ya no caben completas en ningún turno de su día
+        afectadas = []
+        for c in _citas_pendientes(cursor, user.id_negocio, prestador_id):
+            ini, fin = (int(c[k].total_seconds() // 60) for k in ("hora_inicio", "hora_fin"))
+            if not any(a <= ini and fin <= b for a, b in por_dia.get(c['fecha'].weekday(), [])):
+                afectadas.append(_fila_cita(c))
         conexion.commit()
-        return {"mensaje": "Horario guardado"}
+        return {"mensaje": "Horario guardado", "citas_en_conflicto": afectadas}
     except HTTPException:
         conexion.rollback()
         raise

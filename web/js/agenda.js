@@ -197,3 +197,29 @@ document.addEventListener("visibilitychange", actualizarAgenda);
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
     if (e.data === "cita-nueva") actualizarAgenda();
 });
+
+
+// ───────── Citas afectadas al cambiar un horario o desactivar a alguien ─────────
+// No se cancelan solas: se listan y el dueño decide desde la agenda de ese día.
+function mostrarAfectadas(citas, explicacion) {
+    if (!citas || !citas.length) return;
+    document.getElementById("afe-titulo").textContent =
+        citas.length === 1 ? "⚠️ 1 cita afectada" : `⚠️ ${citas.length} citas afectadas`;
+    document.getElementById("afe-texto").textContent = explicacion;
+    document.getElementById("afe-lista").innerHTML = citas.map(c => `
+        <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-2">
+            <div>
+                <div class="fw-bold">${esc(c.cliente_nombre)}</div>
+                <div class="small">${esc(fechaLarga(c.fecha))} · ${_hora12Cita(c.hora_inicio)}</div>
+            </div>
+            <button class="btn btn-outline-dark btn-sm" onclick="verCitaAfectada('${esc(c.fecha)}')">Ver</button>
+        </div>`).join("");
+    abrirModal("modal-afectadas");
+}
+
+function verCitaAfectada(fecha) {
+    cerrarModal("modal-afectadas");
+    document.getElementById("agenda-fecha").value = fecha;
+    document.getElementById("agenda-prestador").value = "";
+    irA("agenda");
+}

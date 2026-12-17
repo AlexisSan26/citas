@@ -214,8 +214,10 @@ async function guardarHorarios() {
     const boton = document.getElementById("btn-guardar-horarios");
     boton.disabled = true;
     try {
-        await api(`/panel/prestadores/${id}/horarios`, "PUT", rangos);
+        const r = await api(`/panel/prestadores/${id}/horarios`, "PUT", rangos);
         mostrarToast("Horario guardado. Las citas ya agendadas no cambian");
+        mostrarAfectadas(r.citas_en_conflicto,
+            "Quedaron fuera del horario nuevo y no se cancelaron. Toca «Ver» para moverlas o cancelarlas.");
     } catch (e) {
         mostrarToast(e.message, true);
     } finally {
