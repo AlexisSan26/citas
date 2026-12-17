@@ -17,7 +17,7 @@ function urlDeNegocio(slug) {
 }
 
 // Nombres que no pueden ser un negocio (rutas del sitio). Deben coincidir con functions/[slug].js
-const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets"];
+const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"];
 
 const DIAS_A_MOSTRAR = 14;
 let _slug = null;

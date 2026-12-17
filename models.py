@@ -19,6 +19,10 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=72)
 
 
+class GoogleLogin(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+
+
 class CambioPassword(BaseModel):
     password_actual: str
     password_nueva: str = Field(min_length=8, max_length=72)
@@ -171,7 +175,7 @@ class EndpointPush(BaseModel):
 # ─── Modelos del superadmin ───────────────────────────────────────────────────
 # Rutas del sitio: ningún negocio puede usarlas como dirección.
 # Debe coincidir con SLUGS_RESERVADOS (web/js/cita.js) y RESERVADOS (functions/[slug].js).
-SLUGS_RESERVADOS = {"panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets"}
+SLUGS_RESERVADOS = {"panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"}
 
 
 class NegocioNuevo(BaseModel):

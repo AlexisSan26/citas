@@ -19,10 +19,14 @@
     <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
         <h3 class="text-center fw-bold mb-1">✂️ Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
+                <div id="google-boton" class="d-flex justify-content-center"></div>
+        <div id="google-msg" class="small text-danger text-center mt-2"></div>
+        <p class="text-center text-muted small my-3">o con correo y contraseña</p>
         <input type="email" id="login-email" aria-label="Correo" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
         <input type="password" id="login-pass" aria-label="Contraseña" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
         <div id="login-msg" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
+        <a href="/privacidad" class="small text-muted text-center mt-3">Aviso de privacidad</a>
     </form>
 </div>
 
@@ -353,6 +357,8 @@
 <!-- ───────── Scripts (se agregan uno por uno en los siguientes pasos) ───────── -->
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/google.js"></script>
+<script src="https://accounts.google.com/gsi/client" async onload="iniciarGoogle()"></script>
 <script src="js/agenda.js"></script>
 <script src="js/agendar.js"></script>
 <script src="js/avisar-cliente.js"></script>

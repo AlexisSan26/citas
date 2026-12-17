@@ -3,7 +3,7 @@
 // Todo lo demás (/panel, /cita, /index, /css, /js, archivos con punto) se sirve normal.
 // La lista RESERVADOS debe coincidir con SLUGS_RESERVADOS en web/js/cita.js.
 
-const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets"];
+const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"];
 
 // Vista previa al compartir el enlace: WhatsApp y las redes leen el HTML sin ejecutar JavaScript,
 // así que a ellos se les entrega la página ya con el nombre y el logo del negocio.

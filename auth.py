@@ -4,11 +4,13 @@ from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from passlib.context import CryptContext
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from database import conectar_bd
-from models import TokenData, LoginRequest, CambioPassword
+from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 from helpers import _auth_cache, _cache_lock, _invalidar_cache_negocio
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -18,6 +20,7 @@ if not SECRET_KEY:
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
 TZ_MX = timezone(timedelta(hours=-6))
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "795426240727-k4olrnvm3rht9effjr0ohtd6jkbfj091.apps.googleusercontent.com")
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
@@ -125,6 +128,50 @@ def register_auth_routes(app):
             password_ok = pwd_context.verify(datos.password, password_hash)
             if not user or not password_ok:
                 raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+            token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
+            return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
+        finally:
+            if cursor is not None:
+                cursor.close()
+            conexion.close()
+
+
+def _verificar_google(credential: str) -> dict:
+    """Comprueba firma, aplicación y vencimiento de la credencial. Lanza ValueError si no es válida."""
+    return google_id_token.verify_oauth2_token(
+        credential, google_requests.Request(), GOOGLE_CLIENT_ID, clock_skew_in_seconds=10)
+
+
+def register_google_route(app):
+    @app.post("/auth/google")
+    @limiter.limit("10/minute")
+    def login_google(request: Request, datos: GoogleLogin):
+        try:
+            info = _verificar_google(datos.credential)
+        except ValueError:
+            raise HTTPException(status_code=401, detail="No se pudo comprobar tu cuenta de Google")
+        email = (info.get("email") or "").strip().lower()
+        sub = info.get("sub")
+        if not sub or not email or info.get("email_verified") is not True:
+            raise HTTPException(status_code=401, detail="No se pudo comprobar tu cuenta de Google")
+
+        conexion = conectar_bd()
+        cursor = None
+        try:
+            cursor = conexion.cursor(dictionary=True)
+            columnas = "SELECT id, negocio_id, rol, token_version FROM usuarios WHERE activo = 1 AND rol = 'dueno' AND "
+            cursor.execute(columnas + "google_sub = %s", (sub,))
+            user = cursor.fetchone()
+            # Primera vez: se enlaza por correo, solo si Google es el dueño de ese correo (Gmail o Workspace)
+            if not user and (email.endswith("@gmail.com") or info.get("hd")):
+                cursor.execute(columnas + "google_sub IS NULL AND email = %s", (email,))
+                user = cursor.fetchone()
+                if user:
+                    cursor.execute("UPDATE usuarios SET google_sub = %s WHERE id = %s", (sub, user["id"]))
+                    conexion.commit()
+            if not user:
+                raise HTTPException(status_code=404, detail="Ese correo de Google no tiene un negocio registrado")
 
             token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
             return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
