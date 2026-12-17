@@ -18,7 +18,7 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoH
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import _hhmm, _duracion_servicio, _ya_empezo, NO_DISPONIBLE
+from routers.publico import _hhmm, _duracion_servicio, _duracion_cita, _ya_empezo, NO_DISPONIBLE
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel")
@@ -80,7 +80,7 @@ def _fila_cita(c: dict) -> dict:
 SQL_CITAS = """
     SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado, c.cliente_nombre, c.cliente_telefono,
            c.prestador_id, c.servicio_id, c.recordatorio_enviado, c.token,
-           p.nombre AS prestador, s.nombre AS servicio, s.precio
+           p.nombre AS prestador, s.nombre AS servicio, COALESCE(c.precio, s.precio) AS precio
     FROM citas c
     JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
     JOIN servicios s ON s.id = c.servicio_id AND s.negocio_id = c.negocio_id
@@ -166,6 +166,12 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
     try:
         cursor = conexion.cursor(dictionary=True)
         duracion = _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+        if cita_id:   # al mover se respeta la duración de la cita
+            cursor.execute("SELECT hora_inicio, hora_fin FROM citas WHERE id = %s AND negocio_id = %s",
+                           (cita_id, user.id_negocio))
+            cita = cursor.fetchone()
+            if cita:
+                duracion = _duracion_cita(cita)
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_PANEL)}
     finally:
@@ -191,10 +197,11 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         fin = inicio + timedelta(minutes=duracion)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                               cliente_telefono, fecha, hora_inicio, hora_fin, token)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, (SELECT precio FROM servicios WHERE id = %s))
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16)))
+              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16),
+              datos.servicio_id))
         id_cita = cursor.lastrowid
         conexion.commit()
         return {"mensaje": "Cita agendada", "id": id_cita}
@@ -219,14 +226,15 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        sql = "SELECT prestador_id, servicio_id, estado FROM citas WHERE id = %s AND negocio_id = %s"
+        sql = ("SELECT prestador_id, servicio_id, estado, hora_inicio, hora_fin FROM citas "
+               "WHERE id = %s AND negocio_id = %s")
         cursor.execute(sql, (id_cita, user.id_negocio))
         cita = cursor.fetchone()
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         # Mismo orden de candados que la página pública: primero prestador, luego cita
-        duracion = _duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'],
-                                      bloquear=True)
+        _duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
+        duracion = _duracion_cita(cita)
         cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
         if cursor.fetchone()['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")

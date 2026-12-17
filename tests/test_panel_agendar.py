@@ -53,3 +53,14 @@ def test_avisa_citas_afectadas(client, negocio, dueno, fecha_futura):
 
     assert activo(True) == []
     assert [c["cliente_nombre"] for c in activo(False)] == ["Juan Pérez"]
+
+
+def test_la_cita_conserva_precio_y_duracion(client, negocio, dueno, fecha_futura):
+    h = dueno["headers"]
+    id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=h).json()["id"]  # 220, 60 min
+    nuevo = {"nombre": "Corte + barba", "precio": 300, "duracion_min": 90}
+    assert client.put(f"/panel/servicios/{negocio['combo']}", json=nuevo, headers=h).status_code == 200
+    mover = {"fecha": fecha_futura, "hora": "12:00"}
+    assert client.put(f"/panel/citas/{id_cita}/reprogramar", json=mover, headers=h).status_code == 200
+    cita = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()[0]
+    assert (cita["precio"], cita["hora_fin"]) == (220, "13:00")

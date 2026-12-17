@@ -80,7 +80,7 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
         SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre,
                c.fecha, c.hora_inicio, c.hora_fin, c.estado,
                n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
-               p.nombre AS prestador, s.nombre AS servicio, s.precio
+               p.nombre AS prestador, s.nombre AS servicio, COALESCE(c.precio, s.precio) AS precio
         FROM citas c
         JOIN negocios n ON n.id = c.negocio_id
         JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
@@ -94,6 +94,11 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
     if not cita:
         raise HTTPException(status_code=404, detail="Cita no encontrada")
     return cita
+
+
+def _duracion_cita(cita: dict) -> int:
+    """Minutos con los que se agendó: al mover la cita no cambia aunque el servicio haya cambiado."""
+    return int((cita['hora_fin'] - cita['hora_inicio']).total_seconds() // 60)
 
 
 def _ya_empezo(cita: dict) -> bool:
@@ -296,10 +301,10 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         token = secrets.token_hex(16)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                               cliente_telefono, fecha, hora_inicio, hora_fin, token)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, (SELECT precio FROM servicios WHERE id = %s))
         """, (negocio['id'], datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token))
+              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token, datos.servicio_id))
 
         cita = _cita_por_token(cursor, token)
         conexion.commit()
@@ -345,7 +350,8 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
         cursor = conexion.cursor(dictionary=True)
         cita = _cita_por_token(cursor, token)
         _validar_cita_modificable(cita)
-        duracion = _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])
+        _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])   # siguen activos
+        duracion = _duracion_cita(cita)
         ocupadas = []
         horas = horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id'],
                              ocupadas=ocupadas)
@@ -403,10 +409,11 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         # Mismo orden de candados que agendar (primero prestador, luego cita)
         # para que dos operaciones nunca se esperen en círculo (deadlock).
         cita = _cita_por_token(cursor, token)
-        duracion = _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'],
-                                      cita['servicio_id'], bloquear=True)
+        _duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'],
+                           cita['servicio_id'], bloquear=True)
         cita = _cita_por_token(cursor, token, bloquear=True)
         _validar_cita_modificable(cita)
+        duracion = _duracion_cita(cita)
         antes = (cita['fecha'], cita['hora_inicio'])  # para el aviso al dueño
 
         libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
