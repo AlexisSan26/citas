@@ -222,7 +222,7 @@ input, select, textarea { font-size: 16px !important; }
 .plantilla[data-plantilla="elegante"] i { border-radius: 0 0 16px 16px; }
 .plantilla[data-plantilla="elegante"] i + i { border-radius: 99px; }
 
-<<<<<<< HEAD
+
 /* Agenda Ya · Emerald UI: capa visual, sin alterar IDs ni lógica */
 :root{color-scheme:light;--fondo:#f5f8f7;--tinta:#172521;--borde:#e1eae6;--barra:#142c27;--emerald:#078568;--emerald-hover:#066e57;--emerald-soft:#e5f5ef;--superficie:#fff;--superficie-2:#f8fbf9;--texto-secundario:#64756e;--sombra-suave:0 8px 24px rgba(20,55,43,.055);--radio-panel:16px}
 body{padding-top:68px;background:var(--fondo);color:var(--tinta);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -325,9 +325,9 @@ body[data-theme="dark"] .alert-warning{--bs-alert-bg:#44391f;--bs-alert-color:#f
 #barra-inferior button{gap:4px}
 #barra-inferior button>.bi{font-size:1.2rem;line-height:1}
 #barra-inferior button.activo>.bi{color:var(--emerald)}
-=======
+
 
 
 .login-fondo { overflow-y: auto; align-items: flex-start; }
 .login-card { margin-block: auto; }
->>>>>>> d484728 (icono de avisos, registro en celular y pendientes)
+
