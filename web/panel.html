@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" id="icono-apple" href="icons/icon-192.png">
     <link rel="icon" id="favicon" href="icons/icon-192.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@melloware/coloris@0.25.0/dist/coloris.min.css" rel="stylesheet">
     <link href="css/panel.css" rel="stylesheet">
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("agendaYaTema")||"light";}catch(e){}</script>
@@ -52,33 +53,33 @@
     <div id="menu-fondo" onclick="cerrarMenu()"></div>
     <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
-            <img id="menu-logo" class="logo-panel d-none" alt=""><span id="menu-icono">✂️</span> <span id="nombre-negocio">Agenda Ya</span>
+            <img id="menu-logo" class="logo-panel d-none" alt=""><i id="menu-icono" class="bi bi-scissors" aria-hidden="true"></i> <span id="nombre-negocio">Agenda Ya</span>
         </div>
         <div class="menu-grupo">Día a día</div>
-        <button class="menu-item" id="menu-agenda" onclick="irA('agenda')">📅 Agenda</button>
-        <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')">💬 Recordatorios</button>
+        <button class="menu-item" id="menu-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+        <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
         <div class="menu-grupo">Configuración</div>
-        <button class="menu-item" id="menu-servicios" onclick="irA('servicios')">💈 Servicios</button>
-        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')">👥 Mi equipo</button>
-        <button class="menu-item" id="menu-horarios" onclick="irA('horarios')">🕘 Horarios</button>
-        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')">🌴 Días libres</button>
-        <button class="menu-item" id="menu-telefonos" onclick="irA('telefonos')">🚫 Números bloqueados</button>
-        <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')">🎨 Apariencia</button>
-        <button class="menu-item" id="menu-enlace" onclick="irA('enlace')">🔗 Mi enlace</button>
+        <button class="menu-item" id="menu-servicios" onclick="irA('servicios')"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
+        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
+        <button class="menu-item" id="menu-horarios" onclick="irA('horarios')"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
+        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
+        <button class="menu-item" id="menu-telefonos" onclick="irA('telefonos')"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
+        <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
+        <button class="menu-item" id="menu-enlace" onclick="irA('enlace')"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
         <div class="menu-grupo">Cuenta</div>
-        <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()">🔔 Activar avisos de citas</button>
-        <button class="menu-item" onclick="abrirCambiarPassword()">🔑 Cambiar contraseña</button>
-        <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()">🚪 Cerrar sesión</button>
+        <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
+        <button class="menu-item" onclick="abrirCambiarPassword()"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+        <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
     </nav>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
 <nav id="barra-inferior" aria-label="Navegación principal">
-    <button id="nav-agenda" onclick="irA('agenda')"><span aria-hidden="true">📅</span>Agenda</button>
-    <button id="nav-recordatorios" onclick="irA('recordatorios')"><span aria-hidden="true">💬</span>Recordar</button>
-    <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><span aria-hidden="true">➕</span>Nueva</button>
-    <button id="nav-mas" onclick="toggleMenu()" aria-expanded="false"><span aria-hidden="true">☰</span>Más</button>
+    <button id="nav-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+    <button id="nav-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
+    <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
+    <button id="nav-mas" onclick="toggleMenu()" aria-expanded="false"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
 </nav>
 
 <!-- ───────── Pantallas ───────── -->
