@@ -224,7 +224,7 @@ input, select, textarea { font-size: 16px !important; }
 
 /* Agenda Ya · Emerald UI: capa visual, sin alterar IDs ni lógica */
 :root{color-scheme:light;--fondo:#f5f8f7;--tinta:#172521;--borde:#e1eae6;--barra:#142c27;--emerald:#078568;--emerald-hover:#066e57;--emerald-soft:#e5f5ef;--superficie:#fff;--superficie-2:#f8fbf9;--texto-secundario:#64756e;--sombra-suave:0 8px 24px rgba(20,55,43,.055);--radio-panel:16px}
-body{background:var(--fondo);color:var(--tinta);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+body{padding-top:68px;background:var(--fondo);color:var(--tinta);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 #barra{height:68px;padding:0 1.5rem;background:var(--superficie);color:var(--tinta);border-bottom:1px solid var(--borde);box-shadow:0 2px 12px rgba(20,55,43,.035)}
 #titulo-pantalla{font-size:1.05rem;font-weight:750;letter-spacing:-.025em}
 #menu-panel{background:#142c27;color:#eaf5f0;border:0;padding:1rem .8rem}
