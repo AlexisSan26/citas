@@ -216,6 +216,7 @@ const LADO_MAXIMO = { logo: 300, portada: 1080 };   // pixeles del lado más lar
 
 function _pintarImagen(tipo, url) {
     _apImagenes[tipo] = url || null;
+    if (tipo === "logo") ponerLogoNegocio(url);
     _enviarVistaPrevia();
     const img = document.getElementById(`ap-${tipo}-vista`);
     if (url) img.src = url.startsWith("/publico/") ? API_URL + url : url;

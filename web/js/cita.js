@@ -156,6 +156,7 @@ function aplicarApariencia(n) {
 
     const logo = _urlImagen(n.logo_url);
     if (logo) { $("logo").src = logo; $("logo").classList.remove("oculto"); }
+    if (logo) $("favicon").href = logo;
 
     const portada = _urlImagen(n.portada_url);
     if (portada) {

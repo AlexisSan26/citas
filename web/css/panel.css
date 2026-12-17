@@ -37,6 +37,7 @@ input, select, textarea { font-size: 16px !important; }
     display: flex; align-items: center; gap: .75rem; padding: 0 1rem;
 }
 #titulo-pantalla { font-weight: 600; font-size: 1.1rem; }
+.logo-panel { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; vertical-align: middle; }
 
 /* ───────── Menú lateral ───────── */
 #menu-lateral { position: fixed; inset: 0; z-index: 1100; visibility: hidden; }

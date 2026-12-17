@@ -55,6 +55,18 @@ document.addEventListener("keydown", e => {
     else cerrarMenu();
 });
 
+// ───────── Logo del negocio (barra, menú e icono de la pestaña) ─────────
+function ponerLogoNegocio(url) {
+    const src = !url ? null : url.startsWith("/publico/") ? API_URL + url : url;
+    ["barra-logo", "menu-logo"].forEach(id => {
+        const img = document.getElementById(id);
+        if (src) img.src = src;
+        img.classList.toggle("d-none", !src);
+    });
+    document.getElementById("menu-icono").classList.toggle("d-none", !!src);
+    document.getElementById("favicon").href = src || "icons/icon-192.png";
+}
+
 // ───────── Sesión ─────────
 function rolDelToken() {
     try {
@@ -68,6 +80,7 @@ function mostrarLogin() {
     document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";
     document.title = "Agenda Ya";
+    ponerLogoNegocio(null);
 }
 
 function cerrarSesion() {
@@ -118,6 +131,7 @@ async function iniciarPanel() {
         const yo = await api("/yo");
         document.getElementById("nombre-negocio").textContent = yo.nombre_negocio;
         document.title = `${yo.nombre_negocio} · Agenda Ya`;
+        ponerLogoNegocio(yo.logo_url);
         ponerNegocioEnDireccion(yo.slug);
     } catch (e) {
         if (e.message === "Sesión expirada") return;   // el 401 ya mandó al login (cerrarSesion)

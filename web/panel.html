@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#212529">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="icon" id="favicon" href="icons/icon-192.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@melloware/coloris@0.25.0/dist/coloris.min.css" rel="stylesheet">
     <link href="css/panel.css" rel="stylesheet">
@@ -37,6 +38,7 @@
 
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
+    <img id="barra-logo" class="logo-panel d-none" alt="">
     <span id="titulo-pantalla">Agenda</span>
 </header>
 
@@ -44,7 +46,7 @@
     <div id="menu-fondo" onclick="cerrarMenu()"></div>
     <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
-            ✂️ <span id="nombre-negocio">Agenda Ya</span>
+            <img id="menu-logo" class="logo-panel d-none" alt=""><span id="menu-icono">✂️</span> <span id="nombre-negocio">Agenda Ya</span>
         </div>
         <div class="menu-grupo">Día a día</div>
         <button class="menu-item" id="menu-agenda" onclick="irA('agenda')">📅 Agenda</button>

@@ -142,7 +142,7 @@ def register_yo_route(app):
         try:
             cursor = conexion.cursor(dictionary=True)
             cursor.execute("""
-                SELECT u.email, n.nombre AS nombre_negocio, n.slug
+                SELECT u.email, n.nombre AS nombre_negocio, n.slug, n.logo_url
                 FROM usuarios u
                 LEFT JOIN negocios n ON n.id = u.negocio_id
                 WHERE u.id = %s
@@ -152,6 +152,7 @@ def register_yo_route(app):
                 "email": fila["email"] if fila else "—",
                 "nombre_negocio": (fila["nombre_negocio"] if fila else None) or "—",
                 "slug": fila["slug"] if fila else None,
+                "logo_url": fila["logo_url"] if fila else None,
                 "rol": user.rol,
             }
         finally:
