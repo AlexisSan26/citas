@@ -21,7 +21,9 @@ async function actualizarBotonAvisos() {
     if (!boton) return;
     let activos = false;
     try { activos = _avisosSoportados() && Notification.permission === "granted" && !!(await _suscripcionActual()); } catch (e) {}
-    boton.textContent = activos ? "🔕 Desactivar avisos de citas" : "🔔 Activar avisos de citas";
+    boton.innerHTML = activos
+        ? '<i class="bi bi-bell-slash" aria-hidden="true"></i><span>Desactivar avisos de citas</span>'
+        : '<i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span>';
     boton.dataset.activos = activos ? "1" : "";
 }
 

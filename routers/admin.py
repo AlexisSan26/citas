@@ -111,7 +111,7 @@ def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depe
 def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
     _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
-    _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
+    _actualizar_negocio(id_negocio, "plan", "pagado")
     return {"mensaje": "Vencimiento actualizado"}
 
 
