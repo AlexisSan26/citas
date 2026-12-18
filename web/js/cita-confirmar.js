@@ -10,6 +10,7 @@ function htmlResumen(c) {
         ["Con", c.prestador],
         ["Día", _mayuscula(fechaLarga(c.fecha))],
         ["Hora", c.hora_fin ? `${hora12(c.hora_inicio)} – ${hora12(c.hora_fin)}` : hora12(c.hora_inicio)],
+        ...(c.duracion_min ? [["Duración", `${c.duracion_min} minutos`]] : []),
         ["Precio", _dinero(c.precio)],
     ];
     if (c.cliente_nombre) filas.push(["A nombre de", c.cliente_nombre]);
@@ -22,8 +23,9 @@ function prepararDatos() {
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
         servicio: servicio.nombre, prestador: prestador.nombre, fecha: _sel.fecha,
-        hora_inicio: _sel.hora, precio: servicio.precio,
+        hora_inicio: _sel.hora, precio: servicio.precio, duracion_min: servicio.duracion_min,
     });
+    const aviso = $("resumen-aviso"); if (aviso) aviso.textContent = "Revisa el servicio, la fecha y la hora antes de confirmar.";
     $("msg-error").textContent = "";
     _revelar("paso-datos");
 }
@@ -36,8 +38,9 @@ function _telefonoValido(texto) {   // devuelve los 10 dígitos o null
 
 // Lleva el campo inválido al área visible antes de abrir el teclado móvil.
 function _campoInvalido(idCampo, mensaje) {
-    $("msg-error").textContent = mensaje;
-    const campo = $(idCampo);
+    const campo = $(idCampo), ayuda = $(`${idCampo}-error`);
+    $("msg-error").textContent = "";
+    if (ayuda) ayuda.textContent = mensaje;
     campo.setAttribute("aria-invalid", "true");
     campo.scrollIntoView({ behavior: "smooth", block: "center" });
     window.setTimeout(() => campo.focus({ preventScroll: true }), 220);
@@ -50,6 +53,8 @@ async function confirmar() {
     error.textContent = "";
     $("cli-nombre").removeAttribute("aria-invalid");
     $("cli-telefono").removeAttribute("aria-invalid");
+    if ($("cli-nombre-error")) $("cli-nombre-error").textContent = "";
+    if ($("cli-telefono-error")) $("cli-telefono-error").textContent = "";
 
     if (!_sel.hora) { error.textContent = "Elige primero la hora de tu cita."; return; }
     if (nombre.length < 2) { _campoInvalido("cli-nombre", "Escribe tu nombre."); return; }
@@ -68,11 +73,20 @@ async function confirmar() {
         mostrarListo(cita);
     } catch (e) {
         if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
-        else error.textContent = e.message;
+        else error.textContent = _mensajeErrorReserva(e);
     } finally {
         boton.disabled = false;
         boton.textContent = "Confirmar cita";
     }
+}
+
+function _mensajeErrorReserva(e) {
+    const m = e && e.message ? e.message : "";
+    if (/sin conexi[oó]n|fetch|network/i.test(m)) return "No pudimos conectar con el servidor. Revisa tu internet e inténtalo de nuevo.";
+    if (/no est[aá] disponible|ocupad/i.test(m)) return "Ese horario acaba de ocuparse. Elige otra hora disponible.";
+    if (/429|demasiados intentos/i.test(m)) return "Hiciste varios intentos seguidos. Espera un minuto y vuelve a intentarlo.";
+    if (/500|error interno/i.test(m)) return "El servicio tiene problemas por el momento. Inténtalo de nuevo en unos minutos.";
+    return "No pudimos confirmar tu cita. Revisa tus datos o contacta al negocio.";
 }
 
 // Alguien tomó la hora mientras el cliente llenaba sus datos: se recargan las horas y elige otra.
