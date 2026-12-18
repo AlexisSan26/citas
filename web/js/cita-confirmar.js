@@ -84,6 +84,9 @@ function _mensajeErrorReserva(e) {
     const m = e && e.message ? e.message : "";
     if (/sin conexi[oó]n|fetch|network/i.test(m)) return "No pudimos conectar con el servidor. Revisa tu internet e inténtalo de nuevo.";
     if (/no est[aá] disponible|ocupad/i.test(m)) return "Ese horario acaba de ocuparse. Elige otra hora disponible.";
+    if (/ya tienes \\d+ citas próximas|máximo de citas/i.test(m)) return "Ya tienes el máximo de citas próximas permitido. Cancela una desde «Mis citas» para reservar otra.";
+    if (/bloqueado|no puede agendar/i.test(m)) return "Este número no puede reservar con este negocio. Comunícate directamente con el negocio.";
+    if (/servicio no está disponible/i.test(m)) return "Ese servicio ya no está disponible con la persona seleccionada. Elige otro servicio o profesional.";
     if (/429|demasiados intentos/i.test(m)) return "Hiciste varios intentos seguidos. Espera un minuto y vuelve a intentarlo.";
     if (/500|error interno/i.test(m)) return "El servicio tiene problemas por el momento. Inténtalo de nuevo en unos minutos.";
     return "No pudimos confirmar tu cita. Revisa tus datos o contacta al negocio.";
