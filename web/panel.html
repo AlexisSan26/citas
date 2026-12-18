@@ -144,8 +144,8 @@
             <h6 class="fw-bold">2. ¿Cuánto tiempo?</h6>
             <div class="bloq-tipos mb-3">
                 <button type="button" class="bloq-tipo activo" data-tipo="horas" onclick="elegirTipoBloqueo('horas')">⏰<span>Unas horas</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="dia" onclick="elegirTipoBloqueo('dia')">📅<span>Todo un día</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="varios" onclick="elegirTipoBloqueo('varios')">🌴<span>Varios días</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="dia" onclick="elegirTipoBloqueo('dia')"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Todo un día</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="varios" onclick="elegirTipoBloqueo('varios')"><i class="bi bi-tree" aria-hidden="true"></i><span>Varios días</span></button>
             </div>
 
             <h6 class="fw-bold">3. ¿Cuándo?</h6>
@@ -192,7 +192,7 @@
             <p class="mb-2">Tus clientes agendan aquí:</p>
             <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly onclick="this.select()">
             <button class="btn btn-dark w-100 mb-2" onclick="copiarEnlace()">Copiar enlace</button>
-            <a id="enlace-wa" class="btn btn-success w-100 mb-3" target="_blank" rel="noopener">💬 Compartir por WhatsApp</a>
+            <a id="enlace-wa" class="btn btn-success w-100 mb-3" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Compartir por WhatsApp</a>
             <div id="enlace-qr" class="enlace-qr mb-3"></div>
             <button class="btn btn-outline-dark w-100" onclick="descargarQR()">Descargar QR</button>
         </div>
@@ -210,9 +210,9 @@
         </div>
         <div class="ap-forma">
         <div class="pestanas mb-3" role="tablist" aria-label="Secciones de apariencia">
-            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" onclick="verSeccionAp('datos')">📝 Tus datos</button>
-            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" onclick="verSeccionAp('diseno')">🎨 Diseño</button>
-            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" onclick="verSeccionAp('imagenes')">🖼️ Imágenes</button>
+            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" onclick="verSeccionAp('datos')"><i class="bi bi-card-text" aria-hidden="true"></i> Tus datos</button>
+            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" onclick="verSeccionAp('diseno')"><i class="bi bi-palette" aria-hidden="true"></i> Diseño</button>
+            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" onclick="verSeccionAp('imagenes')"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
         </div>
         <div class="card p-3 ap-seccion" id="ap-sec-datos">
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
@@ -335,7 +335,7 @@
         <h5 class="fw-bold mb-2" id="avi-titulo">Avisar al cliente</h5>
         <p class="small text-muted mb-3" id="avi-texto"></p>
         <a id="avi-enlace" class="btn btn-success w-100 mb-2" target="_blank" rel="noopener"
-           onclick="cerrarModal('modal-avisar')">💬 Avisar por WhatsApp</a>
+           onclick="cerrarModal('modal-avisar')"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar por WhatsApp</a>
         <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-avisar')">Ahora no</button>
     </div>
 </div>
@@ -351,7 +351,7 @@
 
 <div id="modal-pwd" class="modal-fondo">
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="pwd-titulo" tabindex="-1">
-        <h5 class="fw-bold mb-3" id="pwd-titulo">🔑 Cambiar contraseña</h5>
+        <h5 class="fw-bold mb-3" id="pwd-titulo"><i class="bi bi-key" aria-hidden="true"></i> Cambiar contraseña</h5>
         <input type="password" id="pwd-actual" aria-label="Contraseña actual" class="form-control mb-2" placeholder="Contraseña actual" autocomplete="current-password">
         <input type="password" id="pwd-nueva" aria-label="Contraseña nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 8 caracteres)" autocomplete="new-password">
         <input type="password" id="pwd-repetir" aria-label="Repite la contraseña nueva" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
