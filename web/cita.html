@@ -77,10 +77,13 @@
             <h2><span class="num">5</span> Tus datos</h2>
             <div class="caja">
                 <div id="resumen" class="resumen"></div>
+                <p id="resumen-aviso" class="resumen-aviso">Revisa los datos de tu cita antes de confirmar.</p>
                 <label for="cli-nombre">Tu nombre</label>
-                <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" placeholder="Nombre y apellido">
+                <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" placeholder="Nombre y apellido" aria-describedby="cli-nombre-error">
+                <small id="cli-nombre-error" class="campo-error" aria-live="polite"></small>
                 <label for="cli-telefono">Tu WhatsApp (10 dígitos)</label>
-                <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="228 123 4567">
+                <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="228 123 4567" aria-describedby="cli-telefono-error">
+                <small id="cli-telefono-error" class="campo-error" aria-live="polite"></small>
                 <div class="campo-extra" aria-hidden="true">
                     <label for="cli-extra">Déjalo vacío</label>
                     <input type="text" id="cli-extra" tabindex="-1" autocomplete="off">
