@@ -102,9 +102,9 @@ function _editorHorario(clave) {
     const t = _turnos(clave);
     const descansos = t.slice(1).map((_, i) => `
         <div class="hor-fila hor-descanso">
-            ${_campoHora(clave, i, "fin", "🍽️ Descansa de")}
+            ${_campoHora(clave, i, "fin", "Descansa de")}
             ${_campoHora(clave, i + 1, "ini", "Regresa a las")}
-            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Quitar descanso" onclick="quitarDescanso('${clave}', ${i})">✕</button>
+            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Quitar descanso" onclick="quitarDescanso('${clave}', ${i})"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>`).join("");
     return `
         <div class="hor-fila">
