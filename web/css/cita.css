@@ -229,3 +229,8 @@ a.opcion { text-decoration: none; }
 
 .resumen-aviso{margin:.7rem 0 1rem;color:var(--suave);font-size:.86rem;line-height:1.45}.campo-error{display:block;margin:.2rem 0 .45rem;color:var(--rojo);font-size:.82rem}input[aria-invalid="true"]{border-color:var(--rojo)!important}#msg-error:empty{display:none}
 
+@media(max-width:480px){
+ #portada{max-height:180px}
+ #logo{width:68px;height:68px}
+ #cabecera{padding-bottom:1.5rem}
+}
