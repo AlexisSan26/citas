@@ -16,6 +16,7 @@ async function abrirAgenda() {
     const campo = document.getElementById("agenda-fecha");
     if (!campo.value) campo.value = hoyMX();
     await _llenarPrestadoresAgenda();
+    cargarOnboarding();
     cargarAgenda();
 }
 
@@ -28,6 +29,21 @@ async function _llenarPrestadoresAgenda() {
             `<option value="${p.id}">${esc(p.nombre)}${p.activo ? "" : " (inactivo)"}</option>`).join("");
         sel.value = elegido;
     } catch (e) { /* el filtro es opcional: la agenda se carga igual */ }
+}
+
+
+let _onboardingReq=0;
+async function cargarOnboarding(){
+ const panel=document.getElementById("onboarding-panel");if(!panel)return;const req=++_onboardingReq;
+ try{
+  const [servicios,prestadores,apariencia]=await Promise.all([api("/panel/servicios"),api("/panel/prestadores"),api("/panel/apariencia")]);
+  const activos=prestadores.filter(p=>p.activo),horarios=await Promise.all(activos.map(p=>api(`/panel/prestadores/${p.id}/horarios`)));
+  if(req!==_onboardingReq)return;
+  const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")));
+  const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-scissors"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&horarios.length===activos.length&&horarios.every(h=>Array.isArray(h)&&h.length),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"}];
+  const done=tasks.filter(x=>x.ok).length;if(done===4){panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 4";
+  document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" onclick="irA('${x.dest}')">Configurar</button>`}</div>`).join("");
+ }catch(e){if(req!==_onboardingReq)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" onclick="cargarOnboarding()">Reintentar</button></div>'}
 }
 
 // Tira de días tocable: desde ayer hasta dos semanas después (la usa también la ventana de nueva cita).
@@ -79,12 +95,9 @@ function _htmlAgenda(fecha, citas) {
     const activas = citas.filter(c => c.estado === "activa").length;
     const completadas = citas.filter(c => c.estado === "completada").length;
     const noLlegaron = citas.filter(c => c.estado === "no_llego").length;
-    const cabecera = `<div class="agenda-fecha-label">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))}</div>
-        <div class="agenda-resumen" aria-label="Resumen de citas del día">
-            <div class="agenda-metrica"><strong>${activas}</strong><span>Por atender</span></div>
-            <div class="agenda-metrica"><strong>${completadas}</strong><span>Completadas</span></div>
-            <div class="agenda-metrica"><strong>${noLlegaron}</strong><span>No llegaron</span></div>
-        </div>`;
+    const ahora=new Date().toLocaleTimeString("en-GB",{timeZone:"America/Mexico_City",hour:"2-digit",minute:"2-digit",hour12:false});
+    const siguiente=citas.filter(c=>c.estado==="activa"&&(fecha!==hoyMX()||c.hora_inicio>=ahora)).sort((a,b)=>a.hora_inicio.localeCompare(b.hora_inicio))[0];
+    const cabecera = `<div class="agenda-fecha-label">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))}</div><div class="agenda-resumen" aria-label="Resumen de citas del día"><div class="agenda-metrica"><strong>${activas}</strong><span>Por atender</span></div><div class="agenda-metrica"><strong>${completadas}</strong><span>Completadas</span></div><div class="agenda-metrica"><strong>${noLlegaron}</strong><span>No llegaron</span></div></div>${siguiente?`<div class="agenda-siguiente"><i class="bi bi-clock-history" aria-hidden="true"></i><span><small>Siguiente cita</small><strong>${_hora12Cita(siguiente.hora_inicio)} · ${esc(siguiente.cliente_nombre)}</strong></span></div>`:""}`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
 
     return cabecera + citas.map(c => {
@@ -93,15 +106,15 @@ function _htmlAgenda(fecha, citas) {
         // A la vista solo lo de diario; lo que se usa poco (y lo que borra) queda detrás de «Más».
         const acciones = c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
-                ${tel ? `<a class="btn btn-success btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
-                <button class="btn btn-outline-success btn-sm" onclick="completarCita(${c.id})">✓ Completada</button>
-                <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" onclick="verMasCita(this)">Más ▾</button>
+                ${tel ? `<a class="btn btn-success btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
+                <button class="btn btn-outline-success btn-sm" onclick="completarCita(${c.id})"><i class="bi bi-check2-circle" aria-hidden="true"></i> Completada</button>
+                <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" onclick="verMasCita(this)"><i class="bi bi-three-dots" aria-hidden="true"></i> Más</button>
             </div>
             <div class="acciones acciones-mas oculto">
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
                 <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar cita</button>
-                ${tel ? `<button class="btn btn-outline-secondary btn-sm" onclick="bloquearDesdeCita(${c.id})">🚫 Bloquear número</button>` : ""}
+                ${tel ? `<button class="btn btn-outline-secondary btn-sm" onclick="bloquearDesdeCita(${c.id})"><i class="bi bi-shield-lock" aria-hidden="true"></i> Bloquear número</button>` : ""}
             </div>`;
         return `
         <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
@@ -110,7 +123,7 @@ function _htmlAgenda(fecha, citas) {
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
-                    ${tel ? `<div class="tarjeta-detalle">📞 <a href="tel:+52${tel}">${telVisible}</a></div>` : ""}
+                    ${tel ? `<div class="tarjeta-detalle"><i class="bi bi-telephone" aria-hidden="true"></i> <a href="tel:+52${tel}">${telVisible}</a></div>` : ""}
                 </div>
                 <span class="chip chip-${esc(c.estado)}">${esc(ETIQUETA_ESTADO[c.estado] || c.estado)}</span>
             </div>${acciones}
@@ -157,7 +170,7 @@ async function cambiarEstadoCita(id, estado) {
 function verMasCita(boton) {
     const abierto = !boton.closest(".tarjeta").querySelector(".acciones-mas").classList.toggle("oculto");
     boton.setAttribute("aria-expanded", abierto);
-    boton.textContent = abierto ? "Menos ▴" : "Más ▾";
+    boton.innerHTML = abierto ? '<i class="bi bi-chevron-up" aria-hidden="true"></i> Menos' : '<i class="bi bi-three-dots" aria-hidden="true"></i> Más';
 }
 
 function completarCita(id) {
