@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Agenda Ya · Agenda en línea para barberías, salones, consultorios y negocios que trabajan con citas</title>
+    <title>Agenda Ya · Agenda en línea para negocios que trabajan con citas</title>
     <meta name="description" content="Tus clientes agendan solos desde un enlace, con tu nombre y tus colores. Tú ves todo en el celular y recuerdas las citas por WhatsApp con un toque.">
     <meta name="theme-color" content="#16181d">
     <meta property="og:title" content="Agenda Ya · Que tus clientes agenden solos">
-    <meta property="og:description" content="Agenda en línea para barberías y salones de uñas. Tu propia página, tu panel en el celular y recordatorios por WhatsApp.">
+    <meta property="og:description" content="Agenda en línea para barberías, salones, estudios, consultorios y negocios que trabajan con citas. Página de reservas, panel y recordatorios por WhatsApp.">
     <meta property="og:type" content="website">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,7 +53,7 @@
         .boton.verde { background: var(--verde); border-color: var(--verde); }
         .boton:active { transform: translateY(1px); }
 
-        /* Franja de barbero */
+        /* Identidad visual */
         .polo {
             height: 12px;
             background: linear-gradient(90deg, #10243f, #2458a6 55%, #60a5fa);
@@ -114,12 +114,29 @@
         footer { padding: 2rem 0 3rem; color: var(--suave); font-size: .92rem; }
         footer .fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
     </style>
+<style>
+
+/* Identidad comercial Corporativo Premium Azul */
+.boton{border-color:var(--azul)}
+.boton.verde{background:var(--azul);border-color:var(--azul)}
+.boton.claro{color:var(--azul);border-color:#b8c9e0}
+.tel-cab{background:#10243f}
+.tel-opcion.sel{border-color:var(--azul);background:#eaf1ff}
+.tel-horas .sel{background:var(--azul);border-color:var(--azul)}
+.paso{border:1px solid var(--linea);box-shadow:0 8px 24px rgba(24,48,82,.055)}
+.cosa{border-color:var(--linea);box-shadow:0 5px 18px rgba(24,48,82,.035)}
+.oscuro{background:#10243f}
+.oscuro .boton.verde{background:#2458a6;border-color:#2458a6}
+details{border-color:var(--linea)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.boton:active{transform:none}}
+
+</style>
 </head>
 <body>
 
 <div class="contenedor">
     <header class="barra">
-        <a class="marca" href="/">✂️ Agenda Ya</a>
+        <a class="marca" href="/">Agenda Ya</a>
         <a class="boton verde" data-wa href="#" hidden>Pedir informes</a>
     </header>
 </div>
@@ -129,7 +146,7 @@
     <div class="contenedor portada">
         <div>
             <h1>Que tus clientes <em>agenden solos</em>. Tú solo atiendes.</h1>
-            <p>Agenda en línea para barberías y salones de uñas. Tu propia página, con tu nombre y tus colores. Tus clientes reservan desde el celular y tú organizas el día desde un solo lugar.</p>
+            <p>Agenda en línea para barberías, salones de belleza, estudios, consultorios y otros negocios que trabajan con citas. Tus clientes reservan desde el celular y tú organizas el día desde un solo lugar.</p>
             <div class="acciones">
                 <a class="boton verde" data-wa href="#" hidden>Quiero mi agenda</a>
                 <a class="boton claro" href="/elfilo">Ver un ejemplo</a>
@@ -156,7 +173,7 @@
             <div class="pasos">
                 <div class="paso"><h3>Te la dejamos lista</h3><p>Ponemos tus servicios, tus precios, tus horarios y los colores de tu negocio.</p></div>
                 <div class="paso"><h3>Compartes tu enlace</h3><p>Lo pones en tu Instagram y en tu WhatsApp, o imprimes tu código QR para el local.</p></div>
-                <div class="paso"><h3>Tus clientes agendan</h3><p>Eligen servicio, barbero, día y hora. Solo ven los horarios libres, así que nunca se encima nadie.</p></div>
+                <div class="paso"><h3>Tus clientes agendan</h3><p>Eligen servicio, profesional, día y hora. Solo ven los horarios disponibles según tu configuración.</p></div>
             </div>
         </div>
     </section>
@@ -192,7 +209,7 @@
     <section>
         <div class="contenedor">
             <h2>Precio</h2>
-            <p class="intro">Un pago único por dejarte todo listo y una mensualidad baja. Escríbenos y te decimos el precio de lanzamiento para tu negocio.</p>
+            <p class="intro">Conoce el costo de configuración inicial y la mensualidad. Escríbenos y te compartimos la información vigente para tu negocio.</p>
             <div class="acciones">
                 <a class="boton verde" data-wa href="#" hidden>Preguntar el precio</a>
             </div>
@@ -236,18 +253,3 @@
 </script>
 </body>
 </html>
-<style>
-/* Identidad comercial Corporativo Premium Azul */
-.boton{border-color:var(--azul)}
-.boton.verde{background:var(--azul);border-color:var(--azul)}
-.boton.claro{color:var(--azul);border-color:#b8c9e0}
-.tel-cab{background:#10243f}
-.tel-opcion.sel{border-color:var(--azul);background:#eaf1ff}
-.tel-horas .sel{background:var(--azul);border-color:var(--azul)}
-.paso{border:1px solid var(--linea);box-shadow:0 8px 24px rgba(24,48,82,.055)}
-.cosa{border-color:var(--linea);box-shadow:0 5px 18px rgba(24,48,82,.035)}
-.oscuro{background:#10243f}
-.oscuro .boton.verde{background:#2458a6;border-color:#2458a6}
-details{border-color:var(--linea)}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.boton:active{transform:none}}
-</style>
