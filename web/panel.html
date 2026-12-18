@@ -19,7 +19,7 @@
 <!-- ───────── Login ───────── -->
 <div id="pantalla-login" class="login-fondo">
     <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
-        <h3 class="text-center fw-bold mb-1">✂️ Agenda Ya</h3>
+        <h3 class="text-center fw-bold mb-1"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
                 <div id="google-boton" class="d-flex justify-content-center"></div>
         <div id="google-msg" class="small text-danger text-center mt-2"></div>
@@ -35,7 +35,7 @@
 <!-- ───────── Sin conexión / suscripción vencida ───────── -->
 <div id="pantalla-error" class="login-fondo oculto">
     <div class="card shadow-lg login-card text-center" role="alert">
-        <h3 class="fw-bold mb-3">✂️ Agenda Ya</h3>
+        <h3 class="fw-bold mb-3"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p id="error-msg" class="mb-4"></p>
         <button type="button" class="btn btn-dark btn-lg w-100 mb-2" onclick="reintentarPanel()">Reintentar</button>
         <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarSesion()">Salir</button>
@@ -46,7 +46,7 @@
 <header id="barra">
     <img id="barra-logo" class="logo-panel d-none" alt="">
     <span id="titulo-pantalla">Agenda</span>
-    <button id="btn-tema-panel" type="button" onclick="alternarTemaPanel()" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><span id="tema-panel-icono" aria-hidden="true">🌙</span><span id="tema-panel-texto">Oscuro</span></button>
+    <button id="btn-tema-panel" type="button" onclick="alternarTemaPanel()" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
 </header>
 
 <div id="menu-lateral">
@@ -87,6 +87,10 @@
 
     <!-- Agenda -->
     <section id="pantalla-agenda" class="pantalla">
+        <section id="onboarding-panel" class="onboarding-panel" aria-labelledby="onboarding-titulo" hidden>
+            <div class="onboarding-cabecera"><div><span class="onboarding-etiqueta">Primeros pasos</span><h2 id="onboarding-titulo">Prepara tu agenda</h2><p>Completa estos pasos para que tus clientes puedan reservar.</p></div><span id="onboarding-progreso" class="onboarding-progreso">0 de 4</span></div>
+            <div id="onboarding-lista" class="onboarding-lista" aria-live="polite"></div>
+        </section>
         <div class="selector-dia">
             <button class="btn btn-outline-dark" onclick="moverDiaAgenda(-1)" aria-label="Día anterior">‹</button>
             <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" onchange="cargarAgenda()">
