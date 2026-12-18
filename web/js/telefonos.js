@@ -22,7 +22,7 @@ function _htmlTelefonos() {
         <div class="tarjeta">
             <div class="tarjeta-fila">
                 <div>
-                    <div class="tarjeta-titulo">📞 ${esc(_formatoTelefono(t.telefono))}</div>
+                    <div class="tarjeta-titulo"><i class="bi bi-telephone" aria-hidden="true"></i> ${esc(_formatoTelefono(t.telefono))}</div>
                     ${t.motivo ? `<div class="tarjeta-detalle">${esc(t.motivo)}</div>` : ""}
                 </div>
             </div>
