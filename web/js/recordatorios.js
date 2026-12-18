@@ -37,12 +37,12 @@ function _htmlRecordatorios(fecha, citas) {
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)}</div>
                 </div>
-                ${c.recordatorio_enviado ? '<span class="chip chip-completada">✓ Enviado</span>' : ""}
+                ${c.recordatorio_enviado ? '<span class="chip chip-completada"><i class="bi bi-check2-circle" aria-hidden="true"></i> Enviado</span>' : ""}
             </div>
             <div class="acciones">
                 <a class="btn ${c.recordatorio_enviado ? "btn-outline-success" : "btn-success"}"
                    href="${esc(c.whatsapp_url)}" target="_blank" rel="noopener"
-                   onclick="marcarEnviado(${c.id})">${c.recordatorio_enviado ? "Enviar de nuevo" : "💬 Enviar recordatorio"}</a>
+                   onclick="marcarEnviado(${c.id})">${c.recordatorio_enviado ? "Enviar de nuevo" : '<i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar recordatorio'}</a>
             </div>
         </div>`).join("");
 }
