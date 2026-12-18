@@ -141,7 +141,7 @@ function _mostrarConflictos(citas) {
     if (!citas.length) { aviso.innerHTML = ""; return; }
     aviso.innerHTML = `
         <div class="alert alert-warning">
-            <strong>⚠️ ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} dentro de ese tiempo.</strong>
+            <strong><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} dentro de ese tiempo.</strong>
             No se cancelaron. Avisa al cliente o cancélalas en la Agenda:
             <ul class="mb-0 mt-2">${citas.map(c => `
                 <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${_hora12Cita(c.hora_inicio)} ·
