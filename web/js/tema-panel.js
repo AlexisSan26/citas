@@ -8,7 +8,7 @@
         const icono = document.getElementById("tema-panel-icono");
         const texto = document.getElementById("tema-panel-texto");
         const boton = document.getElementById("btn-tema-panel");
-        if (icono) icono.textContent = elegido === "dark" ? "☀️" : "🌙";
+        if (icono) icono.className = `bi ${elegido === "dark" ? "bi-sun" : "bi-moon-stars"}`;
         if (texto) texto.textContent = elegido === "dark" ? "Claro" : "Oscuro";
         if (boton) boton.setAttribute("aria-label", elegido === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
     }
