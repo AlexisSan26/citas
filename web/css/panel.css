@@ -230,7 +230,7 @@ input, select, textarea { font-size: 16px !important; }
 .menu-cabecera>#menu-icono{display:inline-flex;align-items:center;justify-content:center;width:1.7rem;height:1.7rem;font-size:1.35rem;color:#8ce0bd}
 #barra-inferior button{gap:4px}
 #barra-inferior button>.bi{font-size:1.2rem;line-height:1}
-#barra-inferior button.activo>.bi{color:var(--emerald)}
+#barra-inferior button.activo>.bi{color:var(--azul)}
 
 
 
@@ -246,9 +246,9 @@ input, select, textarea { font-size: 16px !important; }
   --tinta:#17263b;
   --borde:#dce5f0;
   --barra:#ffffff;
-  --emerald:#2563eb;
-  --emerald-hover:#1d4ed8;
-  --emerald-soft:#eaf1ff;
+  --azul:#2563eb;
+  --azul-hover:#1d4ed8;
+  --azul-soft:#eaf1ff;
   --superficie:#ffffff;
   --superficie-2:#f7f9fd;
   --texto-secundario:#64748b;
@@ -313,9 +313,9 @@ body[data-theme="dark"]{
   --tinta:#e7eef8;
   --borde:#29384d;
   --barra:#111d2e;
-  --emerald:#60a5fa;
-  --emerald-hover:#3b82f6;
-  --emerald-soft:#1c3150;
+  --azul:#60a5fa;
+  --azul-hover:#3b82f6;
+  --azul-soft:#1c3150;
   --superficie:#152238;
   --superficie-2:#1b2b43;
   --texto-secundario:#a7b6ca;
