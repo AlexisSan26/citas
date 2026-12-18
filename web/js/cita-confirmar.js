@@ -92,6 +92,15 @@ function _mensajeErrorReserva(e) {
     return "No pudimos confirmar tu cita. Revisa tus datos o contacta al negocio.";
 }
 
+// Al corregir un campo, limpia su aviso sin esperar otro intento de envío.
+document.querySelectorAll("#cli-nombre, #cli-telefono").forEach(campo => {
+    campo.addEventListener("input", () => {
+        campo.removeAttribute("aria-invalid");
+        const ayuda = document.getElementById(`${campo.id}-error`);
+        if (ayuda) ayuda.textContent = "";
+    });
+});
+
 // Alguien tomó la hora mientras el cliente llenaba sus datos: se recargan las horas y elige otra.
 async function _horaOcupada(mensaje) {
     _sel.hora = null;
