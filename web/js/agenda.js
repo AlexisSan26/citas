@@ -36,13 +36,14 @@ let _onboardingReq=0;
 async function cargarOnboarding(){
  const panel=document.getElementById("onboarding-panel");if(!panel)return;const req=++_onboardingReq;
  try{
-  const [servicios,prestadores,apariencia]=await Promise.all([api("/panel/servicios"),api("/panel/prestadores"),api("/panel/apariencia")]);
+  const [servicios,prestadores,apariencia,yo]=await Promise.all([api("/panel/servicios"),api("/panel/prestadores"),api("/panel/apariencia"),api("/yo")]);
   const activos=prestadores.filter(p=>p.activo),horarios=await Promise.all(activos.map(p=>api(`/panel/prestadores/${p.id}/horarios`)));
   if(req!==_onboardingReq)return;
-  const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")));
-  const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-scissors"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&horarios.length===activos.length&&horarios.every(h=>Array.isArray(h)&&h.length),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"}];
-  const done=tasks.filter(x=>x.ok).length;if(done===4){panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 4";
+  const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")||(apariencia.tema&&apariencia.tema!=="claro")));
+  const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-scissors"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&horarios.length===activos.length&&horarios.every(h=>Array.isArray(h)&&h.length),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"},{ok:!!(yo&&yo.slug),title:"Enlace de reservas",desc:"Tu enlace está disponible para compartir con tus clientes.",dest:"enlace",icon:"bi-link-45deg"}];
+  const done=tasks.filter(x=>x.ok).length;if(done===5){panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 5";
   document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" onclick="irA('${x.dest}')">Configurar</button>`}</div>`).join("");
+  if(yo&&yo.slug){const compartir=document.createElement("button");compartir.type="button";compartir.className="btn btn-outline-primary btn-sm mt-2";compartir.innerHTML='<i class="bi bi-share" aria-hidden="true"></i> Ver mi enlace y compartirlo';compartir.addEventListener("click",()=>irA("enlace"));document.getElementById("onboarding-lista").appendChild(compartir)}
  }catch(e){if(req!==_onboardingReq)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" onclick="cargarOnboarding()">Reintentar</button></div>'}
 }
 
@@ -224,7 +225,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
 function mostrarAfectadas(citas, explicacion) {
     if (!citas || !citas.length) return;
     document.getElementById("afe-titulo").textContent =
-        citas.length === 1 ? "⚠️ 1 cita afectada" : `⚠️ ${citas.length} citas afectadas`;
+        citas.length === 1 ? "1 cita afectada" : `${citas.length} citas afectadas`;
     document.getElementById("afe-texto").textContent = explicacion;
     document.getElementById("afe-lista").innerHTML = citas.map(c => `
         <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-2">
