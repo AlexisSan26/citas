@@ -14,7 +14,7 @@
 <!-- ───────── Login ───────── -->
 <div id="pantalla-login" class="login-fondo">
     <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
-        <h3 class="text-center fw-bold mb-1">🛠️ Superadmin</h3>
+        <h3 class="text-center fw-bold mb-1"><i class="bi bi-tools" aria-hidden="true"></i> Superadmin</h3>
         <p class="text-center text-muted mb-4">Agenda Ya</p>
         <input type="email" id="login-email" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
         <input type="password" id="login-pass" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
@@ -107,8 +107,8 @@
         <p id="cat-nombre" class="text-muted"></p>
 
         <div class="pestanas mb-3" role="tablist" aria-label="Qué editar">
-            <button type="button" role="tab" data-seccion="servicios" onclick="verSeccionCat('servicios')">✂️ Servicios</button>
-            <button type="button" role="tab" data-seccion="equipo" onclick="verSeccionCat('equipo')">👥 Equipo</button>
+            <button type="button" role="tab" data-seccion="servicios" onclick="verSeccionCat('servicios')"><i class="bi bi-scissors" aria-hidden="true"></i> Servicios</button>
+            <button type="button" role="tab" data-seccion="equipo" onclick="verSeccionCat('equipo')"><i class="bi bi-people" aria-hidden="true"></i> Equipo</button>
         </div>
 
         <div id="cat-sec-servicios">
