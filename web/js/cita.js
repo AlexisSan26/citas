@@ -87,15 +87,40 @@ function mostrarError(texto, reintentable = false) {
     mostrarVista("vista-error");
 }
 
+function _actualizarProgresoReserva() {
+    const pasos = {
+        "paso-servicio": [1, "Servicio"],
+        "paso-prestador": [2, "Profesional"],
+        "paso-dia": [3, "Día"],
+        "paso-hora": [4, "Hora"],
+        "paso-datos": [5, "Tus datos"],
+    };
+    const visibles = [...document.querySelectorAll("#vista-agendar > .paso")]
+        .filter(p => !p.classList.contains("oculto"));
+    const actual = visibles[visibles.length - 1] || $("paso-servicio");
+    const [numero, etiqueta] = pasos[actual.id] || [1, "Servicio"];
+    const porcentaje = numero * 20;
+    const texto = $("reserva-progreso-paso");
+    const numeroTexto = $("reserva-progreso-numero");
+    const barra = $("reserva-progreso-barra");
+    const track = $("reserva-progreso-track");
+    if (texto) texto.textContent = `Paso ${numero} de 5 · ${etiqueta}`;
+    if (numeroTexto) numeroTexto.textContent = `${porcentaje}%`;
+    if (barra) barra.style.width = `${porcentaje}%`;
+    if (track) track.setAttribute("aria-valuenow", numero);
+}
+
 function _revelar(idPaso) {   // muestra un paso y baja hasta él (cómodo en el celular)
     const paso = $(idPaso);
     const estabaOculto = paso.classList.contains("oculto");
     paso.classList.remove("oculto");
+    _actualizarProgresoReserva();
     if (estabaOculto) paso.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function _ocultarPasos(...ids) {
     ids.forEach(id => $(id).classList.add("oculto"));
+    _actualizarProgresoReserva();
 }
 
 function _marcar(contenedor, elemento) {
@@ -216,6 +241,7 @@ async function iniciarPagina() {
     aplicarApariencia(_negocio);
     _pintarServicios();
     mostrarVista("vista-agendar");
+    _actualizarProgresoReserva();
     actualizarBotonMisCitas();
 }
 

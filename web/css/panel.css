@@ -449,3 +449,45 @@ body[data-theme="dark"] .modal-caja{background:var(--superficie);color:var(--tin
 body[data-theme="dark"] .form-check-label,body[data-theme="dark"] .form-label,body[data-theme="dark"] label{color:var(--tinta)}
 body[data-theme="dark"] .alert-warning{--bs-alert-bg:#44391f;--bs-alert-color:#ffe4a3;--bs-alert-border-color:#68552b}
 @media(prefers-reduced-motion:reduce){.pantalla.activa,.tarjeta,.btn{animation:none!important;transition:none!important}}
+
+
+/* Agenda Ya · Pulido final Corporativo Premium Azul */
+:root{
+  --azul-900:#10243f;--azul-800:#17365f;--azul-700:#2458a6;
+  --azul-600:#2563eb;--azul-100:#eaf1ff;--azul-50:#f4f7fd;
+}
+#contenido{padding-bottom:calc(2rem + env(safe-area-inset-bottom))}
+.pantalla.activa{animation:agenda-enter .18s ease-out}
+@keyframes agenda-enter{from{opacity:.75;transform:translateY(3px)}to{opacity:1;transform:none}}
+#menu-panel{box-shadow:8px 0 24px rgba(16,36,63,.07)}
+.menu-item{min-height:46px}
+.menu-item:focus-visible,#barra-inferior button:focus-visible{outline:3px solid #93c5fd;outline-offset:-3px}
+.tarjeta{border-radius:14px}
+.tarjeta-hora{color:var(--azul-800);font-size:1.2rem;font-variant-numeric:tabular-nums}
+.tarjeta-titulo{font-size:1rem}
+.acciones .btn{min-height:42px}
+.form-control,.form-select{min-height:48px}
+.btn{min-height:44px}
+.dia-ficha{min-height:64px}
+.ficha,.hor-chip{min-height:48px}
+.bloq-tipo{min-height:76px}
+#barra-inferior button{min-height:60px}
+#barra-inferior button>.bi{font-size:1.22rem}
+#btn-tema-panel{min-height:42px}
+.agenda-resumen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.75rem 0 1rem}
+.agenda-metrica{min-width:0;padding:.8rem .85rem;border:1px solid var(--borde);border-radius:12px;background:var(--superficie);box-shadow:var(--sombra-suave)}
+.agenda-metrica strong{display:block;font-size:1.35rem;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--azul-800)}
+.agenda-metrica span{display:block;margin-top:.25rem;color:var(--texto-secundario);font-size:.76rem;font-weight:600}
+.agenda-fecha-label{font-weight:700;color:var(--tinta);margin:.25rem 0 .4rem}
+body[data-theme="dark"] .agenda-metrica{background:var(--superficie);border-color:var(--borde)}
+body[data-theme="dark"] .agenda-metrica strong{color:#93c5fd}
+body[data-theme="dark"] .tarjeta-hora{color:#93c5fd}
+body[data-theme="dark"] .btn:focus-visible,body[data-theme="dark"] button:focus-visible,
+body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus-visible{outline-color:#93c5fd}
+@media(max-width:420px){
+ .agenda-resumen{gap:.4rem}
+ .agenda-metrica{padding:.7rem .55rem}
+ .agenda-metrica strong{font-size:1.2rem}
+ .agenda-metrica span{font-size:.7rem}
+}
+@media(prefers-reduced-motion:reduce){.pantalla.activa{animation:none}}

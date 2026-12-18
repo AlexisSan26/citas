@@ -77,7 +77,14 @@ async function cargarAgenda() {
 
 function _htmlAgenda(fecha, citas) {
     const activas = citas.filter(c => c.estado === "activa").length;
-    const cabecera = `<div class="text-muted mb-2">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))} · ${activas} ${activas === 1 ? "cita activa" : "citas activas"}</div>`;
+    const completadas = citas.filter(c => c.estado === "completada").length;
+    const noLlegaron = citas.filter(c => c.estado === "no_llego").length;
+    const cabecera = `<div class="agenda-fecha-label">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))}</div>
+        <div class="agenda-resumen" aria-label="Resumen de citas del día">
+            <div class="agenda-metrica"><strong>${activas}</strong><span>Por atender</span></div>
+            <div class="agenda-metrica"><strong>${completadas}</strong><span>Completadas</span></div>
+            <div class="agenda-metrica"><strong>${noLlegaron}</strong><span>No llegaron</span></div>
+        </div>`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
 
     return cabecera + citas.map(c => {

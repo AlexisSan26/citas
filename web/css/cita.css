@@ -191,3 +191,41 @@ a.opcion { text-decoration: none; }
 [data-plantilla="elegante"] .opcion { border-width: 1px; padding: 1rem 1.25rem; }
 [data-plantilla="elegante"] :is(.dia, .hora, .boton, input) { border-radius: 999px; }
 [data-plantilla="elegante"] .num { background: transparent; color: var(--principal); border: 2px solid var(--principal); }
+
+/* Agenda Ya · Reserva clara, accesible y mobile-first */
+#contenido{padding-top:clamp(1rem,4vw,1.6rem);padding-bottom:2.5rem}
+#cabecera{padding-bottom:2.25rem}
+.cabecera-contenido{max-width:600px}
+#nombre{letter-spacing:-.035em}
+#mensaje{max-width:38ch;margin-inline:auto}
+.paso{scroll-margin-top:1rem}
+.paso h2{letter-spacing:-.02em}
+.num{width:1.9rem;height:1.9rem;font-size:.88rem}
+.opcion{min-height:60px;transition:border-color .16s,background-color .16s,box-shadow .16s}
+.opcion.sel{box-shadow:0 0 0 3px color-mix(in srgb,var(--principal) 14%,transparent)}
+.opcion:focus-visible,.dia:focus-visible,.hora:focus-visible{outline:3px solid var(--principal);outline-offset:3px}
+.dia{min-width:64px;min-height:68px}
+.hora{min-height:52px;padding:.8rem .35rem;font-variant-numeric:tabular-nums}
+.hora.ocupada{opacity:.48;background:color-mix(in srgb,var(--tarjeta) 70%,var(--texto))}
+.resumen{padding:.9rem 1rem}
+.resumen div{padding:.35rem 0;align-items:flex-start}
+.resumen span:last-child{max-width:65%;overflow-wrap:anywhere}
+#resumen{border-color:color-mix(in srgb,var(--principal) 35%,var(--linea));background:color-mix(in srgb,var(--principal) 5%,var(--fondo))}
+.error{border-radius:10px}
+#msg-error:not(:empty),#rep-error:not(:empty){padding:.65rem .8rem;background:color-mix(in srgb,var(--rojo) 8%,var(--fondo));border:1px solid color-mix(in srgb,var(--rojo) 25%,var(--linea))}
+.reserva-progreso{margin:0 0 1.4rem;padding:.9rem 1rem;border:1px solid var(--linea);border-radius:14px;background:var(--tarjeta)}
+.reserva-progreso-texto{display:flex;justify-content:space-between;gap:.75rem;align-items:center;margin-bottom:.55rem;font-size:.88rem;font-weight:650}
+.reserva-progreso-texto small{font-size:.78rem;color:var(--suave);font-weight:600}
+.reserva-progreso-track{height:6px;overflow:hidden;border-radius:99px;background:var(--linea)}
+.reserva-progreso-barra{height:100%;width:20%;border-radius:inherit;background:var(--principal);transition:width .2s ease}
+.boton{transition:filter .15s,transform .15s,box-shadow .15s}
+.boton:focus-visible{outline-offset:3px}
+.boton:not(:disabled):hover{filter:brightness(.96)}
+@media(max-width:420px){
+ .horas{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hora{font-size:.92rem}
+ .caja{padding:1rem}
+}
+@media(prefers-reduced-motion:reduce){
+ .opcion,.boton,.reserva-progreso-barra{transition:none}
+}

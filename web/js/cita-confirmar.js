@@ -34,11 +34,13 @@ function _telefonoValido(texto) {   // devuelve los 10 dígitos o null
     return d.length === 10 ? d : null;
 }
 
-// Marca el campo con error y le pasa el cursor: en el celular el mensaje queda debajo del teclado y no se ve qué falló.
+// Lleva el campo inválido al área visible antes de abrir el teclado móvil.
 function _campoInvalido(idCampo, mensaje) {
     $("msg-error").textContent = mensaje;
-    $(idCampo).setAttribute("aria-invalid", "true");
-    $(idCampo).focus();
+    const campo = $(idCampo);
+    campo.setAttribute("aria-invalid", "true");
+    campo.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => campo.focus({ preventScroll: true }), 220);
 }
 
 async function confirmar() {

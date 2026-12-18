@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Agenda Ya · Agenda en línea para barberías y salones de uñas</title>
+    <title>Agenda Ya · Agenda en línea para barberías, salones, consultorios y negocios que trabajan con citas</title>
     <meta name="description" content="Tus clientes agendan solos desde un enlace, con tu nombre y tus colores. Tú ves todo en el celular y recuerdas las citas por WhatsApp con un toque.">
     <meta name="theme-color" content="#16181d">
     <meta property="og:title" content="Agenda Ya · Que tus clientes agenden solos">
@@ -14,14 +14,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --tinta: #16181d;
+            --tinta: #17263b;
             --suave: #5b6270;
-            --fondo: #f7f6f2;
+            --fondo: #f3f6fb;
             --blanco: #ffffff;
-            --linea: #e3e1da;
+            --linea: #dce5f0;
             --rojo: #d1342f;
-            --azul: #1f4fbf;
-            --verde: #1f9d55;
+            --azul: #2458a6;
+            --verde: #2458a6;
             color-scheme: light;
         }
         *, *::before, *::after { box-sizing: border-box; }
@@ -47,7 +47,7 @@
         .boton {
             display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
             min-height: 52px; padding: .8rem 1.4rem; border-radius: 999px; border: 2px solid var(--tinta);
-            background: var(--tinta); color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; cursor: pointer;
+            background: var(--azul); color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; cursor: pointer;
         }
         .boton.claro { background: transparent; color: var(--tinta); }
         .boton.verde { background: var(--verde); border-color: var(--verde); }
@@ -56,13 +56,13 @@
         /* Franja de barbero */
         .polo {
             height: 12px;
-            background: repeating-linear-gradient(135deg, var(--rojo) 0 14px, #fff 14px 28px, var(--azul) 28px 42px, #fff 42px 56px);
+            background: linear-gradient(90deg, #10243f, #2458a6 55%, #60a5fa);
         }
 
         /* Portada */
         .portada { display: grid; gap: 2.5rem; padding: 2.5rem 0 3.5rem; align-items: center; }
         .portada h1 { font-size: clamp(2.4rem, 9vw, 4.2rem); font-weight: 800; }
-        .portada h1 em { font-style: normal; background: linear-gradient(transparent 62%, #ffd84d 62%); }
+        .portada h1 em { font-style: normal; background: linear-gradient(transparent 68%, #dbeafe 68%); }
         .portada p { font-size: 1.15rem; color: var(--suave); max-width: 34ch; margin: 1rem 0 1.6rem; }
         .acciones { display: flex; flex-wrap: wrap; gap: .75rem; }
         @media (min-width: 860px) { .portada { grid-template-columns: 1.15fr .85fr; padding: 4rem 0 5rem; } }
@@ -91,7 +91,7 @@
         .paso { background: var(--blanco); border: 2px solid var(--tinta); border-radius: 20px; padding: 1.4rem; counter-increment: paso; }
         .paso::before {
             content: counter(paso); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; margin-bottom: .8rem;
-            background: #ffd84d; border: 2px solid var(--tinta); border-radius: 50%; font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 1.2rem;
+            background: #eaf1ff; border: 1px solid #b8c9e0; border-radius: 50%; font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 1.2rem;
         }
         .paso h3 { font-size: 1.3rem; margin-bottom: .35rem; }
         .paso p { margin: 0; color: var(--suave); }
@@ -101,7 +101,7 @@
         .cosa span { color: var(--suave); font-size: .97rem; }
         @media (min-width: 720px) { .pasos { grid-template-columns: repeat(3, 1fr); } .cosas { grid-template-columns: repeat(3, 1fr); } }
 
-        .oscuro { background: var(--tinta); color: #fff; border-radius: 28px; padding: 2.2rem 1.5rem; text-align: center; }
+        .oscuro { background: #10243f; color: #fff; border-radius: 28px; padding: 2.2rem 1.5rem; text-align: center; }
         .oscuro p { color: #c7cbd4; max-width: 46ch; margin: .6rem auto 1.5rem; }
         .oscuro .boton { background: #fff; color: var(--tinta); border-color: #fff; }
         .oscuro .boton.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
@@ -129,7 +129,7 @@
     <div class="contenedor portada">
         <div>
             <h1>Que tus clientes <em>agenden solos</em>. Tú solo atiendes.</h1>
-            <p>Agenda en línea para barberías y salones de uñas. Tu propia página, con tu nombre y tus colores, y tu agenda en el celular.</p>
+            <p>Agenda en línea para barberías y salones de uñas. Tu propia página, con tu nombre y tus colores. Tus clientes reservan desde el celular y tú organizas el día desde un solo lugar.</p>
             <div class="acciones">
                 <a class="boton verde" data-wa href="#" hidden>Quiero mi agenda</a>
                 <a class="boton claro" href="/elfilo">Ver un ejemplo</a>
@@ -164,14 +164,14 @@
     <section>
         <div class="contenedor">
             <h2>Lo que incluye</h2>
-            <p class="intro">Pensado para negocios que ya atienden por WhatsApp y quieren dejar de contestar “¿a qué hora tienes?”.</p>
+            <p class="intro">Pensado para negocios que trabajan con citas y quieren reducir mensajes, ordenar horarios y ofrecer una reserva sencilla desde cualquier celular.</p>
             <div class="cosas">
                 <div class="cosa"><b>Tu propia página</b><span>Con el nombre, el logo y los colores de tu negocio. Se ve bien en cualquier celular.</span></div>
                 <div class="cosa"><b>Solo horas libres</b><span>Tus clientes ven lo que de verdad está disponible, según tu horario y tus bloqueos.</span></div>
                 <div class="cosa"><b>Cancelar o cambiar la hora</b><span>Cada cita trae su enlace: el cliente la mueve solo, sin escribirte.</span></div>
                 <div class="cosa"><b>Recordatorios por WhatsApp</b><span>Un toque y se abre el chat con el mensaje ya escrito para tu cliente.</span></div>
                 <div class="cosa"><b>Tu agenda en el celular</b><span>Mira tus citas del día, anota al cliente que llega sin cita y marca quién no llegó.</span></div>
-                <div class="cosa"><b>Varios barberos</b><span>Cada quien con su horario y sus servicios. El cliente elige con quién.</span></div>
+                <div class="cosa"><b>Equipo y horarios</b><span>Cada profesional puede tener sus servicios y disponibilidad. El cliente elige con quién reservar.</span></div>
             </div>
         </div>
     </section>
@@ -206,7 +206,7 @@
             <details><summary>¿Yo tengo que saber de computadoras?</summary><p>No. Nosotros dejamos la agenda configurada, y después tú cambias tus horarios, servicios y precios desde el celular.</p></details>
             <details><summary>¿Qué pasa si un cliente no puede ir?</summary><p>Cancela o cambia su hora con el enlace de su cita, y esa hora vuelve a quedar libre para otra persona.</p></details>
             <details><summary>¿Se mandan los recordatorios solos?</summary><p>Por ahora tú das el toque: te mostramos la lista del día y, con un botón por cliente, se abre WhatsApp con el mensaje ya escrito.</p></details>
-            <details><summary>¿Para qué negocios sirve?</summary><p>Para barberías y salones de uñas, y también para cualquier negocio que atienda con cita.</p></details>
+            <details><summary>¿Para qué negocios sirve?</summary><p>Para barberías, salones de uñas, estudios de belleza, consultorios y otros negocios que atienden con cita.</p></details>
         </div>
     </section>
 </main>
@@ -236,3 +236,18 @@
 </script>
 </body>
 </html>
+<style>
+/* Identidad comercial Corporativo Premium Azul */
+.boton{border-color:var(--azul)}
+.boton.verde{background:var(--azul);border-color:var(--azul)}
+.boton.claro{color:var(--azul);border-color:#b8c9e0}
+.tel-cab{background:#10243f}
+.tel-opcion.sel{border-color:var(--azul);background:#eaf1ff}
+.tel-horas .sel{background:var(--azul);border-color:var(--azul)}
+.paso{border:1px solid var(--linea);box-shadow:0 8px 24px rgba(24,48,82,.055)}
+.cosa{border-color:var(--linea);box-shadow:0 5px 18px rgba(24,48,82,.035)}
+.oscuro{background:#10243f}
+.oscuro .boton.verde{background:#2458a6;border-color:#2458a6}
+details{border-color:var(--linea)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.boton:active{transform:none}}
+</style>
