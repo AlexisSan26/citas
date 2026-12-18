@@ -213,11 +213,7 @@ a.opcion { text-decoration: none; }
 #resumen{border-color:color-mix(in srgb,var(--principal) 35%,var(--linea));background:color-mix(in srgb,var(--principal) 5%,var(--fondo))}
 .error{border-radius:10px}
 #msg-error:not(:empty),#rep-error:not(:empty){padding:.65rem .8rem;background:color-mix(in srgb,var(--rojo) 8%,var(--fondo));border:1px solid color-mix(in srgb,var(--rojo) 25%,var(--linea))}
-.reserva-progreso{margin:0 0 1.4rem;padding:.9rem 1rem;border:1px solid var(--linea);border-radius:14px;background:var(--tarjeta)}
-.reserva-progreso-texto{display:flex;justify-content:space-between;gap:.75rem;align-items:center;margin-bottom:.55rem;font-size:.88rem;font-weight:650}
-.reserva-progreso-texto small{font-size:.78rem;color:var(--suave);font-weight:600}
-.reserva-progreso-track{height:6px;overflow:hidden;border-radius:99px;background:var(--linea)}
-.reserva-progreso-barra{height:100%;width:20%;border-radius:inherit;background:var(--principal);transition:width .2s ease}
+
 .boton{transition:filter .15s,transform .15s,box-shadow .15s}
 .boton:focus-visible{outline-offset:3px}
 .boton:not(:disabled):hover{filter:brightness(.96)}
@@ -227,9 +223,9 @@ a.opcion { text-decoration: none; }
  .caja{padding:1rem}
 }
 @media(prefers-reduced-motion:reduce){
- .opcion,.boton,.reserva-progreso-barra{transition:none}
+ .opcion,.boton{transition:none}
 }
 
-.contacto-direccion{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.4rem .55rem;max-width:100%;padding:.55rem .75rem;border:1px solid var(--linea);border-radius:12px;font-size:.88rem}.contacto-direccion span{overflow-wrap:anywhere}.contacto-direccion a{min-height:32px;padding:.25rem .5rem;font-size:.8rem}
+
 .resumen-aviso{margin:.7rem 0 1rem;color:var(--suave);font-size:.86rem;line-height:1.45}.campo-error{display:block;margin:.2rem 0 .45rem;color:var(--rojo);font-size:.82rem}input[aria-invalid="true"]{border-color:var(--rojo)!important}#msg-error:empty{display:none}
-@media(max-width:420px){.contacto-direccion{justify-content:flex-start;text-align:left}.contacto-direccion span{flex:1 1 100%}}
+@media(max-width:420px){}
