@@ -35,7 +35,7 @@ function _htmlPrestadores() {
                 ${p.activo ? "" : '<span class="chip">Inactivo</span>'}
             </div>
             <div class="acciones">
-                <button class="btn btn-dark btn-sm" onclick="irAHorario(${p.id})">🕘 Horario</button>
+                <button class="btn btn-dark btn-sm" onclick="irAHorario(${p.id})"><i class="bi bi-clock" aria-hidden="true"></i> Horario</button>
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirFormPrestador(${p.id})">Editar</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="alternarPrestador(${p.id})">${p.activo ? "Desactivar" : "Activar"}</button>
             </div>
