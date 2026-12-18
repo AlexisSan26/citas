@@ -8,7 +8,7 @@ Solo usa formas (sin fuentes), así funciona igual en Windows, Mac y Linux.
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-FONDO = "#212529"
+FONDO = "#2563eb"
 BLANCO = "#ffffff"
 
 

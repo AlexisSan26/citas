@@ -28,7 +28,7 @@ async function manifiesto(env, url, slug) {
         id: `/negocio/${slug}`, name: negocio.nombre, short_name: negocio.nombre,
         description: "Panel del dueño: las citas de tu negocio",
         start_url: `/negocio/${slug}`, scope: "/", display: "standalone", orientation: "portrait",
-        background_color: "#212529", theme_color: "#212529", lang: "es-MX",
+        background_color: "#10243f", theme_color: "#10243f", lang: "es-MX",
         icons: [icono(192), icono(512), icono(512, true)],
     }), { headers: { "Content-Type": "application/manifest+json" } });
 }
