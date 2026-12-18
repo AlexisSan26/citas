@@ -192,7 +192,7 @@ function aplicarApariencia(n) {
 
     const contacto = [];
     if (n.direccion) {
-        contacto.push(`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.direccion)}" target="_blank" rel="noopener" aria-label="Cómo llegar: ${esc(n.direccion)}" title="${esc(n.direccion)}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i></a>`);
+        contacto.push(`<div class="contacto-direccion"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>${esc(n.direccion)}</span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.direccion)}" target="_blank" rel="noopener" aria-label="Cómo llegar a ${esc(n.direccion)}">Cómo llegar</a></div>`);
     }
     const instagram = (n.instagram || "").replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
     if (instagram) {
