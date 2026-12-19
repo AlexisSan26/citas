@@ -92,6 +92,11 @@ async function cargarAgenda() {
     }
 }
 
+function _citaYaEmpezo(c, fecha, ahora) {
+    const hoy = hoyMX();
+    return fecha < hoy || (fecha === hoy && c.hora_inicio < ahora);
+}
+
 function _citaYaTermino(c, fecha, ahora) {
     const hoy = hoyMX();
     return fecha < hoy || (fecha === hoy && c.hora_fin <= ahora);
@@ -100,15 +105,14 @@ function _citaYaTermino(c, fecha, ahora) {
 function _htmlAgenda(fecha, citas) {
     const ahora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false });
     const ordenadas = [...citas].sort((a, b) => {
-        const aPasada = _citaYaTermino(a, fecha, ahora);
-        const bPasada = _citaYaTermino(b, fecha, ahora);
-        return Number(aPasada) - Number(bPasada) || a.hora_inicio.localeCompare(b.hora_inicio);
+        const grupo = c => _citaYaTermino(c, fecha, ahora) ? 2 : _citaYaEmpezo(c, fecha, ahora) ? 1 : 0;
+        return grupo(a) - grupo(b) || a.hora_inicio.localeCompare(b.hora_inicio);
     });
     const pendientesCierre = citas.filter(c => c.estado === "activa" && _citaYaTermino(c, fecha, ahora)).length;
     const activas = citas.filter(c => c.estado === "activa").length;
     const completadas = citas.filter(c => c.estado === "completada").length;
     const noLlegaron = citas.filter(c => c.estado === "no_llego").length;
-    const siguiente=ordenadas.find(c=>c.estado==="activa"&&!_citaYaTermino(c, fecha, ahora));
+    const siguiente=ordenadas.find(c=>c.estado==="activa"&&!_citaYaEmpezo(c, fecha, ahora));
     const cabecera = `<div class="agenda-fecha-label">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))}</div><div class="agenda-resumen" aria-label="Resumen de citas del día"><div class="agenda-metrica"><strong>${activas}</strong><span>Por atender</span></div><div class="agenda-metrica"><strong>${completadas}</strong><span>Completadas</span></div><div class="agenda-metrica"><strong>${noLlegaron}</strong><span>No llegaron</span></div><div class="agenda-metrica"><strong>${pendientesCierre}</strong><span>Pend. cierre</span></div></div>${siguiente?`<div class="agenda-siguiente"><i class="bi bi-clock-history" aria-hidden="true"></i><span><small>Siguiente cita</small><strong>${_hora12Cita(siguiente.hora_inicio)} · ${esc(siguiente.cliente_nombre)}</strong></span></div>`:""}`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
 
