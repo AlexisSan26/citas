@@ -17,6 +17,8 @@ from helpers import _auth_cache, _cache_lock, _invalidar_cache_negocio
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY no definida. Agrégala en el archivo .env o en las variables del servidor.")
+if len(SECRET_KEY) < 32:
+    logging.getLogger("auth").warning("SECRET_KEY mide menos de 32 caracteres: conviene una más larga.")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
 TZ_MX = timezone(timedelta(hours=-6))
