@@ -80,3 +80,16 @@ estaba ocupado, pero sin índice único MySQL no podía impedir dos altas concur
 Antes de ejecutar manualmente la migración, correr la consulta de prevalidación del
 archivo y resolver cualquier duplicado con una decisión explícita del propietario de
 los negocios. La migración **no está aplicada en Aiven** y no debe ejecutarse desde CI.
+
+
+## Migración 011: integridad de asignaciones prestador-servicio
+
+La migración `db/migraciones/011_integridad_multi_tenant_asignaciones.sql` agrega
+`negocio_id` a `prestador_servicios` y dos claves foráneas compuestas. MySQL podrá
+impedir que una relación conecte un prestador de un negocio con un servicio de otro,
+incluso si la escritura no pasa por la API.
+
+La migración **está pendiente de aplicación manual en Aiven**. Ejecutar primero la
+prevalidación incluida en el SQL; debe devolver cero filas. Si hay relaciones cruzadas,
+resolverlas manualmente antes de continuar. No se eliminan ni reasignan datos
+automáticamente. CI no ejecuta migraciones contra Aiven.
