@@ -1289,3 +1289,10 @@ En paralelo, `web/_headers` podrá aplicar la política apropiada a los HTML est
 ### Estado
 
 Hallazgo documentado; no se implementó helper, no se modificaron las Functions ni `web/_headers`, y no se tocó Cloudflare. La fuente oficial consultada es Cloudflare Pages Docs, “Headers”, actualizada el 16-dic-2026: https://developers.cloudflare.com/pages/configuration/headers/.
+
+
+## 52. Validación de cambios de estilo y modales para CSP
+
+Se eliminaron los últimos usos de `element.style.display` en la apertura/cierre de modales de panel y superadmin; el estado visual ahora usa `.modal-fondo.abierto`. La agenda detecta el estado con `classList.contains`. El mensaje de error de disponibilidad dejó de emitir el atributo `style` desde una plantilla JavaScript y usa `.error-horas` en la hoja CSS.
+
+Se amplió `tests/test_frontend_security.py` para impedir atributos `style` generados por cualquier módulo JS, comprobar que las páginas HTML no contengan bloques `<script>` inline y validar que los modales usen clases CSS. CI `51098571965` terminó `success`: **192 passed, 2 warnings**, sintaxis JavaScript y esquema MySQL correctos. El commit validado fue `a5c5b7149d72b83fee3f62c42abf4ebd78c189fb`; después solo se añadieron notas documentales sobre CSP/Cloudflare. Persisten estilos dinámicos de apariencia y Coloris, que explican la excepción temporal de `style-src-attr` en la matriz candidata.
