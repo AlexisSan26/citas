@@ -140,3 +140,23 @@ No se agregó HSTS desde la aplicación ni CSP global: HSTS debe establecerse en
 La suite de CI comprueba que el preflight CORS desde un origen permitido devuelve el origen exacto configurado y que un origen no permitido recibe rechazo sin `Access-Control-Allow-Origin`. También comprueba que las respuestas normales y 404 de FastAPI incluyen las cabeceras defensivas descritas arriba. El run `51065466309` terminó con **151 pruebas aprobadas y 2 advertencias**.
 
 Estas pruebas se ejecutan contra la configuración aislada de CI. Antes de integrar, todavía debe verificarse la lista de orígenes de producción y comprobarse el comportamiento de las Pages Functions y dominios públicos desde navegador. CSP/HSTS permanecen pendientes de una evaluación de compatibilidad y HTTPS; no se deben activar a ciegas.
+
+
+## Enlaces públicos de cita y protección de tokens
+
+Los enlaces de «Mi cita» contienen un token aleatorio de 128 bits que funciona como
+credencial bearer. No se debe compartir públicamente: cualquier persona que obtenga
+el enlace puede consultar el resumen de la cita y, si sigue activa y no ha comenzado,
+cancelarla o reprogramarla. La API omite el teléfono del cliente.
+
+Las respuestas de la API para `/cita/{token}` se marcan como privadas, no almacenables,
+no indexables y con `Referrer-Policy: no-referrer`. La página estática `web/cita.html`
+también declara `<meta name="referrer" content="no-referrer">` para evitar que el
+token de `?t=` se propague como Referer al cargar recursos del mismo origen.
+
+**Limitación pendiente:** los tokens no tienen vencimiento ni revocación independiente
+en la base actual; los enlaces antiguos siguen permitiendo consultar el resumen. La
+política no-referrer no elimina el token de la URL ni de los registros de acceso.
+Antes de comercializar, definir retención posterior a la cita, revocación/rotación y
+minimización o saneamiento de URLs en logs. No se debe inventar un plazo de expiración
+sin definir primero el comportamiento esperado para clientes y negocios.
