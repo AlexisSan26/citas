@@ -532,3 +532,17 @@ Hallazgo adicional: el esquema base permite cascada al borrar negocio sobre tabl
 La protección de históricos estática y por FK es positiva, pero falta probar el ciclo completo de baja/retención de negocio y definir una política formal de conservación/exportación antes de ofrecer borrado de cuentas a clientes.
 
 **Verificación:** la prueba de borrado histórico quedó incluida en la suite aprobada del run `51060826561` (142 pruebas aprobadas). No se ha hecho merge ni despliegue.
+
+
+## 25. Decimoctava iteración: resiliencia del pool, errores de autenticación y archivos
+
+Se cerraron varios hallazgos de manejo de errores e integridad:
+
+- La carga y eliminación de imágenes ahora hacen rollback explícito ante fallos y registran el error en servidor. Las pruebas verifican aislamiento entre negocios y que un fallo al confirmar no deje cambios parciales.
+- La consulta pública de asignaciones ahora une prestadores, servicios y `prestador_servicios` por `negocio_id`, además de filtrar el tenant solicitado.
+- El cambio de contraseña del dueño y el restablecimiento por superadmin revierten la transacción ante errores inesperados, registran el incidente y responden con HTTP 500 genérico. Las pruebas inducen un fallo al eliminar suscripciones push y comprueban que hash, `token_version`, push y sesión previa permanezcan consistentes.
+- Cuando el pool MySQL agota sus conexiones, FastAPI responde HTTP 503 con `Retry-After: 2` en vez de dejar que la excepción `PoolError` termine como error 500 no controlado. Se añadió una prueba sobre una ruta autenticada que simula el agotamiento.
+
+El pool continúa configurado con ocho conexiones por proceso y espera hasta ocho segundos por una conexión libre. El límite total real depende del número de workers/instancias y de la cuota de Aiven; no se debe aumentar el pool sin calcular ese total. El 503 indica saturación temporal, no sustituye el monitoreo de conexiones ni la optimización de consultas.
+
+**Verificación:** el commit `04de5ce` (run `51062994759`) aprobó CI. La prueba nueva de agotamiento está en `tests/test_pool.py`; su verificación de CI corresponde al siguiente run asociado al HEAD de esta rama y debe comprobarse antes de integrar. No se ha hecho merge ni despliegue.
