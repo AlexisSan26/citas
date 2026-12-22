@@ -1501,3 +1501,12 @@ Cambio en `evolucion-profesional-agenda-ya`; CI `51113046503` terminó `success`
 ### Límites de entrada en cambio de contraseña
 
 La revisión de los modelos de autenticación detectó que `password_actual` no tenía longitud máxima, aunque las contraseñas de login y las nuevas ya estaban limitadas a 72 caracteres. Se añadió un máximo de 72 también al campo actual y atributos `maxlength` a los tres campos del formulario del panel. La suite `tests/test_auth_input_validation.py` comprueba límites inferior/superior y valores válidos en el borde. No cambia hashes existentes, política de sesiones, migraciones ni configuración externa.
+
+
+## Autenticación Google: disponibilidad del proveedor
+
+La verificación de Google distingue ahora credenciales inválidas de una indisponibilidad de transporte/proveedor. Un token rechazado continúa respondiendo 401; los errores de transporte reconocidos por google-auth responden 503 con Retry-After: 5, sin exponer el mensaje interno del proveedor. La misma política se aplica al inicio de sesión y al alta autónoma. Se añadieron pruebas HTTP para ambos endpoints que simulan GoogleAuthError y comprueban estado, cabecera y mensaje público.
+
+Este cambio evita presentar una caída temporal de Google como credencial incorrecta o como error 500 no controlado. No se reintenta automáticamente la verificación ni se crea una cuenta cuando Google no pudo validar la credencial.
+
+**Pendientes del flujo de alta autónoma:** el checkbox de aviso de privacidad sigue siendo una validación exclusivamente de navegador y no se persiste evidencia/versión de aceptación en el servidor. La apertura pública del registro permanece bloqueada hasta que se publique el aviso definitivo, se decida qué evidencia conservar y se implemente su validación del lado servidor. No se inventó texto legal ni se agregó una migración sin esa decisión. La revisión de vinculación Google/correo y el registro autónomo continúa hasta completar la matriz de casos y las pruebas de concurrencia/duplicidad.
