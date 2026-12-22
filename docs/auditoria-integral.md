@@ -197,3 +197,15 @@ Cambios en la rama:
 - Se añadió una prueba de integración que mantiene el bloqueo SQL del prestador y comprueba que guardar horarios no termina hasta liberar el bloqueo.
 
 **Verificación:** pendiente de completar GitHub Actions para el SHA actual de esta iteración. No se ejecutaron pruebas contra Aiven ni se modificó infraestructura.
+
+
+## 11. Cuarta iteración: cambios de prestador y reservas concurrentes
+
+La revisión de los endpoints de administración detectó que editar un prestador (nombre, estado activo y servicios asignados) todavía no adquiría el bloqueo de fila que utilizan las reservas. Si el propietario desactivaba al profesional o modificaba sus servicios al mismo tiempo que entraba una reserva, ambas operaciones podían avanzar sin una serialización común.
+
+Cambios en la rama:
+- `PUT /panel/prestadores/{prestador_id}` adquiere ahora el bloqueo del prestador dentro de su transacción, después de validar que pertenece al negocio.
+- Se añadió una prueba de integración que mantiene el bloqueo SQL y verifica que la actualización del prestador espera hasta que se libera.
+- La prueba usa la base MySQL de CI; no se conecta a Aiven.
+
+**Verificación:** GitHub Actions aprobó la iteración anterior (`92c6838`). La ejecución correspondiente a esta cuarta iteración debe verificarse por el SHA nuevo antes de considerar esta corrección validada.
