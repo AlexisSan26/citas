@@ -864,6 +864,13 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
         choques = [_fila_cita(c) for c in cursor.fetchall()]
         conexion.commit()
         return {"mensaje": "Bloqueo creado", "id": id_bloqueo, "citas_en_conflicto": choques}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al crear bloqueo")
+        raise HTTPException(status_code=500, detail="No se pudo crear el bloqueo")
     finally:
         if cursor:
             cursor.close()
@@ -894,6 +901,13 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
             raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
         conexion.commit()
         return {"mensaje": "Bloqueo eliminado"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al eliminar bloqueo")
+        raise HTTPException(status_code=500, detail="No se pudo eliminar el bloqueo")
     finally:
         if cursor:
             cursor.close()
