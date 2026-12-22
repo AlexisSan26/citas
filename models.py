@@ -60,7 +60,7 @@ class CitaNueva(BaseModel):
     fecha: date
     hora: HoraHHMM
     cliente_nombre: str = Field(min_length=2, max_length=80)
-    cliente_telefono: str
+    cliente_telefono: str = Field(max_length=32)
     campo_extra: str = Field(default="", max_length=200)   # campo trampa: una persona lo deja vacío
 
     @field_validator("cliente_nombre")
@@ -84,7 +84,7 @@ class CitaNueva(BaseModel):
 
 class CitaPanel(CitaNueva):
     """Cita que anota el dueño: el WhatsApp es opcional (cliente que llega sin cita)."""
-    cliente_telefono: str = ""
+    cliente_telefono: str = Field(default="", max_length=32)
 
     @field_validator("cliente_telefono")
     @classmethod
@@ -132,7 +132,7 @@ class BloqueoNuevo(BaseModel):
 
 
 class TelefonoBloqueado(BaseModel):
-    telefono: str
+    telefono: str = Field(max_length=32)
     motivo: str | None = Field(default=None, max_length=120)
 
     @field_validator("telefono")
