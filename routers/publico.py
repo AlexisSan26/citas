@@ -98,6 +98,9 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
     cita = cursor.fetchone()
     if not cita:
         raise HTTPException(status_code=404, detail="Cita no encontrada")
+    cursor.execute("SELECT nombre, precio, duracion_min FROM cita_extras WHERE negocio_id = %s AND cita_id = %s",
+                   (cita["negocio_id"], cita["id"]))
+    cita["extras"] = [{**e, "precio": float(e["precio"])} for e in cursor.fetchall()]
     return cita
 
 
@@ -148,6 +151,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
         "prestador": cita['prestador'],
         "servicio": cita['servicio'],
         "precio": float(cita['precio']),
+        "extras": cita.get("extras", []),
         "cliente_nombre": cita['cliente_nombre'],
         "fecha": cita['fecha'].isoformat(),
         "hora_inicio": _hhmm(cita['hora_inicio']),
