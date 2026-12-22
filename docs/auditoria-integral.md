@@ -1405,3 +1405,21 @@ No se añadieron hashes inventados ni se calculó SRI sobre contenido no descarg
 ### Estado
 
 Inventario estático completado. No se añadieron atributos SRI ni se cambiaron URLs CDN, dependencias o páginas. Google GIS y Google Fonts quedan fuera del primer lote. La incorporación de SRI queda pendiente de obtener y verificar los bytes reales y probar preview.
+
+
+## 56. Revisión puntual de escrituras CSSOM dinámicas
+
+Se revisaron de nuevo los módulos que participan en apariencia y reserva pública. El inventario actual confirma dos usos deliberados de estilos dinámicos desde JavaScript:
+
+- `web/js/apariencia.js::_pintarMuestrasColor()` asigna `backgroundColor` y `color` a los dos campos de muestra para reflejar el color elegido por el dueño.
+- `web/js/cita.js::aplicarApariencia()` escribe propiedades CSS personalizadas `--principal`, `--fondo`, `--texto`, `--boton-texto` y `--rojo` en `document.documentElement.style`, además de `colorScheme`. Esas propiedades permiten que la página pública adopte los colores personalizados del negocio y mantenga contraste.
+
+No son atributos HTML escritos en el markup ni manejadores inline, pero sí mutaciones CSSOM que deben probarse con la política CSP real del navegador. No se reemplazaron por clases estáticas porque los colores son valores configurables por cada negocio y una clase finita no representaría todos los valores válidos.
+
+### Consecuencia para CSP
+
+La excepción temporal de `style-src-attr 'unsafe-inline'` no debe atribuirse únicamente a Coloris: también cubre las muestras de color y la aplicación de variables CSS de la página pública. Antes de intentar eliminarla hay que comprobar el comportamiento real de CSSOM bajo CSP en los navegadores objetivo y diseñar una alternativa que preserve colores personalizados. No se amplía `style-src` con `unsafe-inline` y no se habilita CSP todavía.
+
+### Alcance de la revisión
+
+Se verificaron además `servicios.js`, `tema-panel.js`, `agendar.js`, `panel-eventos.js`, `admin-eventos.js` y `registro.js`; no se encontraron otras escrituras `.style`, `cssText` o `setAttribute("style", ...)` en esos módulos. Esta comprobación puntual no sustituye una prueba dinámica en navegador.
