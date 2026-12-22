@@ -1030,7 +1030,7 @@ No se debe llamar a métodos privados del conector ni cambiar la dependencia par
 
 ### Estado
 
-Análisis de código fuente de la versión fijada y documentación completados. La reproducción controlada del fallo de reset, la validación de comportamiento bajo deadlock/timeout y el diseño de reconciliación de commits inciertos permanecen pendientes. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
+Análisis de código fuente de la versión fijada y documentación completados. La reproducción controlada del fallo de reset y el diseño de reconciliación de commits inciertos permanecen pendientes. La validación aislada de deadlock y lock wait timeout se documenta en la sección 44. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
 
 
 ## 44. Deadlocks y tiempos de espera de bloqueos MySQL
@@ -1039,12 +1039,14 @@ Análisis de código fuente de la versión fijada y documentación completados. 
 
 MySQL comunica deadlock mediante el código `1213` y lock wait timeout mediante `1205`. Antes de este ajuste, varios manejadores genéricos de operaciones transaccionales convertían ambos casos en HTTP 500, aunque son situaciones de contención que pueden ser temporales.
 
-Se añadió `database.es_error_bloqueo_mysql()` y se actualizó el manejo de excepciones en las rutas transaccionales públicas y del panel:
+Se añadió `database.es_error_bloqueo_mysql()` y se actualizó el manejo de excepciones de las operaciones transaccionales revisadas en público, panel, administración, registro y cambio de contraseña:
 
 - Intentar rollback mediante `revertir_transaccion()`.
 - Responder HTTP 503 con `Retry-After: 2` y un mensaje genérico cuando el error sea 1205 o 1213.
 - Mantener el manejo HTTP 500 para otros errores.
 - No reintentar la operación automáticamente. El cliente puede decidir volver a intentar; un error durante commit sigue siendo un caso distinto y potencialmente incierto.
+
+Las dos rutas de gestión de imágenes del panel también aplican esta respuesta; se añadieron pruebas HTTP que inducen un error 1213 durante `commit()`, comprueban el 503 y verifican que se intente rollback.
 
 ### Orden de bloqueos revisado
 
@@ -1059,4 +1061,4 @@ Este análisis estático no demuestra ausencia de deadlocks bajo todas las combi
 
 ### Pruebas y limitaciones
 
-Se añadió una prueba unitaria para identificar 1205 y 1213 sin confundir otros errores. Sigue pendiente inducir un deadlock y un lock wait timeout reales en MySQL aislado y probar el rollback y la respuesta HTTP de extremo a extremo. No se usó Aiven ni se hicieron pruebas de estrés contra producción.
+La validación cubre tres niveles: (1) prueba unitaria para identificar 1205 y 1213 sin confundir otros errores; (2) pruebas de integración en el MySQL aislado de CI que provocan un deadlock real (1213) y un lock wait timeout real (1205); y (3) pruebas HTTP de las rutas de subir y quitar imágenes que inducen un 1213 durante commit y verifican 503 más `Retry-After: 2` y rollback. La suite completa de CI terminó correctamente en el commit `dd93060844583060ba02f220ccf47e413667c787`. La respuesta HTTP de cada una de las demás rutas no se ha inducido individualmente; se revisó estáticamente su tratamiento de excepciones. No se usó Aiven ni se hicieron pruebas de estrés contra producción.
