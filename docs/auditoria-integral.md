@@ -103,7 +103,7 @@ Tablas del esquema y migraciones:
 - `push_suscripciones`: suscripciones de dispositivos.
 - `telefonos_bloqueados`: bloqueo de números por negocio.
 
-Las claves foráneas principales enlazan por IDs; no todas las relaciones incorporan una garantía compuesta que obligue a que los IDs relacionados pertenezcan al mismo negocio. El backend comprueba buena parte de estas relaciones, pero conviene reforzar la integridad en MySQL mediante una migración compatible.
+Las relaciones históricas entre citas, negocio, prestador y servicio ahora cuentan con claves foráneas compuestas en la migración 008. Otras relaciones del catálogo y asignaciones de prestadores todavía dependen en parte de validaciones del backend; deben revisarse antes de ampliar el modelo.
 
 ## 5. Controles ya existentes
 
@@ -127,9 +127,9 @@ Las claves foráneas principales enlazan por IDs; no todas las relaciones incorp
 | Prioridad | Hallazgo | Consecuencia / trabajo requerido |
 |---|---|---|
 | Alta | Rate limiting en memoria | Los contadores se reinician y no se comparten entre procesos/instancias. Definir estrategia distribuida solo cuando la topología lo requiera. |
-| Alta | Integridad tenant parcialmente en aplicación | Se añade migración 008 con claves foráneas compuestas para que negocio, prestador y servicio de una cita coincidan también en MySQL. La migración exige prevalidación de datos existentes. |
-| Alta | Pruebas de concurrencia limitadas al entorno de test | Ampliar pruebas de conflictos entre operaciones públicas, panel y cambios de horario. |
-| Alta | Subida de imágenes valida firma pero no decodifica/normaliza al guardar | Decodificar, limitar dimensiones/píxeles y re-encodear antes de persistir. |
+| Media | Integridad tenant en relaciones fuera de citas | La migración 008 ya garantiza en MySQL que las citas coincidan con el negocio de su prestador y servicio. Revisar relaciones de asignación y futuras tablas multi-tenant.
+| Alta | Pruebas de concurrencia limitadas a intercalados específicos de CI | CI cubre conflictos seleccionados entre reserva, cancelación, reprogramación, horario, prestadores y catálogo; faltan estrés, deadlocks inducidos, fallos de conexión y varias instancias.
+| Baja | Imágenes BLOB en MySQL | Las subidas ya se decodifican, limitan y re-encodean con Pillow; medir crecimiento y costo antes de evaluar object storage.
 | Media | Pool de conexiones fijo por proceso | Documentar cálculo de conexiones totales según workers y límite de Aiven. |
 | Media | Dependencia del backend en helpers privados de otro router | Extraer lógica de dominio compartida a un módulo neutral, sin refactor masivo. |
 | Media | Zona horaria fija UTC-6 | Hacer explícita la zona horaria del negocio antes de vender fuera de una sola zona. |
@@ -275,3 +275,29 @@ esquema MySQL y `pytest tests/ -q` finalizaron correctamente.
 **Alcance pendiente:** las pruebas cubren intercalados específicos en MySQL de CI; no
 sustituyen pruebas de estrés, fallos de conexión, deadlocks inducidos ni verificación
 con varias instancias de aplicación. La auditoría continúa abierta.
+
+
+## 14. Séptima iteración: consistencia administrativa y WhatsApp único
+
+Se corrigió el cambio de vencimiento del superadmin: fecha y plan ahora se escriben en
+una única sentencia dentro de una transacción, con rollback ante errores. Se añadió una
+comprobación de que el plan queda como `pagado` al modificar el vencimiento. El workflow
+de código `35e3d3e` terminó correctamente; el primer workflow de la prueba falló por no
+inyectar el fixture SQL y la corrección quedó en una ejecución posterior aún por verificar
+en el momento de esta actualización.
+
+La revisión del registro encontró una carrera de unicidad: el backend comprobaba el
+WhatsApp con un SELECT previo, pero la tabla `negocios` no tenía una restricción UNIQUE.
+Dos altas concurrentes podían superar la comprobación. Se añadió la migración
+`010_whatsapp_unico_negocio.sql`, que incorpora un índice UNIQUE permitiendo múltiples
+NULL y exige prevalidar duplicados antes de ejecutarse. El registro público y el alta del
+superadmin también informan/rechazan números repetidos.
+
+**Estado de la migración 010:** solo está creada en esta rama y se carga en el esquema
+de CI; no se ha ejecutado en Aiven. Antes de aplicarla, revisar la consulta de
+prevalidación incluida en el archivo. No ejecutar automáticamente ni contra producción
+desde CI.
+
+La suite se está validando con la migración y los fixtures actualizados para usar
+números únicos por negocio. No declarar aprobada esta iteración hasta que el workflow
+del commit más reciente termine correctamente.
