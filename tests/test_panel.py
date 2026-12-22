@@ -246,6 +246,29 @@ def test_crud_servicio(client, negocio, dueno):
     ceja = next(s for s in client.get("/panel/servicios", headers=h).json() if s["id"] == sid)
     assert ceja["precio"] == 60 and ceja["activo"] is False
 
+def test_mysql_impide_borrar_prestador_y_servicio_con_citas_historicas(
+        client, negocio, fecha_futura, sql):
+    """Las citas conservan sus referencias históricas aunque el catálogo cambie."""
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    cita = sql("SELECT id FROM citas WHERE token = %s", (token,), uno=True)
+
+    with pytest.raises(IntegrityError):
+        sql("DELETE FROM prestadores WHERE id = %s", (negocio["luis"],))
+    with pytest.raises(IntegrityError):
+        sql("DELETE FROM servicios WHERE id = %s", (negocio["corte"],))
+
+    # Los intentos fallidos no deben borrar ni alterar la cita.
+    conservada = sql(
+        "SELECT prestador_id, servicio_id, estado FROM citas WHERE id = %s",
+        (cita["id"],), uno=True,
+    )
+    assert conservada == {
+        "prestador_id": negocio["luis"],
+        "servicio_id": negocio["corte"],
+        "estado": "activa",
+    }
+
+
 def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
     """Las reglas críticas del catálogo también se aplican fuera de la API."""
     with pytest.raises(IntegrityError):
