@@ -1206,3 +1206,51 @@ Se volvió a revisar el conjunto de 29 módulos JavaScript de web/js. La búsque
 En las cinco páginas HTML principales se identificaron estos hosts externos: Google Fonts (fonts.googleapis.com y fonts.gstatic.com), jsDelivr (cdn.jsdelivr.net), Google Identity Services (accounts.google.com) y cdnjs (cdnjs.cloudflare.com). Los recursos de CSS revisados no contienen url() externas. La API de producción usa agenda-ya-api-epsh.onrender.com; el tratamiento de imágenes dinámicas también requiere considerar el origen de la API y blob: para previsualizaciones locales.
 
 No se debe permitir cada host en todas las directivas: se debe asignar por tipo de recurso. La política candidata necesita revisar script-src, style-src, font-src, connect-src, img-src, frame-src, worker-src y manifest-src. CSP report-only sigue pendiente de un destino de reporte verificable y de una prueba de extremo a extremo de Google, PWA, panel, cita y API. No se activó CSP/HSTS ni se modificó infraestructura.
+
+
+## 50. Matriz CSP candidata y deuda de estilos dinámicos
+
+### Inventario de recursos por directiva
+
+La siguiente matriz es una propuesta de trabajo, no una política aplicada. Se basa en las referencias encontradas en las cinco páginas HTML, los 31 módulos JavaScript, las cuatro hojas CSS, el manifiesto y el service worker.
+
+| Directiva | Orígenes/capacidades observados | Decisión provisional |
+|---|---|---|
+| default-src | Recursos propios del sitio | 'self' |
+| script-src | JS local; Google Identity Services; Coloris UMD en jsDelivr; QRCode.js en cdnjs | 'self' + https://accounts.google.com + https://cdn.jsdelivr.net + https://cdnjs.cloudflare.com. No se observó necesidad de unsafe-inline ni unsafe-eval. |
+| style-src | CSS local; Bootstrap, Bootstrap Icons y Coloris en jsDelivr; Google Fonts CSS | 'self' + https://cdn.jsdelivr.net + https://fonts.googleapis.com. No se observó necesidad de bloques inline tras extraer landing y privacidad. |
+| style-src-attr | Coloris, muestras de color y variables CSS de apariencia se manipulan mediante propiedades style/CSSOM | unsafe-inline sigue siendo una excepción temporal para atributos de estilo; eliminarla requiere rediseñar Coloris y el tema dinámico. |
+| font-src | Google Fonts y fuentes de Bootstrap Icons | 'self' + https://fonts.gstatic.com + https://cdn.jsdelivr.net. |
+| img-src | Imágenes locales, imágenes servidas por API, URLs HTTPS aceptadas por la vista pública y previsualización de carga | No cerrar todavía: el código admite cualquier URL https para logo/portada. blob: se necesita para previsualización local; definir allowlist o normalizar las URLs antes de restringir a API. |
+| connect-src | fetch de la aplicación a la API Render; Google Identity Services puede requerir su origen | 'self' + https://agenda-ya-api-epsh.onrender.com + https://accounts.google.com, sujeto a prueba real de Google. |
+| frame-src | iframe de vista previa local y flujo de Google Identity Services | 'self' + https://accounts.google.com; validar el origen exacto del iframe GIS en navegador. |
+| worker-src | Service worker local sw.js | 'self'. |
+| manifest-src | manifest.webmanifest local | 'self'. |
+| object-src | No se identificó contenido Flash/plugin | 'none'. |
+| base-uri | No se identificó uso de base href | 'self'. |
+| form-action | Formularios de autenticación/registro procesados por la aplicación | 'self', sujeto a prueba de Google GIS. |
+| frame-ancestors | El frontend no debe ser embebido por sitios externos | 'self' si se mantiene la vista previa local; revisar coexistencia con X-Frame-Options SAMEORIGIN. |
+
+### Navegación externa que no equivale a connect-src
+
+WhatsApp (`wa.me`), Google Maps, Instagram y enlaces de navegación del navegador aparecen como destinos de enlaces. No deben añadirse automáticamente a `connect-src`; son navegaciones iniciadas por el usuario. Los enlaces se deben conservar con `rel=noopener` cuando abren otra pestaña.
+
+### Cambios recientes que reducen la superficie
+
+- Los modales del panel y superadmin ahora abren/cierran con la clase `abierto`, no escribiendo `element.style.display`.
+- La comprobación de modal abierto usa `classList.contains`.
+- El error de disponibilidad ya no genera `style="grid-column:..."`; usa la clase `.error-horas` en `web/css/cita.css`.
+- Se añadieron pruebas que impiden volver a generar atributos `style` en plantillas JS y que verifican el comportamiento de modales por clases.
+
+Persisten asignaciones de estilo para las variables CSS de la apariencia por negocio y las muestras de color; además Coloris administra estilos de controles. Por eso `style-src-attr 'unsafe-inline'` es todavía una excepción temporal de la matriz candidata, no una autorización para scripts inline.
+
+### Bloqueadores antes de desplegar CSP
+
+1. Restringir/normalizar las URLs HTTPS de logos y portadas: `cita.js` acepta cualquier URL `https:` recibida en la ficha pública.
+2. Probar el flujo Google Identity Services en navegador y registrar los orígenes reales de scripts, frames y conexiones.
+3. Probar imágenes subidas, cambio de apariencia, previsualización, iconos, fuentes y QR en navegador móvil y escritorio.
+4. Definir un endpoint de reporte CSP propio y verificable antes de usar `Content-Security-Policy-Report-Only`; no inventar un destino de reporte.
+5. Activar primero Report-Only en un entorno de prueba, revisar reportes, corregir violaciones y solo después pasar a enforcement.
+6. Evaluar SRI para los recursos CDN versionados y confirmar que las versiones y hashes coincidan antes de añadir integrity.
+
+No se cambió `web/_headers`, CSP/HSTS, Cloudflare, Render, Aiven ni `main`. La matriz no debe copiarse a producción como política final sin completar estos bloqueadores.
