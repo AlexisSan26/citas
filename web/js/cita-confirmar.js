@@ -52,6 +52,8 @@ function _campoInvalido(idCampo, mensaje) {
 }
 
 async function confirmar() {
+    const boton = $("btn-confirmar");
+    if (boton.disabled) return;
     const nombre = $("cli-nombre").value.trim().replace(/\s+/g, " ");
     const telefono = _telefonoValido($("cli-telefono").value);
     const error = $("msg-error");
@@ -65,7 +67,7 @@ async function confirmar() {
     if (nombre.length < 2) { _campoInvalido("cli-nombre", "Escribe tu nombre."); return; }
     if (!telefono) { _campoInvalido("cli-telefono", "Escribe tu WhatsApp con 10 dígitos."); return; }
 
-    const boton = $("btn-confirmar");
+    const peticion = _horasReq;
     boton.disabled = true;
     boton.textContent = "Agendando…";
     try {
@@ -78,8 +80,12 @@ async function confirmar() {
         });
         mostrarListo(cita);
     } catch (e) {
+        if (peticion !== _horasReq) return;
         if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
-        else error.textContent = _mensajeErrorReserva(e);
+        else if (_sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+            const botonPrestador = $("lista-prestadores").querySelector(".sel");
+            if (botonPrestador) await elegirPrestador(_sel.prestador, botonPrestador);
+        } else error.textContent = _mensajeErrorReserva(e);
     } finally {
         boton.disabled = false;
         boton.textContent = "Confirmar cita";
@@ -109,10 +115,12 @@ document.querySelectorAll("#cli-nombre, #cli-telefono").forEach(campo => {
 
 // Alguien tomó la hora mientras el cliente llenaba sus datos: se recargan las horas y elige otra.
 async function _horaOcupada(mensaje) {
+    const peticion = ++_horasReq;
     _sel.hora = null;
     _ocultarPasos("paso-datos");
     let horas = [];
     try { horas = await _traerHoras(_sel.fecha); } catch (e) { /* se muestra la lista vacía */ }
+    if (peticion !== _horasReq) return;
     $("lista-horas").innerHTML = `<p class="error error-horas">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
     $("paso-hora").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -140,10 +148,7 @@ function mostrarListo(cita) {
 }
 
 function agendarOtra() {
-    _sel.servicio = _sel.prestador = _sel.fecha = _sel.hora = null;
-    ["lista-servicios", "lista-prestadores", "tira-dias", "lista-horas"].forEach(id =>
-        $(id).querySelectorAll(".sel").forEach(e => { e.classList.remove("sel"); e.setAttribute("aria-pressed", "false"); }));
-    _ocultarPasos("paso-prestador", "paso-dia", "paso-hora", "paso-datos");
+    volverAServicios();
     $("msg-error").textContent = "";
     mostrarVista("vista-agendar");
 }

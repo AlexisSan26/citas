@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+function diferida() {
+    let resolver;
+    const promesa = new Promise(resolve => { resolver = resolve; });
+    return { promesa, resolver };
+}
+
+function interfaz(nombres) {
+    const nodos = {};
+    const controles = new Map();
+    const elemento = id => nodos[id] ??= {
+        value: "", innerHTML: "", textContent: "", disabled: false,
+        addEventListener() {}, classList: { toggle() {} },
+        querySelectorAll: () => controles.get(id) ?? [],
+    };
+    const listeners = {};
+    const contexto = vm.createContext({
+        URLSearchParams, Element: class {},
+        window: { location: { hostname: "localhost" }, addEventListener() {} },
+        document: { getElementById: elemento, querySelectorAll: () => [],
+            addEventListener: (tipo, fn) => { listeners[tipo] = fn; } },
+        esc: s => String(s).replaceAll("<", "&lt;"), dinero: v => "$" + v,
+        abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
+        _hora12Cita: h => h,
+    });
+    for (const nombre of nombres) {
+        vm.runInContext(readFileSync(`web/js/${nombre}.js`, "utf8"), contexto);
+    }
+    return { contexto, elemento, controles, listeners, correr: codigo => vm.runInContext(codigo, contexto) };
+}
+
+test("panel: el mismo paquete cotizado se usa para horarios y para reservar", async () => {
+    const { contexto, elemento, controles, correr } = interfaz(["agendar"]);
+    correr(`_srvCita = [{id: 2, padre_id: 1, precio: 100, duracion_min: 30}];
+        _extrasCita = [
+            {id: 8, servicio_id: 1, nombre: "<Extra>", precio: 25, duracion_min: 15},
+            {id: 9, servicio_id: 5, nombre: "Extra ajeno", precio: 30, duracion_min: 5}
+        ];`);
+    for (const [id, valor] of Object.entries({
+        "cit-servicio": "2", "cit-prestador": "4", "cit-fecha": "2030-02-03", "cit-nombre": "Ana López",
+    })) elemento(id).value = valor;
+    correr("_pintarExtrasCita()");
+    assert.match(elemento("cit-extras-lista").innerHTML, /&lt;Extra>/);
+    assert.doesNotMatch(elemento("cit-extras-lista").innerHTML, /Extra ajeno/);
+    controles.set("cit-extras-lista", [{value: "8"}]);
+    const llamadas = [];
+    contexto.api = async (ruta, metodo, datos) => {
+        llamadas.push({ruta, metodo, datos});
+        if (ruta === "/panel/cotizar") return { cotizacion_token: "cotizacion-A", precio: 125, duracion_min: 45 };
+        if (ruta.startsWith("/panel/horas_libres")) return { horas: ["10:00"] };
+        return { id: 1 };
+    };
+    await contexto.cargarHorasCita();
+    assert.deepEqual([...llamadas[0].datos.extras_ids], [8]);
+    assert.match(llamadas[1].ruta, /cotizacion=cotizacion-A/);
+    assert.equal(elemento("cit-total").textContent, "$125 · 45 min");
+    elemento("cit-hora").value = "10:00";
+    await contexto.guardarCita();
+    assert.equal(llamadas[2].datos.cotizacion_token, "cotizacion-A");
+    controles.set("cit-extras-lista", []);
+    await contexto.cargarHorasCita();
+    assert.doesNotMatch(llamadas[3].ruta, /cotizacion/);
+    assert.equal(correr("_cotizacionCita"), null);
+    assert.equal(elemento("cit-hora").value, "");
+});
+
+test("panel: una cotización tardía se descarta al cambiar los extras", async () => {
+    const { contexto, elemento, controles, correr } = interfaz(["agendar"]);
+    correr("_srvCita = [{id: 2, padre_id: 1, precio: 100, duracion_min: 30}];");
+    elemento("cit-servicio").value = "2";
+    elemento("cit-prestador").value = "4";
+    elemento("cit-fecha").value = "2030-02-03";
+    controles.set("cit-extras-lista", [{value: "8"}]);
+    const vieja = diferida();
+    const rutas = [];
+    contexto.api = ruta => {
+        rutas.push(ruta);
+        return ruta === "/panel/cotizar" ? vieja.promesa : Promise.resolve({ horas: ["10:00"] });
+    };
+    const anterior = contexto.cargarHorasCita();
+    controles.set("cit-extras-lista", []);
+    await contexto.cargarHorasCita();
+    vieja.resolver({ cotizacion_token: "obsoleta", precio: 150, duracion_min: 60 });
+    await anterior;
+    assert.equal(rutas.length, 2);
+    assert.equal(correr("_cotizacionCita"), null);
+    assert.equal(elemento("cit-total").textContent, "$100 · 30 min");
+});
+
+test("público: prevalece la última cotización y agendar otra vuelve al catálogo", async () => {
+    const { contexto, correr, elemento } = interfaz(["cita", "cita-confirmar"]);
+    const anterior = diferida();
+    const reciente = diferida();
+    contexto.pedirCotizacion = (_ruta, _metodo, datos) => datos.prestador_id === 4 ? anterior.promesa : reciente.promesa;
+    correr(`apiPublica = pedirCotizacion; _marcar = () => {}; _ocultarPasos = () => {};
+        _revelar = () => {}; _pintarDias = () => {}; mostrarVista = () => {};
+        _slug = "salon";
+        _negocio = { servicios: [{ id: 1, nombre: "Corte", precio: 100, duracion_min: 30 }] };
+        _sel.servicio = 1; _sel.servicioRaiz = 1; _sel.extrasIds = [8];`);
+    const uno = contexto.elegirPrestador(4, {});
+    const dos = contexto.elegirPrestador(5, {});
+    reciente.resolver({ cotizacion_token: "nueva", precio: 125, duracion_min: 45 });
+    await dos;
+    anterior.resolver({ cotizacion_token: "vieja", precio: 200, duracion_min: 90 });
+    await uno;
+    assert.equal(correr("_sel.cotizacionToken"), "nueva");
+    assert.equal(correr("_sel.duracionTotal"), 45);
+    contexto.agendarOtra();
+    assert.equal(correr("_sel.cotizacionToken"), null);
+    assert.equal(correr("_sel.extrasIds.length"), 0);
+    assert.match(elemento("lista-servicios").innerHTML, /data-accion="elegir-servicio"/);
+});
+
+test("el precio desde excluye variantes inactivas y cae al precio base", () => {
+    const { contexto, correr } = interfaz(["servicios"]);
+    correr(`_servicios = [{ id: 1, nombre: "Corte", precio: 100, activo: true, duracion_min: 30 },
+        { id: 2, padre_id: 1, nombre: "Corta", precio: 20, activo: false, duracion_min: 30 },
+        { id: 3, padre_id: 1, nombre: "Larga", precio: 150, activo: true, duracion_min: 45 }];`);
+    assert.match(contexto._htmlServicios(), /Desde \$150/);
+    correr("_servicios[2].activo = false");
+    assert.doesNotMatch(contexto._htmlServicios(), /Desde/);
+    assert.match(contexto._htmlServicios(), /\$100/);
+});

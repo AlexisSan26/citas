@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime
 from urllib.parse import urlparse
 from typing import Annotated, Literal
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 Rol = Literal["admin", "dueno", "prestador"]
 
@@ -50,15 +50,18 @@ class CotizarServicio(BaseModel):
     extras_ids: list[int] = Field(default_factory=list, max_length=20)
 
 
+NombreCatalogo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 class ServicioVarianteDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)
     activo: bool = True
 
 
 class ServicioExtraDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=0, le=480, multiple_of=5)
     activo: bool = True
@@ -123,7 +126,7 @@ class PrestadorDatos(BaseModel):
 
 
 class ServicioDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)
     activo: bool = True

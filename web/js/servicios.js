@@ -19,8 +19,9 @@ function _htmlServicios() {
     return principales.map(s => {
         const variantes = _servicios.filter(v => v.padre_id === s.id);
         const extras = _extras.filter(e => e.servicio_id === s.id);
-        const precio = variantes.length
-            ? `Desde ${dinero(Math.min(...variantes.map(v => v.precio)))}`
+        const activas = variantes.filter(v => v.activo);
+        const precio = activas.length
+            ? `Desde ${dinero(Math.min(...activas.map(v => v.precio)))}`
             : dinero(s.precio);
         const detalle = variantes.length
             ? variantes.map(v => `
@@ -40,6 +41,7 @@ function _htmlServicios() {
                 <div><div class="tarjeta-titulo">${esc(s.nombre)}</div><div class="tarjeta-detalle">${precio} ${s.activo ? "" : "· Inactivo"}</div></div>
                 <button class="btn btn-outline-dark btn-sm" data-panel-action="servicio-editar" data-id="${s.id}">Editar</button>
             </div>
+            ${variantes.length && !activas.length ? `<div class="tarjeta-detalle">${s.duracion_min} min</div>` : ""}
             ${variantes.length ? `<div class="mt-2"><strong class="small">Variantes</strong>${detalle}</div>` : detalle}
             ${extras.length ? `<div class="mt-2"><strong class="small">Extras</strong>${listaExtras}</div>` : ""}
             <div class="acciones mt-2">

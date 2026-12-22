@@ -24,7 +24,9 @@ let _slug = null;
 let _negocio = null;
 const _sel = { servicio: null, servicioRaiz: null, prestador: null, fecha: null, hora: null,
     extrasIds: [], cotizacionToken: null, precioTotal: null, duracionTotal: null };
-let _horasReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
+let _horasReq = 0;
+let _cotizacionReq = 0;
+const MAX_EXTRAS_PUBLICOS = 20;
 
 // ───────── Utilidades ─────────
 function esc(texto) {
@@ -279,18 +281,31 @@ function _pintarServicios() {
     }).join("");
 }
 
+function _limpiarCotizacionPublica() {
+    ++_cotizacionReq;
+    ++_horasReq;
+    _sel.prestador = _sel.fecha = _sel.hora = null;
+    _sel.cotizacionToken = _sel.precioTotal = _sel.duracionTotal = null;
+    _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
+}
+
+function volverAServicios() {
+    _limpiarCotizacionPublica();
+    _sel.servicio = _sel.servicioRaiz = null;
+    _sel.extrasIds = [];
+    _ocultarPasos("paso-prestador");
+    _pintarServicios();
+}
+
 function elegirServicio(id, boton, raizId) {
     _marcar("lista-servicios", boton);
     const raiz = _negocio.servicios.find(s => s.id === raizId) || _negocio.servicios.find(s => s.id === id);
     const extras = (raiz && raiz.extras) || [];
+    _limpiarCotizacionPublica();
+    _ocultarPasos("paso-prestador");
     _sel.servicio = id;
     _sel.servicioRaiz = raizId || id;
-    _sel.prestador = _sel.fecha = _sel.hora = null;
     _sel.extrasIds = [];
-    _sel.cotizacionToken = null;
-    _sel.precioTotal = null;
-    _sel.duracionTotal = null;
-    _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
 
     if (!extras.length) {
         _continuarServicio();
@@ -306,13 +321,20 @@ function elegirServicio(id, boton, raizId) {
                     <span><span class="precio">+${_dinero(e.precio)}</span>
                     <input type="checkbox" class="extra-seleccionado" value="${e.id}" aria-label="Agregar ${esc(e.nombre)}"></span>
                 </label>`).join("")}
+            <p id="extras-error" class="error" role="alert"></p>
             <button type="button" class="boton" data-accion="continuar-servicio">Continuar</button>
             <button type="button" class="boton-texto" data-accion="volver-servicios">Volver a servicios</button>
         </div>`;
 }
 
 function _continuarServicio() {
-    _sel.extrasIds = [...document.querySelectorAll(".extra-seleccionado:checked")].map(e => Number(e.value));
+    const extras = [...document.querySelectorAll(".extra-seleccionado:checked")].map(e => Number(e.value));
+    _limpiarCotizacionPublica();
+    _ocultarPasos("paso-prestador");
+    const error = $("extras-error");
+    if (error) error.textContent = extras.length > MAX_EXTRAS_PUBLICOS ? "Puedes elegir hasta 20 extras." : "";
+    if (extras.length > MAX_EXTRAS_PUBLICOS) return;
+    _sel.extrasIds = extras;
     const quienes = _negocio.prestadores.filter(p =>
         p.servicio_ids.includes(_sel.servicio) || p.servicio_ids.includes(_sel.servicioRaiz));
     if (!quienes.length) {
@@ -331,10 +353,9 @@ function _continuarServicio() {
 // ───────── Paso 2: prestador ─────────
 async function elegirPrestador(id, boton) {
     _marcar("lista-prestadores", boton);
+    _limpiarCotizacionPublica();
+    const peticion = _cotizacionReq;
     _sel.prestador = id;
-    _sel.fecha = _sel.hora = null;
-    _sel.cotizacionToken = null;
-    _ocultarPasos("paso-hora", "paso-datos");
     if (_sel.extrasIds.length) {
         $("lista-horas").innerHTML = '<p class="sin-horas">Calculando precio y duración…</p>';
         _revelar("paso-hora");
@@ -342,13 +363,17 @@ async function elegirPrestador(id, boton) {
             const cotizacion = await apiPublica(`/publico/${_slug}/cotizar`, "POST", {
                 prestador_id: id, servicio_id: _sel.servicio, extras_ids: _sel.extrasIds
             });
+            if (peticion !== _cotizacionReq) return;
             _sel.cotizacionToken = cotizacion.cotizacion_token;
             _sel.precioTotal = cotizacion.precio;
             _sel.duracionTotal = cotizacion.duracion_min;
         } catch (e) {
-            $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+            if (peticion === _cotizacionReq) {
+                $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+            }
             return;
         }
+        _ocultarPasos("paso-hora");
     } else {
         const servicio = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])]
             .find(s => s.id === _sel.servicio);

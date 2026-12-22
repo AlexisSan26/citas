@@ -11,7 +11,7 @@ const ACCIONES_CITA = {
     "cancelar-cita": () => cancelarMiCita(),
     "confirmar-reprogramar": () => confirmarReprogramar(),
     "continuar-servicio": () => _continuarServicio(),
-    "volver-servicios": () => _pintarServicios(),
+    "volver-servicios": () => volverAServicios(),
 };
 
 const ACCIONES_CITA_CON_PARAMETROS = {
@@ -37,4 +37,11 @@ document.addEventListener("click", event => {
 
     const ejecutarConParametros = ACCIONES_CITA_CON_PARAMETROS[accion];
     if (typeof ejecutarConParametros === "function") ejecutarConParametros(control);
+});
+
+document.addEventListener("change", event => {
+    if (!(event.target instanceof Element) || !event.target.matches(".extra-seleccionado")) return;
+    _limpiarCotizacionPublica();
+    _ocultarPasos("paso-prestador");
+    $("extras-error").textContent = "";
 });

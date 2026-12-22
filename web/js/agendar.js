@@ -2,6 +2,9 @@
 let _citaMover = null;   // null = cita nueva
 let _srvCita = [];
 let _prestCita = [];
+let _extrasCita = [];
+let _cotizacionCita = null;
+const MAX_EXTRAS_CITA = 20;
 let _horasCitaReq = 0;
 
 const _campo = id => document.getElementById(id);
@@ -25,6 +28,10 @@ document.addEventListener("click", event => {
     }
 });
 
+document.addEventListener("change", event => {
+    if (event.target.matches("#cit-extras-lista input")) cargarHorasCita();
+});
+
 function _prepararVentana(titulo, fecha) {
     _campo("cit-titulo").textContent = titulo;
     _campo("cit-datos").classList.toggle("oculto", !!_citaMover);
@@ -41,7 +48,10 @@ function _prepararVentana(titulo, fecha) {
 
 async function abrirNuevaCita() {
     try {
-        const [servicios, prestadores] = await Promise.all([api("/panel/servicios"), api("/panel/prestadores")]);
+        const [servicios, prestadores, extras] = await Promise.all([
+            api("/panel/servicios"), api("/panel/prestadores"), api("/panel/servicios/extras"),
+        ]);
+        _extrasCita = extras.filter(e => e.activo);
         // Si un servicio principal tiene variantes activas, solo se pueden
         // seleccionar sus variantes; el servicio padre es una categoría.
         const serviciosActivos = servicios.filter(s => s.activo);
@@ -67,6 +77,7 @@ async function abrirNuevaCita() {
     _pintarServiciosCita();
     _campo("cit-nombre").value = _campo("cit-telefono").value = "";
     _prepararVentana("Nueva cita", _fechaAgenda());
+    _pintarExtrasCita();
     llenarPrestadoresCita();
 }
 
@@ -91,9 +102,23 @@ function _pintarServiciosCita() {
 }
 
 function elegirServicioCita(id) {
+    if (_campo("cit-servicio").value === id) return;
     _campo("cit-servicio").value = id;
     _pintarServiciosCita();
+    _pintarExtrasCita();
     llenarPrestadoresCita();
+}
+
+function _pintarExtrasCita() {
+    const servicio = _srvCita.find(s => s.id === Number(_campo("cit-servicio").value));
+    const raiz = servicio?.padre_id ?? servicio?.id;
+    const extras = _extrasCita.filter(e => e.servicio_id === raiz);
+    _campo("cit-extras").classList.toggle("oculto", !extras.length);
+    _campo("cit-extras-lista").innerHTML = extras.map(e => `
+        <label class="d-block small mb-1">
+            <input type="checkbox" value="${esc(e.id)}">
+            ${esc(e.nombre)} · +${dinero(e.precio)} · +${e.duracion_min} min
+        </label>`).join("");
 }
 
 function _prestadoresDelServicioCita() {
@@ -154,6 +179,9 @@ async function cargarHorasCita() {
     const servicio = _citaMover ? _citaMover.servicio_id : _campo("cit-servicio").value;
     const fecha = _campo("cit-fecha").value;
     const peticion = ++_horasCitaReq;
+    const citaId = _citaMover?.id;
+    _cotizacionCita = null;
+    _campo("cit-total").textContent = "";
     _campo("cit-hora").value = "";   // cambió servicio, persona o día: hay que volver a tocar la hora
     _campo("cit-horas").innerHTML = "";
     _campo("cit-msg").textContent = "";
@@ -162,13 +190,37 @@ async function cargarHorasCita() {
         return;
     }
     try {
-        const extra = _citaMover ? `&cita_id=${_citaMover.id}` : "";
-        const { horas } = await api(`/panel/horas_libres?prestador_id=${prestador}&servicio_id=${servicio}&fecha=${fecha}${extra}`);
+        const params = new URLSearchParams({ prestador_id: prestador, servicio_id: servicio, fecha });
+        let cotizacion = null;
+        if (citaId) {
+            params.set("cita_id", citaId);
+        } else {
+            const extrasIds = [..._campo("cit-extras-lista").querySelectorAll("input:checked")].map(e => Number(e.value));
+            if (extrasIds.length > MAX_EXTRAS_CITA) {
+                _campo("cit-msg").textContent = "Puedes elegir hasta 20 extras.";
+                return;
+            }
+            if (extrasIds.length) {
+                _campo("cit-total").textContent = "Calculando total…";
+                cotizacion = await api("/panel/cotizar", "POST", {
+                    prestador_id: Number(prestador), servicio_id: Number(servicio), extras_ids: extrasIds,
+                });
+                if (peticion !== _horasCitaReq) return;
+                params.set("cotizacion", cotizacion.cotizacion_token);
+            }
+        }
+        const { horas } = await api(`/panel/horas_libres?${params}`);
         if (peticion !== _horasCitaReq) return;
+        _cotizacionCita = cotizacion?.cotizacion_token ?? null;
+        const total = cotizacion ?? _srvCita.find(s => s.id === Number(servicio));
+        if (!citaId && total) _campo("cit-total").textContent = `${dinero(total.precio)} · ${total.duracion_min} min`;
         _pintarHorasCita(horas);
         if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
     } catch (e) {
-        if (peticion === _horasCitaReq) _campo("cit-msg").textContent = e.message;
+        if (peticion === _horasCitaReq) {
+            _campo("cit-total").textContent = "";
+            _campo("cit-msg").textContent = e.message;
+        }
     }
 }
 
@@ -189,6 +241,7 @@ async function guardarCita() {
             await api("/panel/citas", "POST", {
                 prestador_id: Number(_campo("cit-prestador").value), servicio_id: Number(_campo("cit-servicio").value),
                 fecha, hora, cliente_nombre: nombre, cliente_telefono: _campo("cit-telefono").value,
+                cotizacion_token: _cotizacionCita,
             });
         }
         cerrarModal("modal-cita");
@@ -199,7 +252,12 @@ async function guardarCita() {
             ofrecerAvisoCliente("movida", _citaMover, { fecha, hora });   // si cambió la hora, avisar al cliente
         }
     } catch (e) {
-        msg.textContent = e.message;
+        if (!_citaMover && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+            await cargarHorasCita();
+            if (!msg.textContent) msg.textContent = "Revisa el total actualizado y vuelve a elegir la hora.";
+        } else {
+            msg.textContent = e.message;
+        }
         boton.disabled = false;
     }
 }
