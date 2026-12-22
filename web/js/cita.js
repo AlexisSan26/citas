@@ -229,12 +229,12 @@ function _pintarServicios() {
     $("lista-servicios").innerHTML = _negocio.servicios.map(s => {
         const opciones = s.variantes && s.variantes.length
             ? s.variantes.map(v => `
-                <button type="button" class="opcion" onclick="elegirServicio(${v.id}, this, ${s.id})">
+                <button type="button" class="opcion" data-accion="elegir-servicio" data-id="${v.id}" data-raiz="${s.id}">
                     <span><strong>${esc(v.nombre)}</strong><small>${v.duracion_min} min</small></span>
                     <span class="precio">${_dinero(v.precio)}</span>
                 </button>`).join("")
             : `
-                <button type="button" class="opcion" onclick="elegirServicio(${s.id}, this, ${s.id})">
+                <button type="button" class="opcion" data-accion="elegir-servicio" data-id="${s.id}" data-raiz="${s.id}">
                     <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
                     <span class="precio">${_dinero(s.precio)}</span>
                 </button>`;
@@ -273,8 +273,8 @@ function elegirServicio(id, boton, raizId) {
                     <span><span class="precio">+${_dinero(e.precio)}</span>
                     <input type="checkbox" class="extra-seleccionado" value="${e.id}" aria-label="Agregar ${esc(e.nombre)}"></span>
                 </label>`).join("")}
-            <button type="button" class="boton" onclick="_continuarServicio()">Continuar</button>
-            <button type="button" class="boton-texto" onclick="_pintarServicios()">Volver a servicios</button>
+            <button type="button" class="boton" data-accion="continuar-servicio">Continuar</button>
+            <button type="button" class="boton-texto" data-accion="volver-servicios">Volver a servicios</button>
         </div>`;
 }
 
@@ -288,7 +288,7 @@ function _continuarServicio() {
         return;
     }
     $("lista-prestadores").innerHTML = quienes.map(p => `
-        <button type="button" class="opcion" data-id="${p.id}" aria-pressed="false" onclick="elegirPrestador(${p.id}, this)">
+        <button type="button" class="opcion" data-id="${p.id}" aria-pressed="false" data-accion="elegir-prestador" data-id="${p.id}">
             <span><strong>${esc(p.nombre)}</strong></span>
         </button>`).join("");
     _revelar("paso-prestador");
@@ -346,7 +346,7 @@ function _pintarDias(idTira, funcion) {
         const cerrado = trabaja && !trabaja.includes((d.getUTCDay() + 6) % 7);
         return `<button type="button" class="dia" data-fecha="${f}" aria-pressed="false" ${cerrado ? "disabled" : ""}
                     title="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
-                    onclick="${funcion}('${f}', this)"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
+                    data-accion="${funcion}" data-fecha="${f}"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
     }).join("");
 }
 
@@ -360,7 +360,7 @@ function _htmlHoras({ horas = [], ocupadas = [] }, funcion) {   // recibe la res
     const aviso = horas.length ? "" : '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
     return aviso + [...horas, ...ocupadas].sort().map(h => ocupadas.includes(h)
         ? `<button type="button" class="hora ocupada" disabled aria-label="${hora12(h)} ocupada">${hora12(h)}</button>`
-        : `<button type="button" class="hora" data-hora="${h}" aria-pressed="false" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
+        : `<button type="button" class="hora" data-hora="${h}" aria-pressed="false" data-accion="${funcion}" data-hora="${h}">${hora12(h)}</button>`).join("");
 }
 
 async function elegirDia(fecha, boton) {
