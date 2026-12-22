@@ -1172,7 +1172,7 @@ Las acciones se conectan mediante `data-panel-action`, `data-panel-change` y `da
 - `htmlEstadoError` utiliza una lista de destinos permitidos para reintentar; no interpola código ejecutable.
 - Se agregaron pruebas a `tests/test_frontend_security.py` para comprobar ausencia de atributos inline y correspondencia entre acciones y despachador.
 
-La CI `51096403632` terminó con conclusión `success` para esta tanda. Pasaron la instalación de dependencias, la validación de sintaxis de todos los JavaScript, la carga del esquema MySQL y `pytest tests/ -q`. La nueva cobertura de delegación y estilos inline quedó incluida en esa ejecución.
+La CI `51096403632` terminó con conclusión `success` para esta tanda: instalación de dependencias correcta, sintaxis de todos los JavaScript correcta, esquema MySQL cargado y `pytest tests/ -q` con **190 passed, 2 warnings**. La nueva cobertura de delegación y estilos inline quedó incluida en esa ejecución.
 
 ### Límites y siguientes pasos
 
@@ -1192,7 +1192,7 @@ Se extrajeron los dos bloques style que quedaban en las páginas HTML auditadas:
 
 La revisión de index.html, privacidad.html, panel.html, admin.html y cita.html encontró cero bloques style, cero atributos style, cero bloques script inline y cero atributos de evento HTML. Se agregó una prueba automatizada que protege la ausencia de estilos inline y comprueba los enlaces a las nuevas hojas CSS.
 
-La extracción conserva los estilos y reglas visuales existentes; no cambia la lógica de negocio. La prueba nueva quedó incluida en la CI `51096403632`, que terminó con conclusión `success`; la sintaxis JavaScript, el esquema MySQL y `pytest tests/ -q` también finalizaron correctamente.
+La extracción conserva los estilos y reglas visuales existentes; no cambia la lógica de negocio. La prueba nueva quedó incluida en la CI `51096403632`, que terminó con conclusión `success`: sintaxis JavaScript y esquema MySQL correctos; `pytest tests/ -q`: **190 passed, 2 warnings**.
 
 ### Estado CSP
 
