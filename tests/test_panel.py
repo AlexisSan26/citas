@@ -330,3 +330,20 @@ def test_cotizacion_no_acepta_extra_de_otro_negocio(client, negocio, crear_negoc
     r = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [extra_id]})
     assert r.status_code == 422
+
+
+def test_no_crea_variante_ni_extra_bajo_servicio_principal_inactivo(client, dueno, negocio, sql):
+    headers = {"Authorization": f"Bearer {dueno}"}
+    sql("UPDATE servicios SET activo = 0 WHERE id = %s", (negocio["corte"],))
+
+    variante = client.post(f"/panel/servicios/{negocio['corte']}/variantes", headers=headers, json={
+        "nombre": "Variante no permitida", "precio": 200, "duracion_min": 45, "activo": True})
+    extra = client.post(f"/panel/servicios/{negocio['corte']}/extras", headers=headers, json={
+        "nombre": "Extra no permitido", "precio": 25, "duracion_min": 15, "activo": True})
+
+    assert variante.status_code == 409, variante.text
+    assert extra.status_code == 409, extra.text
+    assert sql("SELECT COUNT(*) AS n FROM servicios WHERE padre_id = %s",
+               (negocio["corte"],), uno=True)["n"] == 0
+    assert sql("SELECT COUNT(*) AS n FROM servicio_extras WHERE servicio_id = %s",
+               (negocio["corte"],), uno=True)["n"] == 0
