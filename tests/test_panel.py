@@ -246,9 +246,6 @@ def test_crud_servicio(client, negocio, dueno):
     ceja = next(s for s in client.get("/panel/servicios", headers=h).json() if s["id"] == sid)
     assert ceja["precio"] == 60 and ceja["activo"] is False
 
-
-test_placeholder_mysql = None
-
 def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
     """Las reglas críticas del catálogo también se aplican fuera de la API."""
     with pytest.raises(IntegrityError):
