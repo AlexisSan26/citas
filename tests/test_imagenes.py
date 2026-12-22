@@ -97,7 +97,7 @@ def test_subir_y_quitar_imagen_revierten_si_falla_commit(
     assert subida.status_code == 500
     assert rollbacks
     assert sql(
-        "SELECT id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
+        "SELECT negocio_id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
         (negocio["id"],), uno=True,
     ) is None
     assert sql(
@@ -120,7 +120,7 @@ def test_subir_y_quitar_imagen_revierten_si_falla_commit(
     assert borrado.status_code == 500
     assert rollbacks
     assert sql(
-        "SELECT id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
+        "SELECT negocio_id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
         (negocio["id"],), uno=True,
     ) is not None
     assert sql(
