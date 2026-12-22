@@ -1145,6 +1145,10 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}
+    except Exception as exc:
+        conexion.rollback()
+        logger.exception("Error al guardar imagen del negocio %s", user.id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo guardar la imagen") from exc
     finally:
         if cursor:
             cursor.close()
@@ -1162,6 +1166,10 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         cursor.execute(f"UPDATE negocios SET {tipo}_url = NULL WHERE id = %s", (user.id_negocio,))
         conexion.commit()
         return {"mensaje": "Imagen eliminada"}
+    except Exception as exc:
+        conexion.rollback()
+        logger.exception("Error al eliminar imagen del negocio %s", user.id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo eliminar la imagen") from exc
     finally:
         if cursor:
             cursor.close()
