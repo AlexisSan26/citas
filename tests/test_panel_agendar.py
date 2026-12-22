@@ -64,3 +64,46 @@ def test_la_cita_conserva_precio_y_duracion(client, negocio, dueno, fecha_futura
     assert client.put(f"/panel/citas/{id_cita}/reprogramar", json=mover, headers=h).status_code == 200
     cita = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()[0]
     assert (cita["precio"], cita["hora_fin"]) == (220, "13:00")
+
+
+def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
+    """Cambiar horarios debe serializarse con una reserva que ya bloqueó al prestador."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        rangos = [
+            {"dia_semana": dia, "hora_inicio": "10:00", "hora_fin": "18:00"}
+            for dia in range(7)
+        ]
+
+        def cambiar_horario():
+            iniciado.set()
+            return client.put(
+                f"/panel/prestadores/{negocio['luis']}/horarios",
+                json=rangos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(cambiar_horario)
+        assert iniciado.wait(timeout=2)
+        # Si el endpoint no toma el mismo lock, terminaría antes del commit.
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
