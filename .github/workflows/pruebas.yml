@@ -35,7 +35,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Validar sintaxis de JavaScript
         run: |
-          for f in web/js/*.js; do node --check "$f"; done
+          for f in web/js/*.js web/sw.js; do node --check "$f"; done
       - name: Cargar el esquema de la base
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
