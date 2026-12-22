@@ -78,6 +78,10 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         cursor.execute("SELECT id FROM usuarios WHERE email = %s", (datos.email,))
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail="Ese correo ya tiene una cuenta")
+        if datos.whatsapp:
+            cursor.execute("SELECT id FROM negocios WHERE whatsapp = %s", (datos.whatsapp,))
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail="Ese WhatsApp ya tiene un negocio")
 
         cursor.execute(
             "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el) VALUES (%s, %s, %s, %s, %s)",
@@ -92,7 +96,7 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         return {"id": id_negocio, "slug": datos.slug}
     except IntegrityError:   # dos altas iguales al mismo tiempo
         conexion.rollback()
-        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
+        raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
     except Exception:
         conexion.rollback()
         raise
