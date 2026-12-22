@@ -51,6 +51,15 @@ def test_api_entrega_cabeceras_de_seguridad_en_respuestas_normales_y_errores(cli
         assert respuesta.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
 
 
+def test_respuestas_con_token_de_cita_no_se_almacenan_ni_indexan(client):
+    respuesta = client.get("/cita/" + ("a" * 32))
+    assert respuesta.status_code == 404
+    assert respuesta.headers["cache-control"] == "no-store, private"
+    assert respuesta.headers["pragma"] == "no-cache"
+    assert respuesta.headers["referrer-policy"] == "no-referrer"
+    assert respuesta.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+
+
 
 def test_cors_solo_permite_origenes_configurados(client):
     permitido = client.options(
