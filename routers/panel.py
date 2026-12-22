@@ -1283,8 +1283,10 @@ def desuscribir_push(datos: EndpointPush, user: TokenData = Depends(get_current_
     cursor = None
     try:
         cursor = conexion.cursor()
-        cursor.execute("DELETE FROM push_suscripciones WHERE endpoint = %s AND negocio_id = %s",
-                       (datos.endpoint, user.id_negocio))
+        cursor.execute(
+            "DELETE FROM push_suscripciones WHERE endpoint = %s AND negocio_id = %s AND usuario_id = %s",
+            (datos.endpoint, user.id_negocio, user.id_usuario)
+        )
         conexion.commit()
         return {"mensaje": "Avisos desactivados"}
     finally:
