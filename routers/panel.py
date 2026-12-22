@@ -713,7 +713,7 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
         cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.activo, prestador_id, user.id_negocio))
-        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)
         # Al desactivar no se cancela nada: se avisa qué citas quedan para que el dueño decida
         afectadas = [] if datos.activo else [_fila_cita(c) for c in
                                              _citas_pendientes(cursor, user.id_negocio, prestador_id)]
