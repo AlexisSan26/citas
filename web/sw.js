@@ -18,10 +18,24 @@ self.addEventListener("push", event => {
         .then(ventanas => ventanas.forEach(v => v.postMessage("cita-nueva"))));
 });
 
+// Solo se permite volver al panel propio. El contenido push no debe poder abrir
+// otro origen ni rutas arbitrarias aunque el payload llegue malformado.
+function destinoNotificacion(valor) {
+    const fallback = "/negocio";
+    try {
+        const destino = new URL(typeof valor === "string" ? valor : fallback, self.location.origin);
+        if (destino.origin !== self.location.origin
+            || !/^\\/negocio(?:\\/[a-z0-9-]+)?\\/?$/i.test(destino.pathname)) return fallback;
+        return destino.pathname.replace(/\\/+$/, "") || fallback;
+    } catch (e) {
+        return fallback;
+    }
+}
+
 // Al tocar el aviso: si la app ya está abierta se trae al frente; si no, se abre.
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    const destino = new URL((event.notification.data || {}).url || "/negocio", self.location.origin).href;
+    const destino = new URL(destinoNotificacion((event.notification.data || {}).url), self.location.origin).href;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async ventanas => {
         for (const v of ventanas) {
             if ("navigate" in v && "focus" in v) {
