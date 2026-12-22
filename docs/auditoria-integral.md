@@ -196,7 +196,9 @@ Cambios en la rama:
 - Se conserva el orden de serialización de las operaciones de reserva: primero prestador, después recursos dependientes.
 - Se añadió una prueba de integración que mantiene el bloqueo SQL del prestador y comprueba que guardar horarios no termina hasta liberar el bloqueo.
 
-**Verificación:** pendiente de completar GitHub Actions para el SHA actual de esta iteración. No se ejecutaron pruebas contra Aiven ni se modificó infraestructura.
+**Verificación:** GitHub Actions aprobó los commits de esta iteración, incluidos
+`92c68388` (documentación). El workflow ejecutó sintaxis JavaScript, carga del esquema
+MySQL y `pytest tests/ -q`. No se ejecutaron pruebas contra Aiven ni se modificó infraestructura.
 
 
 ## 11. Cuarta iteración: cambios de prestador y reservas concurrentes
@@ -208,4 +210,42 @@ Cambios en la rama:
 - Se añadió una prueba de integración que mantiene el bloqueo SQL y verifica que la actualización del prestador espera hasta que se libera.
 - La prueba usa la base MySQL de CI; no se conecta a Aiven.
 
-**Verificación:** GitHub Actions aprobó la iteración anterior (`92c6838`). La ejecución correspondiente a esta cuarta iteración debe verificarse por el SHA nuevo antes de considerar esta corrección validada.
+**Verificación:** GitHub Actions aprobó los tres commits de esta iteración:
+`f792dad`, `9bac6e2` y `83a47e4`. El workflow ejecutó sintaxis JavaScript,
+carga del esquema MySQL y `pytest tests/ -q`.
+
+
+## 12. Quinta iteración: serialización de cambios del catálogo
+
+Se encontró que las reservas bloqueaban al prestador y consultaban el catálogo, pero las
+ediciones simultáneas de servicios, variantes y extras no compartían un bloqueo común.
+Esto podía permitir que una reserva leyera una combinación de precio/duración mientras
+el propietario modificaba el catálogo.
+
+Cambios en la rama:
+- Se añadió `_bloquear_familia_servicio`: identifica la raíz de la familia, bloquea en
+  orden estable los prestadores relacionados y después bloquea la raíz y sus variantes.
+- Actualizar servicio, crear/actualizar variante y crear/actualizar extra adquieren esos
+  bloqueos dentro de una transacción.
+- Al confirmar una reserva, `_detalle_paquete(..., bloquear=True)` bloquea primero el
+  prestador y después la familia del servicio antes de volver a leer precio, duración y
+  extras. La cotización se compara con esos valores actuales antes de insertar la cita.
+- Se añadió una prueba de integración que mantiene el bloqueo del prestador y verifica
+  que la actualización del servicio espera a que se libere.
+- La creación de un servicio principal nuevo no requiere bloquear una familia existente:
+  todavía no tiene citas ni asignaciones previas. No se encontraron endpoints de borrado
+  físico de servicios, variantes o extras; la baja de servicios se realiza desactivándolos.
+
+**Verificación:** GitHub Actions aprobó los tres commits de esta iteración:
+- `51bbedcf42923509c5f529f2f54242a2474ef701`
+- `929ef9096f2410f7fb7596a24801cb1e28eade35`
+- `7ae6cc8d7edc56e377b3f4f8abda1d72748f2209`
+
+En los tres runs se completaron correctamente la instalación de dependencias, validación
+de sintaxis JavaScript, carga del esquema MySQL y `pytest tests/ -q`. No se ejecutaron
+pruebas contra Aiven ni se modificó infraestructura.
+
+**Alcance pendiente:** esta serialización reduce carreras entre el catálogo y las reservas,
+pero todavía se debe revisar el ciclo completo de cancelaciones/reprogramaciones y las
+operaciones del panel, además de deadlocks bajo carga concurrente real. La auditoría no
+se considera terminada.
