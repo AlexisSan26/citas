@@ -44,6 +44,34 @@ def test_solo_el_dueno_entra_al_panel(client, negocio, crear_usuario, rol):
     assert client.get("/panel/agenda", headers=usuario["headers"]).status_code == 403
 
 
+
+def test_claim_rol_del_jwt_no_permite_escalar_a_admin(client, dueno):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM
+
+    token_original = dueno["headers"]["Authorization"].split()[1]
+    payload = jwt.decode(token_original, SECRET_KEY, algorithms=[ALGORITHM])
+    payload["rol"] = "admin"
+    token_alterado = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+    respuesta = client.get("/admin/negocios", headers={"Authorization": f"Bearer {token_alterado}"})
+    assert respuesta.status_code == 403
+
+
+def test_claim_negocio_del_jwt_no_puede_cambiar_de_tenant(client, dueno, crear_negocio):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM
+
+    otro_negocio = crear_negocio()
+    token_original = dueno["headers"]["Authorization"].split()[1]
+    payload = jwt.decode(token_original, SECRET_KEY, algorithms=[ALGORITHM])
+    payload["id_negocio"] = otro_negocio["id"]
+    token_alterado = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+    respuesta = client.get("/panel/agenda", headers={"Authorization": f"Bearer {token_alterado}"})
+    assert respuesta.status_code == 401
+
+
 # ─── Agenda y estados ─────────────────────────────────────────────────────────
 def test_agenda_muestra_las_citas_del_dia(client, negocio, dueno, fecha_futura):
     _agendar(client, negocio, fecha_futura, "11:00")
