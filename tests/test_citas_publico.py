@@ -332,6 +332,18 @@ def test_cotizacion_suma_precio_y_duracion_y_guarda_snapshot(client, negocio, fe
     assert float(snapshot["precio"]) == 25.0
     assert snapshot["duracion_min"] == 15
 
+    # Cambios posteriores al catálogo no deben alterar el precio ni los extras contratados.
+    sql("UPDATE servicios SET precio = 999 WHERE id = %s", (negocio["corte"],))
+    sql("UPDATE servicio_extras SET nombre = 'Nuevo nombre', precio = 999, duracion_min = 90 WHERE id = %s",
+        (extra_id,))
+    historica = client.get(f"/cita/{reserva.json()['token']}")
+    assert historica.status_code == 200, historica.text
+    assert historica.json()["precio"] == 175.0
+    assert historica.json()["hora_fin"] == "10:45"
+    assert historica.json()["extras"] == [
+        {"nombre": "Cejas", "precio": 25.0, "duracion_min": 15}
+    ]
+
 
 def test_cotizacion_se_invalida_si_cambia_el_extra(client, negocio, sql, monkeypatch):
     monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
