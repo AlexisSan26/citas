@@ -10,6 +10,12 @@ LLAVES = {"p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8
           "auth": "tBHItJI5svbpez7KI4CCXg"}
 
 
+@pytest.fixture(autouse=True)
+def limpiar_suscripciones_entre_pruebas(sql):
+    """Cada prueba parte sin endpoints push de otros negocios o casos anteriores."""
+    sql("DELETE FROM push_suscripciones")
+
+
 @pytest.fixture
 def push_activo(app, monkeypatch):
     """Llaves de mentira y envío falso: los tests nunca mandan avisos de verdad."""
