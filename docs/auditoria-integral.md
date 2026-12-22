@@ -367,3 +367,19 @@ negocio dentro del mismo caso. Commit: `a76fb6a29a8a90682fe92a41de68dd532631e5d2
 **Estado:** la corrección del fixture está publicada en la rama, pero todavía no hay
 un workflow asociado al nuevo commit ni un resultado verde. No considerar validada
 esta iteración hasta ejecutar y revisar el workflow completo.
+
+## 18. Undécima iteración: atomicidad al restablecer contraseña desde superadmin
+
+La revisión de `routers/admin.py` confirmó que el restablecimiento actualiza el hash,
+incrementa `token_version` y elimina las suscripciones push del dueño dentro de la
+misma conexión. Sin embargo, a diferencia de otras operaciones administrativas, el
+endpoint no tenía un bloque explícito `except` con `rollback()`. Aunque el cierre de
+la conexión normalmente revierte una transacción pendiente, se añadió rollback
+explícito para garantizar que un error en cualquiera de los pasos no deje cambios
+parciales y para mantener el patrón transaccional consistente.
+
+Commit: `abbc7d2945a6de4589089fa3bc74620675d547b4`.
+La prueba existente `test_restablecer_password_cierra_sesiones` cubre revocación de
+JWT; `test_restablecer_password_borra_los_avisos_del_dueno` cubre limpieza push.
+Pendiente: ejecutar CI en el HEAD actual y añadir una prueba de fallo inducido que
+compruebe rollback explícito de esta operación.
