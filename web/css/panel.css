@@ -84,7 +84,7 @@ input, select, textarea { font-size: 16px !important; }
     display: none; position: fixed; inset: 0; z-index: 1200;
     background: rgba(0, 0, 0, .45); overflow-y: auto; padding: 1rem;
 }
-.modal-caja {
+.modal-fondo.abierto { display: flex; }\n.modal-caja {
     width: 100%; max-width: 400px; min-width: 0; padding: 1.5rem;
     border-radius: 12px; margin: auto;
 }
