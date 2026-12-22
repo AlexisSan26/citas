@@ -936,3 +936,26 @@ No incorporar todavía Redis, Celery ni otro proveedor de colas. Para el volumen
 ### Validación pendiente
 
 Probar manualmente en Android/iOS y escritorio: notificación con la app cerrada, con una ventana abierta en otra ruta, con varias ventanas y con permiso revocado. Confirmar que la URL de destino solo permite rutas internas confiables. No se ha realizado una prueba de entrega real a proveedores push en esta auditoría.
+
+
+## 40. Ciclo de vida del pool y limpieza de conexiones
+
+### Evidencia
+
+- `database.py` crea un `MySQLConnectionPool` de 8 conexiones por proceso, con `pool_reset_session=True`, `connection_timeout=10` y una espera acotada de hasta 8 segundos cuando `get_connection()` lanza `PoolError`.
+- El conector devuelve conexiones pooled al pool mediante `close()`. No se implementa un retry automático de consultas/transacciones ante desconexiones; esto es deliberado porque repetir una operación cuyo resultado quedó incierto podría duplicar efectos o romper la atomicidad.
+- `get_connection()` del pool administra la disponibilidad/reconexión de conexiones al solicitarlas; una conexión que se pierde durante una consulta no se recupera de forma transparente por la aplicación. La petición debe fallar y la operación transaccional debe aplicar rollback cuando corresponda.
+- Se detectó un defecto concreto en `GET /salud`: si `cursor.close()` fallaba, la ejecución del `finally` impedía llamar a `conn.close()`, reteniendo potencialmente una conexión del pool. Además, el error de limpieza podía convertir una comprobación cuyo `SELECT 1` había funcionado en un error HTTP.
+- Se corrigió el health check para intentar cerrar cursor y conexión de forma independiente, registrar errores de limpieza y garantizar el intento de devolución de la conexión aunque falle el cierre del cursor. Se agregó una prueba que simula exactamente ese fallo.
+- El cierre de recursos en el resto de rutas utiliza numerosos bloques `finally` con cierres consecutivos. La revisión estática detecta el mismo patrón potencial si un cierre lanza una excepción; todavía no se ha hecho una conversión global ni se afirma que todos esos bloques estén protegidos.
+
+### Decisiones y límites
+
+1. No añadir retry automático de escrituras ni transacciones ante errores de red sin una estrategia de idempotencia y verificación del resultado.
+2. Mantener el tamaño del pool y los timeouts actuales hasta medir consumo y concurrencia reales; no cambiar límites de Aiven ni Render.
+3. En una siguiente iteración revisar por grupos los bloques de limpieza de rutas, priorizando operaciones transaccionales y endpoints de mayor tráfico, con pruebas que demuestren el fallo antes de modificar.
+4. No ejecutar pruebas contra Aiven de producción ni alterar infraestructura. Las pruebas del pool deben correr únicamente contra la base aislada de CI o local.
+
+### Estado
+
+Corrección del health check y prueba de regresión incorporadas en la rama. La revisión de cleanup de todas las rutas y las pruebas de desconexión/deadlock bajo carga continúan pendientes.
