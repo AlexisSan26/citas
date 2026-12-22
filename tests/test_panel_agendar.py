@@ -69,6 +69,7 @@ def test_la_cita_conserva_precio_y_duracion(client, negocio, dueno, fecha_futura
 def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
     """Cambiar horarios debe serializarse con una reserva que ya bloqueó al prestador."""
     import threading
+    import time
     from concurrent.futures import ThreadPoolExecutor
     from database import conectar_bd
 
@@ -96,6 +97,7 @@ def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
 
         futuro = executor.submit(cambiar_horario)
         assert iniciado.wait(timeout=2)
+        time.sleep(0.2)  # da tiempo al endpoint para llegar a la operación SQL
         # Si el endpoint no toma el mismo lock, terminaría antes del commit.
         assert not futuro.done()
         conexion.commit()
