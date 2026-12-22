@@ -293,11 +293,36 @@ Dos altas concurrentes podían superar la comprobación. Se añadió la migraci�
 NULL y exige prevalidar duplicados antes de ejecutarse. El registro público y el alta del
 superadmin también informan/rechazan números repetidos.
 
-**Estado de la migración 010:** solo está creada en esta rama y se carga en el esquema
-de CI; no se ha ejecutado en Aiven. Antes de aplicarla, revisar la consulta de
-prevalidación incluida en el archivo. No ejecutar automáticamente ni contra producción
-desde CI.
+**Estado de la migración 010 (actualizado 22-dic-2026):** el usuario confirmó que
+ya fue aplicada manualmente en Aiven. El índice único de WhatsApp está integrado en
+el esquema de CI y la suite completa pasó en el workflow `51050930955`:
+sintaxis JavaScript, carga del esquema MySQL y `pytest tests/ -q`.
 
-La suite se está validando con la migración y los fixtures actualizados para usar
-números únicos por negocio. No declarar aprobada esta iteración hasta que el workflow
-del commit más reciente termine correctamente.
+
+## 15. Octava iteración: integridad multi-tenant de asignaciones
+
+La revisión de `prestador_servicios` encontró que la API validaba que el servicio
+perteneciera al negocio del propietario, pero la tabla no conservaba el tenant de la
+relación. Sus claves foráneas originales validaban por separado que existieran el
+prestador y el servicio, sin impedir que una escritura directa relacionara un prestador
+del negocio A con un servicio del negocio B.
+
+Cambios en la rama:
+- Se añadió la migración `011_integridad_multi_tenant_asignaciones.sql`. Su
+  prevalidación identifica relaciones cruzadas; después agrega `negocio_id`, lo
+  completa desde el prestador y crea dos claves foráneas compuestas hacia prestadores
+  y servicios.
+- El panel y el registro público ahora escriben el tenant explícitamente.
+- Las consultas de asignaciones filtran y unen por tenant.
+- El esquema aislado de pruebas recrea las FK compuestas y se añadió una prueba que
+  intenta insertar una asignación cruzada directamente en MySQL y espera que la base
+  la rechace.
+
+**Estado de la migración 011:** creada en esta rama, todavía no aplicada en Aiven.
+Antes de ejecutarla, correr la prevalidación incluida en el archivo y resolver
+manualmente cualquier fila conflictiva. No ejecutar desde CI ni sobre producción
+automáticamente.
+
+**Verificación de código:** pendiente de que GitHub Actions valide el commit más
+reciente, incluida la carga del esquema MySQL y la suite completa. La auditoría sigue
+abierta.
