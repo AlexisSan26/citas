@@ -514,7 +514,7 @@ Cambios en la rama:
 - Se añadió 012_integridad_precios_y_duraciones.sql con prevalidaciones obligatorias.
 - Se agregan restricciones SQL para que servicios/variantes y extras respeten los mismos rangos de precio y duración que sus modelos.
 - citas.precio pasa a DECIMAL(10,2) NOT NULL y se protege contra importes negativos.
-- Los snapshots de extras conservan restricciones coherentes con los valores que acepta el catálogo.
+- Los snapshots de extras conservan restricciones coherentes con los valores que acepta el catálogo. La migración 009 ya impone para extras precios no negativos y duraciones entre 0 y 480 minutos; la 012 añade el límite superior de precio y el múltiplo de cinco. Por ello, no hace falta una migración 013 para esos límites.
 - Se añadieron pruebas que intentan escribir valores inválidos directamente en MySQL y comprueban que un precio de paquete superior a 999,999.99 se puede almacenar, mientras NULL y negativos se rechazan.
 
 **Migración 012:** el usuario confirmó que la aplicó manualmente en Aiven sin errores. No fue ejecutada por esta auditoría ni se accedió a la base de producción.
