@@ -524,3 +524,8 @@ La baja de una suscripción exige coincidencia de endpoint, negocio y usuario pr
 
 
 El service worker valida ahora el destino incluido en el payload antes de navegar: acepta únicamente el origen actual y las rutas `/negocio` o `/negocio/{slug}`; ante un valor externo, esquema no permitido o ruta ajena, vuelve a `/negocio`. El parámetro query y el fragmento no se propagan. La prueba unitaria de esta normalización se ejecuta en CI mediante `tests/test_service_worker.mjs`; aún falta validar notificaciones reales en navegadores/dispositivos.
+
+
+### Cierre de sesión y suscripciones push
+
+Al cerrar sesión, el navegador revoca primero la suscripción push local mediante `PushSubscription.unsubscribe()`, incluso si falta el JWT o la API no responde. Después se intenta borrar la fila remota con el JWT vigente. La limpieza remota puede quedar pendiente si no hay red, pero el endpoint local queda revocado para evitar que el dispositivo siga mostrando avisos de la cuenta anterior. Al iniciar sesión y activar avisos de nuevo, el navegador crea/usa una suscripción vigente y el backend la vincula al usuario autenticado.
