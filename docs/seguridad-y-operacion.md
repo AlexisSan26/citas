@@ -332,3 +332,24 @@ cambia el mecanismo de almacenamiento.
 La revisión estática no equivale a fuzzing o prueba de carga. La superficie
 pública debe seguir cubierta por pruebas negativas de tenant y pruebas de
 entradas malformadas.
+
+## Infraestructura y health checks
+
+La aplicación expone dos comprobaciones con alcances distintos:
+
+- `GET /`: respuesta estática; confirma que el proceso HTTP atiende solicitudes, pero no valida MySQL.
+- `GET /salud`: ejecuta `SELECT 1` mediante el pool y devuelve 503 si no puede comprobar la base. Es una comprobación de disponibilidad conjunta API + MySQL, no una prueba aislada de vida del proceso.
+
+No cambiar el health-check path de Render sin revisar primero la configuración actual y el comportamiento deseado. Si se utiliza `/salud`, una indisponibilidad de Aiven hará que el check falle aunque el proceso FastAPI siga ejecutándose.
+
+El pool MySQL está fijado en 8 conexiones por proceso, con timeout de conexión de 10 segundos y espera de hasta 8 segundos por una conexión libre. El máximo teórico de conexiones de la aplicación es:
+
+`8 × número de procesos × número de instancias`
+
+Antes de escalar, sumar conexiones de Agenda Ya, Caja Rápida, herramientas administrativas y cualquier otro consumidor de la instancia MySQL compartida; contrastar el total con el límite contratado. No aumentar workers o pool sin esa medición.
+
+No se encontraron manifiestos de Render/Cloudflare versionados en el repositorio. Comando de inicio, workers, health check, variables, dominios, branch de producción y ajustes de Pages Functions deben auditarse desde los paneles respectivos. Esta revisión no accedió ni modificó dichos paneles.
+
+Las Pages Functions esperan hasta 8 segundos por la API para crear metadatos sociales y manifiestos dinámicos. Si la API está dormida o no responde, entregan una respuesta genérica. Web Push es best-effort y no dispone de cola persistente; los recordatorios de WhatsApp al cliente requieren acción manual. No presentar estos canales como entrega garantizada o automatización completa.
+
+No hay métricas, tracing ni alertas integradas en el código versionado. Antes de escalar, instrumentar como mínimo disponibilidad, latencia, errores 5xx/429, agotamiento de pool y fallos push, priorizando opciones de bajo costo. Un monitor externo que haga ping periódico no sustituye estas alertas ni constituye un scheduler de recordatorios.
