@@ -1,6 +1,8 @@
 import os
 import logging
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from mysql.connector.errors import PoolError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from dotenv import load_dotenv
@@ -30,6 +32,17 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(PoolError)
+def manejar_pool_agotado(request: Request, exc: PoolError):
+    """Responde con indisponibilidad temporal cuando no hay conexiones libres."""
+    logging.getLogger("database").warning("Pool MySQL agotado al atender %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."},
+        headers={"Retry-After": "2"},
+    )
 app.add_middleware(SlowAPIMiddleware)
 
 ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
