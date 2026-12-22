@@ -83,3 +83,10 @@ def test_cors_solo_permite_origenes_configurados(client):
     )
     assert rechazado.status_code == 400
     assert "access-control-allow-origin" not in rechazado.headers
+
+
+def test_pagina_publica_de_citas_no_filtra_tokens_como_referer():
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[1] / "web" / "cita.html").read_text(encoding="utf-8")
+    assert '<meta name="referrer" content="no-referrer">' in html
