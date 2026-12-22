@@ -256,3 +256,16 @@ def test_panel_reintentos_de_lista_usan_acciones_permitidas():
     ):
         assert f'data-lista="{lista}"' in auth or f'control.dataset.lista === "{lista}"' in eventos
         assert funcion in eventos
+
+
+def test_html_publico_no_contiene_estilos_inline():
+    raiz = Path(__file__).resolve().parents[1]
+    web = raiz / "web"
+
+    for nombre in ("index.html", "privacidad.html", "panel.html", "admin.html", "cita.html"):
+        html = (web / nombre).read_text(encoding="utf-8")
+        assert not re.search(r"<style\\b", html, flags=re.IGNORECASE), nombre
+        assert not re.search(r"\\sstyle\\s*=", html, flags=re.IGNORECASE), nombre
+
+    assert 'href="/css/landing.css"' in (web / "index.html").read_text(encoding="utf-8")
+    assert 'href="/css/privacidad.css"' in (web / "privacidad.html").read_text(encoding="utf-8")
