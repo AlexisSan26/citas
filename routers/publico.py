@@ -305,6 +305,88 @@ def ver_icono(request: Request, slug: str, lado: Literal["192", "512"], maskable
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
+
+def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                     extras_ids: list[int] | None = None, bloquear: bool = False) -> dict:
+    """Valida servicio/variante y extras del mismo negocio; calcula precio y duración en servidor."""
+    extras_ids = sorted(set(extras_ids or []))
+    sql = """
+        SELECT s.id, s.negocio_id, s.padre_id, s.nombre, s.precio, s.duracion_min
+        FROM servicios s
+        JOIN prestadores p ON p.id = %s AND p.negocio_id = s.negocio_id AND p.activo = 1
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+          AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
+        WHERE s.id = %s AND s.negocio_id = %s AND s.activo = 1
+    """
+    if bloquear:
+        sql += " FOR UPDATE OF p"
+    cursor.execute(sql, (prestador_id, servicio_id, id_negocio))
+    servicio = cursor.fetchone()
+    if not servicio:
+        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+
+    raiz_id = int(servicio["padre_id"] or servicio["id"])
+    if servicio["padre_id"] is None:
+        cursor.execute("SELECT 1 FROM servicios WHERE negocio_id = %s AND padre_id = %s AND activo = 1 LIMIT 1",
+                       (id_negocio, servicio_id))
+        if cursor.fetchone():
+            raise HTTPException(status_code=422, detail="Elige una variante de este servicio")
+
+    extras = []
+    if extras_ids:
+        placeholders = ",".join(["%s"] * len(extras_ids))
+        cursor.execute(
+            f"SELECT id, nombre, precio, duracion_min FROM servicio_extras "
+            f"WHERE negocio_id = %s AND servicio_id = %s AND activo = 1 AND id IN ({placeholders}) "
+            "ORDER BY id",
+            [id_negocio, raiz_id, *extras_ids]
+        )
+        extras = cursor.fetchall()
+        if len(extras) != len(extras_ids):
+            raise HTTPException(status_code=422, detail="Uno o más extras ya no están disponibles")
+
+    precio_base = Decimal(str(servicio["precio"]))
+    duracion_base = int(servicio["duracion_min"])
+    precio_total = precio_base + sum((Decimal(str(e["precio"])) for e in extras), Decimal("0"))
+    duracion_total = duracion_base + sum(int(e["duracion_min"]) for e in extras)
+    if duracion_total > 960:
+        raise HTTPException(status_code=422, detail="La duración total supera el máximo permitido")
+    return {
+        "servicio_id": int(servicio["id"]),
+        "raiz_id": raiz_id,
+        "precio_base": f"{precio_base:.2f}",
+        "duracion_base": duracion_base,
+        "precio_total": f"{precio_total:.2f}",
+        "duracion_min": duracion_total,
+        "extras": [{"id": int(e["id"]), "nombre": e["nombre"],
+                    "precio": f"{Decimal(str(e['precio'])):.2f}",
+                    "duracion_min": int(e["duracion_min"])} for e in extras],
+    }
+
+
+@router.post("/publico/{slug}/cotizar")
+@limiter.limit("30/minute")
+def cotizar_servicio(request: Request, slug: str, datos: CotizarServicio):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        paquete = _detalle_paquete(cursor, negocio["id"], datos.prestador_id,
+                                   datos.servicio_id, datos.extras_ids)
+        payload = {"negocio_id": int(negocio["id"]), "prestador_id": int(datos.prestador_id), **paquete}
+        try:
+            token = crear_cotizacion(payload)
+        except CotizacionInvalida:
+            raise HTTPException(status_code=503, detail="Las cotizaciones seguras no están configuradas")
+        return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
+                "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
 @router.get("/publico/{slug}/horas_libres")
 @limiter.limit("60/minute")
 def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date,
