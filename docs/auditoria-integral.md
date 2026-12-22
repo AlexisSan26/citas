@@ -1495,4 +1495,9 @@ Se añadió `tests/test_push_logout.mjs` para comprobar: token ausente, fallo de
 
 La prueba usa un entorno simulado de navegador; no reemplaza la validación manual en Android/iOS y escritorio. Si la baja remota falla, la fila antigua puede permanecer en MySQL hasta que el proveedor push la marque como caducada (404/410) en un envío posterior; sin embargo, el endpoint ya fue revocado localmente y no debe recibir avisos en ese dispositivo.
 
-Cambio en `evolucion-profesional-agenda-ya`; CI pendiente de validar. No requiere migración ni cambios en Aiven, Render o Cloudflare.
+Cambio en `evolucion-profesional-agenda-ya`; CI `51113046503` terminó `success`, incluyendo sintaxis JavaScript, pruebas Node, carga del esquema MySQL y `pytest tests/ -q`. La prueba automatizada no sustituye la validación manual en Android/iOS y escritorio. No requiere migración ni cambios en Aiven, Render o Cloudflare.
+
+
+### Límites de entrada en cambio de contraseña
+
+La revisión de los modelos de autenticación detectó que `password_actual` no tenía longitud máxima, aunque las contraseñas de login y las nuevas ya estaban limitadas a 72 caracteres. Se añadió un máximo de 72 también al campo actual y atributos `maxlength` a los tres campos del formulario del panel. La suite `tests/test_auth_input_validation.py` comprueba límites inferior/superior y valores válidos en el borde. No cambia hashes existentes, política de sesiones, migraciones ni configuración externa.
