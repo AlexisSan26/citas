@@ -1129,9 +1129,9 @@ Los archivos externos se sirven desde el mismo origen. No se modificó la lógic
 
 ### Trabajo todavía pendiente
 
-Esto no equivale a una CSP lista para producción. Continúan los atributos de evento inline en las páginas del panel, superadmin y cita; también hay estilos inline en la portada y en el aviso de privacidad. Se requiere migrar esos manejadores a listeners externos con pruebas de regresión por flujo antes de poder retirar `'unsafe-inline'` de una política estricta.
+Este estado corresponde al momento de la extracción inicial y quedó superado por las secciones posteriores: los atributos de evento y estilos inline de las cinco páginas HTML principales se retiraron y se cubrieron con pruebas.
 
-No se activó CSP, no se cambió HSTS, no se modificó `web/_headers` y no se tocó configuración de Cloudflare o Render. El siguiente bloque es migrar de forma incremental los manejadores inline del panel y cubrir las acciones más delicadas (login, navegación, agenda, reserva manual, imágenes y modales) con validación automatizada. El bloque de respaldos y recuperación continúa reservado para el final.
+No se activó CSP, no se cambió HSTS, no se modificó `web/_headers` y no se tocó configuración de Cloudflare o Render. La migración de manejadores del panel, superadmin y reserva pública se completó en secciones posteriores. Los bloqueadores actuales de CSP se describen en la sección 45 actualizada y en las secciones 50–53. El bloque de respaldos y recuperación continúa reservado para el final.
 
 
 ### Recuento ampliado de manejadores inline (revisión estática)
@@ -1144,14 +1144,14 @@ Además, los módulos inspeccionados generan controles con atributos `on*` dentr
 
 La extracción no debe limitarse a reemplazar texto: para plantillas dinámicas hay que introducir delegación de eventos con atributos `data-action` y parámetros `data-*`, cuidando la codificación de valores y la compatibilidad de los flujos. No usar `eval`, `new Function` ni construir código ejecutable desde datos.
 
-La pasada confirma que retirar los bloques `<script>` inline fue solo el primer paso. No se modificó código funcional en esta iteración; el siguiente cambio debe hacerse por pantalla y con pruebas específicas, empezando por un flujo acotado y verificable. CSP continúa sin activarse.
+La pasada confirma que retirar los bloques `<script>` inline fue solo el primer paso. Las migraciones posteriores por pantalla se registran en las secciones 47–49; CSP continúa sin activarse por los bloqueadores de dependencias, estilos dinámicos y reportes.
 
 
 ### Primera migración funcional de eventos inline
 
 Se retiraron los 9 manejadores inline estáticos de `web/cita.html` y los 7 manejadores `onclick` generados por plantillas en `web/js/cita.js`. Las acciones se conectan ahora mediante `web/js/cita-eventos.js`, delegación de eventos y un registro explícito de acciones con parámetros `data-*`. No se evalúan nombres de funciones ni código suministrado por el DOM.
 
-La cobertura de regresión se amplió en `tests/test_frontend_security.py` para comprobar la ausencia de manejadores inline en esos dos archivos y la presencia de las acciones delegadas. La validación CI de esta iteración está en ejecución; no se considera aprobada hasta que finalice.
+La cobertura de regresión se amplió en `tests/test_frontend_security.py` para comprobar la ausencia de manejadores inline en esos dos archivos y la presencia de las acciones delegadas. La mención de CI en ejecución es histórica; las iteraciones posteriores terminaron con CI exitosa, según las secciones 47 y 53.
 
 Una pasada estática ampliada de los módulos JavaScript encontró más plantillas con manejadores inline en `admin-catalogo.js`, `admin.js`, `agenda.js`, `agendar.js`, `auth.js`, `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`. También hay asignaciones de propiedades de evento como `img.onload`, `img.onerror`, `form.onsubmit` y `slug.oninput`; estas no son atributos HTML, pero deberán revisarse por separado para decidir si requieren migración.
 
@@ -1184,7 +1184,7 @@ La CI `51096403632` terminó con conclusión `success` para esta tanda: instalac
 
 La inspección estática de los módulos no detectó manejadores HTML inline en los archivos migrados. `apariencia.js` conserva `img.onload` e `img.onerror` asignados desde JavaScript; son propiedades de eventos, no atributos HTML y no requieren `unsafe-inline` en CSP. Se deben mantener las pruebas funcionales de agenda, horarios, servicios, prestadores, bloqueos, recordatorios, teléfonos y cita manual.
 
-Los scripts y estilos inline restantes, así como las dependencias externas y orígenes dinámicos, siguen impidiendo activar una CSP estricta. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`. Respaldos y recuperación permanecen reservados para el último bloque.
+Las dependencias externas, la excepción temporal de estilos dinámicos y la falta de un receptor/procedimiento de informes CSP siguen impidiendo activar una CSP estricta. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`. Respaldos y recuperación permanecen reservados para el último bloque.
 
 
 
