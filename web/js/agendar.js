@@ -46,39 +46,29 @@ function _prepararVentana(titulo, fecha) {
     abrirModal("modal-cita");
 }
 
-async function abrirNuevaCita() {
+async function abrirNuevaCita(seleccion = {}) {
     try {
         const [servicios, prestadores, extras] = await Promise.all([
             api("/panel/servicios"), api("/panel/prestadores"), api("/panel/servicios/extras"),
         ]);
         _extrasCita = extras.filter(e => e.activo);
-        // Si un servicio principal tiene variantes activas, solo se pueden
-        // seleccionar sus variantes; el servicio padre es una categoría.
-        const serviciosActivos = servicios.filter(s => s.activo);
-        const padresActivos = new Set(
-            serviciosActivos.filter(s => s.padre_id === null).map(s => s.id)
-        );
-        const padresConVariantes = new Set(
-            serviciosActivos
-                .filter(s => s.padre_id !== null && padresActivos.has(s.padre_id))
-                .map(s => s.padre_id)
-        );
-        _srvCita = serviciosActivos.filter(s =>
-            s.padre_id === null
-                ? !padresConVariantes.has(s.id)
-                : padresActivos.has(s.padre_id));
+        _srvCita = serviciosReservablesPanel(servicios);
         _prestCita = prestadores.filter(p => p.activo);
     } catch (e) {
         mostrarToast(e.message, true);
         return;
     }
     _citaMover = null;
-    _campo("cit-servicio").value = _srvCita.length ? _srvCita[0].id : "";
+    const servicioValido = _srvCita.some(s => s.id === seleccion.servicio);
+    _campo("cit-servicio").value = servicioValido ? seleccion.servicio : _srvCita[0]?.id ?? "";
+    if (servicioValido) _campo("cit-prestador").value = seleccion.prestador;
     _pintarServiciosCita();
     _campo("cit-nombre").value = _campo("cit-telefono").value = "";
-    _prepararVentana("Nueva cita", _fechaAgenda());
+    _prepararVentana("Nueva cita", seleccion.fecha || _fechaAgenda());
     _pintarExtrasCita();
-    llenarPrestadoresCita();
+    const horaSugerida = servicioValido && _prestadoresDelServicioCita().some(p => p.id === seleccion.prestador)
+        ? seleccion.hora : null;
+    llenarPrestadoresCita(horaSugerida);
 }
 
 function abrirMoverCita(id) {
@@ -124,16 +114,14 @@ function _pintarExtrasCita() {
 function _prestadoresDelServicioCita() {
     const servicio = Number(_campo("cit-servicio").value);
     const seleccionado = _srvCita.find(s => s.id === servicio);
-    const raiz = seleccionado?.padre_id || servicio;
-    return _prestCita.filter(p =>
-        p.servicio_ids.includes(servicio) || p.servicio_ids.includes(raiz));
+    return seleccionado ? _prestCita.filter(p => prestaServicioPanel(p, seleccionado)) : [];
 }
 
-function llenarPrestadoresCita() {
+function llenarPrestadoresCita(horaSugerida = null) {
     const quienes = _prestadoresDelServicioCita();
     if (!quienes.some(p => String(p.id) === _campo("cit-prestador").value)) _campo("cit-prestador").value = quienes.length ? quienes[0].id : "";
     _pintarPrestadoresCita(quienes);
-    cargarHorasCita();
+    cargarHorasCita(horaSugerida);
 }
 
 function _pintarPrestadoresCita(quienes) {
@@ -149,7 +137,7 @@ function elegirPrestadorCita(id) {
 }
 
 function _pintarDiasCita() {
-    _campo("cit-dias").innerHTML = htmlTiraDias(hoyMX(), 14, _campo("cit-fecha").value, "elegirDiaCita");
+    _campo("cit-dias").innerHTML = htmlTiraDias(hoyMX(), 14, _campo("cit-fecha").value);
 }
 
 function elegirDiaCita(fecha) {
@@ -174,7 +162,7 @@ function elegirHoraCita(hora) {
     });
 }
 
-async function cargarHorasCita() {
+async function cargarHorasCita(horaSugerida = null) {
     const prestador = _citaMover ? _citaMover.prestador_id : _campo("cit-prestador").value;
     const servicio = _citaMover ? _citaMover.servicio_id : _campo("cit-servicio").value;
     const fecha = _campo("cit-fecha").value;
@@ -215,7 +203,9 @@ async function cargarHorasCita() {
         const total = cotizacion ?? _srvCita.find(s => s.id === Number(servicio));
         if (!citaId && total) _campo("cit-total").textContent = `${dinero(total.precio)} · ${total.duracion_min} min`;
         _pintarHorasCita(horas);
-        if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
+        if (horaSugerida && horas.includes(horaSugerida)) elegirHoraCita(horaSugerida);
+        else if (horaSugerida) _campo("cit-msg").textContent = "Ese horario ya no está libre. Elige otra hora.";
+        else if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
     } catch (e) {
         if (peticion === _horasCitaReq) {
             _campo("cit-total").textContent = "";

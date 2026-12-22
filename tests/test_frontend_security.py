@@ -214,6 +214,7 @@ def test_panel_js_delega_todas_las_acciones_dinamicas_y_no_genera_eventos_inline
     raiz = Path(__file__).resolve().parents[1]
     rutas = (
         "agenda.js",
+        "calendario-panel.js",
         "auth.js",
         "bloqueos.js",
         "horarios.js",
@@ -237,7 +238,8 @@ def test_panel_js_delega_todas_las_acciones_dinamicas_y_no_genera_eventos_inline
 
     assert 'data-panel-change="horario-turno"' in fuentes["horarios.js"]
     assert 'case "horario-turno":' in eventos
-    assert 'data-panel-action="agenda-ir-dia"' in fuentes["agenda.js"]
+    assert 'data-panel-action="agenda-ir-dia"' in fuentes["calendario-panel.js"]
+    assert 'data-panel-action="agenda-reservar-hora"' in fuentes["calendario-panel.js"]
     assert 'data-accion="elegirDiaCita" data-fecha="' in fuentes["agenda.js"]
 
 

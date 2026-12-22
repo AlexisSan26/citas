@@ -45,8 +45,8 @@
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
     <img id="barra-logo" class="logo-panel d-none" alt="">
-    <span id="titulo-pantalla">Agenda</span>
-    
+    <h1 id="titulo-pantalla" tabindex="-1">Agenda</h1>
+    <span class="barra-producto">Agenda Ya</span>
 </header>
 
 <div id="menu-lateral">
@@ -55,22 +55,30 @@
         <div class="menu-cabecera">
             <img id="menu-logo" class="logo-panel d-none" alt=""><i id="menu-icono" class="bi bi-scissors" aria-hidden="true"></i> <span id="nombre-negocio">Agenda Ya</span>
         </div>
-        <div class="menu-grupo">Día a día</div>
-        <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
-        <button class="menu-item" id="menu-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
-        <div class="menu-grupo">Configuración</div>
-        <button class="menu-item" id="menu-servicios" data-panel-click="ir-servicios"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
-        <button class="menu-item" id="menu-prestadores" data-panel-click="ir-prestadores"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
-        <button class="menu-item" id="menu-horarios" data-panel-click="ir-horarios"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
-        <button class="menu-item" id="menu-bloqueos" data-panel-click="ir-bloqueos"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
-        <button class="menu-item" id="menu-telefonos" data-panel-click="ir-telefonos"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
-        <button class="menu-item" id="menu-apariencia" data-panel-click="ir-apariencia"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
-        <button class="menu-item" id="menu-enlace" data-panel-click="ir-enlace"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
-        <div class="menu-grupo">Cuenta</div>
-        <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
-        <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
-        <button class="menu-item" data-panel-click="abrir-password"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
-        <button class="menu-item text-danger mt-auto" data-panel-click="cerrar-sesion"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+        <div class="menu-operacion">
+            <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+            <button class="menu-item" id="menu-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
+        </div>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-people" aria-hidden="true"></i>Catálogo y equipo<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="menu-servicios" data-panel-click="ir-servicios"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
+            <button class="menu-item" id="menu-prestadores" data-panel-click="ir-prestadores"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
+            <button class="menu-item" id="menu-horarios" data-panel-click="ir-horarios"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
+            <button class="menu-item" id="menu-bloqueos" data-panel-click="ir-bloqueos"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
+        </details>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-window" aria-hidden="true"></i>Página y reservas<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="menu-apariencia" data-panel-click="ir-apariencia"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
+            <button class="menu-item" id="menu-enlace" data-panel-click="ir-enlace"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
+            <button class="menu-item" id="menu-telefonos" data-panel-click="ir-telefonos"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
+        </details>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-person-circle" aria-hidden="true"></i>Cuenta<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
+            <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
+            <button class="menu-item" data-panel-click="abrir-password"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+            <button class="menu-item text-danger mt-auto" data-panel-click="cerrar-sesion"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+        </details>
     </nav>
 </div>
 
@@ -80,7 +88,7 @@
     <button id="nav-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
     <button id="nav-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
     <button id="nav-nueva" data-panel-click="nueva-cita-nav"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
-    <button id="nav-mas" data-panel-click="toggle-menu" aria-expanded="false"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
+    <button id="nav-mas" data-panel-click="toggle-menu" aria-expanded="false" aria-controls="menu-panel"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
 </nav>
 
 <!-- ───────── Pantallas ───────── -->
@@ -88,22 +96,51 @@
 
     <!-- Agenda -->
     <section id="pantalla-agenda" class="pantalla">
+        <div class="agenda-encabezado">
+            <h2 id="agenda-titulo-fecha">Citas</h2>
+            <button type="button" class="btn btn-dark agenda-crear" data-panel-click="nueva-cita">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva cita
+            </button>
+        </div>
+        <div class="agenda-filtros">
+            <div class="agenda-control-fecha">
+                <button type="button" class="btn btn-outline-dark" data-panel-click="dia-anterior" aria-label="Día anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" data-panel-change="cargar-agenda">
+                <button type="button" class="btn btn-outline-dark" data-panel-click="dia-siguiente" aria-label="Día siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                <button type="button" class="btn btn-outline-dark" data-panel-click="hoy-agenda">Hoy</button>
+            </div>
+            <select id="agenda-prestador" aria-label="Filtrar citas por persona" class="form-select" data-panel-change="cargar-agenda">
+                <option value="">Todo el equipo</option>
+            </select>
+            <a class="agenda-enlace-horas" href="#agenda-disponibles">Horarios libres <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+        </div>
+        <div class="agenda-disposicion">
+            <div id="agenda-lista"></div>
+            <aside class="agenda-lateral" aria-label="Calendario y disponibilidad">
+                <section class="agenda-superficie agenda-calendario" aria-labelledby="agenda-cal-titulo">
+                    <div class="agenda-cal-cabecera">
+                        <button type="button" class="agenda-cal-flecha" aria-label="Mes anterior" data-panel-click="agenda-mes-anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <h3 id="agenda-cal-titulo" aria-live="polite">Calendario</h3>
+                        <button type="button" class="agenda-cal-flecha" aria-label="Mes siguiente" data-panel-click="agenda-mes-siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    </div>
+                    <div class="agenda-cal-semana" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+                    <div id="agenda-dias" class="agenda-cal-dias" role="group" aria-labelledby="agenda-cal-titulo"></div>
+                </section>
+                <section id="agenda-disponibles" tabindex="-1" class="agenda-superficie agenda-disponibles" aria-labelledby="agenda-disponibles-titulo">
+                    <h3 id="agenda-disponibles-titulo"><i class="bi bi-clock" aria-hidden="true"></i> Horarios libres</h3>
+                    <label for="agenda-servicio-libre">Servicio</label>
+                    <select id="agenda-servicio-libre" class="form-select" data-panel-change="agenda-elegir-servicio-libre"></select>
+                    <label for="agenda-persona-libre">Profesional</label>
+                    <select id="agenda-persona-libre" class="form-select" data-panel-change="agenda-cargar-horas"></select>
+                    <p id="agenda-horas-estado" class="agenda-horas-estado" role="status"></p>
+                    <div id="agenda-horas-libres" class="agenda-horas-libres"></div>
+                </section>
+            </aside>
+        </div>
         <section id="onboarding-panel" class="onboarding-panel" aria-labelledby="onboarding-titulo" hidden>
             <div class="onboarding-cabecera"><div><span class="onboarding-etiqueta">Primeros pasos</span><h2 id="onboarding-titulo">Prepara tu agenda</h2><p>Completa estos pasos para que tus clientes puedan reservar.</p></div><span id="onboarding-progreso" class="onboarding-progreso">0 de 5</span></div>
             <div id="onboarding-lista" class="onboarding-lista" aria-live="polite"></div>
         </section>
-        <div class="selector-dia">
-            <button class="btn btn-outline-dark" data-panel-click="dia-anterior" aria-label="Día anterior">‹</button>
-            <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" data-panel-change="cargar-agenda">
-            <button class="btn btn-outline-dark" data-panel-click="dia-siguiente" aria-label="Día siguiente">›</button>
-            <button class="btn btn-dark" data-panel-click="hoy-agenda">Hoy</button>
-        </div>
-        <div id="agenda-dias" class="tira-dias mb-3"></div>
-        <select id="agenda-prestador" aria-label="Filtrar por persona" class="form-select mb-3" data-panel-change="cargar-agenda">
-            <option value="">Todo el equipo</option>
-        </select>
-        <button class="btn btn-dark w-100 mb-3" data-panel-click="nueva-cita">+ Nueva cita</button>
-        <div id="agenda-lista"></div>
     </section>
 
     <!-- Recordatorios -->
@@ -405,6 +442,7 @@
 <script src="js/google.js"></script>
 <script src="js/registro.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
+<script src="js/calendario-panel.js"></script>
 <script src="js/agenda.js"></script>
 <script src="js/agendar.js"></script>
 <script src="js/avisar-cliente.js"></script>

@@ -187,7 +187,13 @@ function _marcarMenu(abierto) {
     if (abierto) document.getElementById("menu-panel").focus();
 }
 function toggleMenu() { _marcarMenu(document.getElementById("menu-lateral").classList.toggle("abierto")); }
-function cerrarMenu() { document.getElementById("menu-lateral").classList.remove("abierto"); _marcarMenu(false); }
+function cerrarMenu() {
+    const menu = document.getElementById("menu-lateral");
+    const volverAlBoton = menu.classList.contains("abierto") && menu.contains(document.activeElement);
+    menu.classList.remove("abierto");
+    _marcarMenu(false);
+    if (volverAlBoton) document.getElementById("nav-mas").focus();
+}
 
 // pantalla -> [título, función de su archivo que la carga]
 const PANTALLAS = {
@@ -209,9 +215,18 @@ function irA(nombre) {
         && !confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
     document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
     document.getElementById("pantalla-" + nombre).classList.add("activa");
-    document.querySelectorAll(".menu-item").forEach(b => b.classList.remove("activo"));
+    document.querySelectorAll(".menu-item").forEach(b => {
+        b.classList.remove("activo");
+        b.removeAttribute("aria-current");
+    });
     const botonMenu = document.getElementById("menu-" + nombre);
-    if (botonMenu) botonMenu.classList.add("activo");
+    if (botonMenu) {
+        botonMenu.classList.add("activo");
+        botonMenu.setAttribute("aria-current", "page");
+    }
+    document.querySelectorAll(".menu-seccion").forEach(seccion => {
+        seccion.open = !!(botonMenu && seccion.contains(botonMenu));
+    });
     document.getElementById("titulo-pantalla").textContent = titulo;
     document.body.dataset.pantalla = nombre;   // el CSS ensancha algunas pantallas en computadora
     document.querySelectorAll("#barra-inferior button").forEach(b => b.classList.remove("activo"));

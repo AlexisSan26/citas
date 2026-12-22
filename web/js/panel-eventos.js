@@ -27,6 +27,8 @@ document.addEventListener("click", event => {
         case "dia-anterior": moverDiaAgenda(-1); break;
         case "dia-siguiente": moverDiaAgenda(1); break;
         case "hoy-agenda": hoyAgenda(); break;
+        case "agenda-mes-anterior": moverMesAgenda(-1); break;
+        case "agenda-mes-siguiente": moverMesAgenda(1); break;
         case "nueva-cita": abrirNuevaCita(); break;
         case "recordatorios-hoy": cargarRecordatorios(0); break;
         case "recordatorios-manana": cargarRecordatorios(1); break;
@@ -97,8 +99,8 @@ document.addEventListener("click", event => {
         case "agenda-ir-dia":
             if (/^\d{4}-\d{2}-\d{2}$/.test(control.dataset.fecha)) irADiaAgenda(control.dataset.fecha);
             break;
-        case "agenda-mover-dia":
-            if (["-1", "1"].includes(control.dataset.dias)) moverDiaAgenda(Number(control.dataset.dias));
+        case "agenda-reservar-hora":
+            if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(control.dataset.hora)) reservarHoraAgenda(control.dataset.hora);
             break;
         case "agenda-completar": if (id) completarCita(id); break;
         case "agenda-ver-mas": verMasCita(control); break;
@@ -167,7 +169,9 @@ document.addEventListener("change", event => {
     const control = event.target.closest("[data-panel-change]");
     if (!control) return;
     switch (control.dataset.panelChange) {
-        case "cargar-agenda": cargarAgenda(); break;
+        case "cargar-agenda": cargarAgenda({ sincronizarPersona: control.id === "agenda-prestador" }); break;
+        case "agenda-elegir-servicio-libre": elegirServicioLibreAgenda(); break;
+        case "agenda-cargar-horas": cargarHorasLibresAgenda(); break;
         case "cargar-horarios": cargarHorarios(); break;
         case "subir-logo": subirImagen("logo", control); break;
         case "subir-portada": subirImagen("portada", control); break;
