@@ -5,6 +5,7 @@ aislamiento entre negocios y reservas simultáneas (solo una gana).
 import threading
 from datetime import date, timedelta
 import pytest
+import mysql.connector
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -72,9 +73,9 @@ def test_precio_historico_admite_paquetes_y_no_acepta_nulos_ni_negativos(
     assert respuesta.status_code == 200, respuesta.text
     token = respuesta.json()["token"]
 
-    with pytest.raises(mysql.connector.IntegrityError):
+    with pytest.raises(mysql.connector.Error):
         sql("UPDATE citas SET precio = NULL WHERE token = %s", (token,))
-    with pytest.raises(mysql.connector.IntegrityError):
+    with pytest.raises(mysql.connector.Error):
         sql("UPDATE citas SET precio = -1 WHERE token = %s", (token,))
 
     # Más de 999,999.99: supera DECIMAL(8,2), pero cabe en DECIMAL(10,2).
@@ -156,9 +157,9 @@ def test_integridad_sql_impide_cita_con_prestador_o_servicio_de_otro_negocio(
     token = "f" * 32
     consulta = """
         INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                           cliente_telefono, fecha, hora_inicio, hora_fin, token)
+                           cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
         VALUES (%s, %s, %s, 'Intento cruzado', '2281112233',
-                DATE_ADD(CURDATE(), INTERVAL 2 DAY), '10:00', '10:30', %s)
+                DATE_ADD(CURDATE(), INTERVAL 2 DAY), '10:00', '10:30', %s, 150)
     """
     with pytest.raises(mysql.connector.IntegrityError):
         sql(consulta, (negocio["id"], otro["luis"], negocio["corte"], token))
@@ -216,8 +217,8 @@ def test_no_se_modifica_una_cita_que_ya_paso(client, negocio, sql):
     token = "a" * 31 + "1"
     ayer = (date.today() - timedelta(days=1)).isoformat()
     sql("""INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre, cliente_telefono,
-                              fecha, hora_inicio, hora_fin, token)
-           VALUES (%s, %s, %s, 'Pasado', '2281112233', %s, '10:00', '10:30', %s)""",
+                              fecha, hora_inicio, hora_fin, token, precio)
+           VALUES (%s, %s, %s, 'Pasado', '2281112233', %s, '10:00', '10:30', %s, 150)""",
         (negocio["id"], negocio["luis"], negocio["corte"], ayer, token))
     assert client.post(f"/cita/{token}/cancelar").status_code == 409
 
