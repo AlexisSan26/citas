@@ -42,7 +42,7 @@ class _RedactarTokenAccessLog(logging.Filter):
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             ruta = args[2]
             ruta = re.sub(r"(/cita/)[0-9a-fA-F]{32}(?=[/?#]|$)", r"\1[TOKEN]", ruta)
-            ruta = re.sub(r"([?&]t=)[^&\s]+", r"\\1[TOKEN]", ruta)
+            ruta = re.sub(r"([?&]t=)[^&\s]+", r"\1[TOKEN]", ruta)
             record.args = (*args[:2], ruta, *args[3:])
         return True
 
