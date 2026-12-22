@@ -232,6 +232,13 @@ def register_yo_route(app):
             conexion.commit()
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
             return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
+        except HTTPException:
+            conexion.rollback()
+            raise
+        except Exception as exc:
+            conexion.rollback()
+            logging.getLogger("auth").exception("Error al cambiar contraseña del usuario %s", user.id_usuario)
+            raise HTTPException(status_code=500, detail="No se pudo actualizar la contraseña") from exc
         finally:
             if cursor:
                 cursor.close()
