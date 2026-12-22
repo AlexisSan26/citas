@@ -712,12 +712,49 @@ La implementación está en el commit `c855ca6` y las pruebas en
 `c984361`, ambos en `evolucion-profesional-agenda-ya`.
 
 **Verificación:** el run `51073451886` aprobó CI para la redacción de tokens
-en los access logs de Uvicorn. El run `51074017701` se inició con el cambio de
-disponibilidad, pero su SHA de ejecución es `c855ca6` y todavía estaba en
-progreso al registrar esta nota; la prueba agregada en `c984361` aún requiere
-un CI que incluya ese commit. No declarar aprobadas estas pruebas hasta confirmar
-el run correspondiente al SHA más reciente.
+en los access logs de Uvicorn. Los runs `51074017701` (cambio de disponibilidad,
+`c855ca6`) y `51074041920` (pruebas negativas, `c984361`) terminaron en
+success; ambos completaron instalación, validación JavaScript, carga del esquema
+MySQL y pytest.
 
 No se creó migración, no se modificó Aiven/Render/Cloudflare y no se tocó
 `main`. El bloque de respaldos y recuperación continúa reservado para el final
 de la auditoría.
+
+
+
+## 34. Vigésima séptima iteración: coherencia de variantes en el panel del negocio
+
+La revisión del flujo de «Nueva cita» desde el panel detectó tres inconsistencias:
+el selector ofrecía el servicio padre aunque tuviera variantes activas; el filtro
+de prestadores solo reconocía la asignación directa a la variante y no heredaba
+la asignación al servicio padre; y `GET /panel/horas_libres` calculaba la duración
+con una validación distinta a la de creación de citas.
+
+Se ajustó el panel para mostrar las variantes activas como opciones seleccionables
+cuando el servicio padre tiene variantes, heredar la asignación de prestadores al
+servicio padre y conservar esa relación al cambiar la selección. Las variantes
+cuyo servicio padre está inactivo no se muestran. En backend, la consulta de horas
+para una cita nueva usa `_detalle_paquete`, la misma validación de servicio,
+variante, prestador y tenant usada al reservar.
+
+Para reprogramar una cita existente se conserva su duración histórica. Se valida
+que el `cita_id` pertenezca al negocio, al prestador y al servicio solicitados;
+un ID inexistente devuelve 404 y una cita ajena a la selección devuelve 422.
+Así se evita excluir por accidente otra cita de la lista de ocupación.
+
+Pruebas nuevas: servicio padre con variantes no se puede reservar directamente;
+variante hereda asignación del prestador; `cita_id` no se puede reutilizar con
+otro servicio. Commits principales: `fb4d1d7`, `d60da69`, `08fd6e5`,
+`336b564` y `3f76677`.
+
+**Verificación:** los runs `51074399407`, `51074419705`, `51074440983` y
+`51074488664` terminaron en success, incluyendo la validación de JavaScript y
+pytest para backend y panel. El último ajuste que filtra variantes cuyo padre
+está inactivo está en el commit `3f76677`; su run `51074728166` había completado
+la validación JavaScript y la carga del esquema, pero pytest seguía en progreso
+al documentar esta iteración. No declarar validado ese último commit hasta que
+termine el run.
+
+No se agregó migración ni se modificó Aiven, Render o Cloudflare. No se tocó
+`main`. Respaldos y recuperación siguen reservados para el último bloque.
