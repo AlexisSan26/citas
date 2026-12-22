@@ -227,7 +227,7 @@ def test_panel_js_delega_todas_las_acciones_dinamicas_y_no_genera_eventos_inline
         for nombre in rutas
     }
     eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
-    combinados = "\\n".join(fuentes.values())
+    combinados = "\n".join(fuentes.values())
 
     assert not re.search(r"\\bon(?:click|change|input|submit)\\s*=", combinados, flags=re.IGNORECASE)
 
