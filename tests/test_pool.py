@@ -131,3 +131,24 @@ def test_filtro_access_log_redacta_token_de_cita_y_query():
     assert token not in registro_web.getMessage()
     assert "/cita/[TOKEN]/cancelar" in registro_api.getMessage()
     assert "/cita.html?t=[TOKEN]" in registro_web.getMessage()
+
+
+
+def test_salud_confirma_conectividad_mysql(client):
+    respuesta = client.get("/salud")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"estado": "ok"}
+
+
+def test_salud_devuelve_503_si_mysql_no_responde(client, monkeypatch):
+    import main
+
+    def mysql_no_disponible():
+        raise RuntimeError("fallo interno de conexión")
+
+    monkeypatch.setattr(main, "conectar_bd", mysql_no_disponible)
+    respuesta = client.get("/salud")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["detail"] == "Servicio temporal no disponible"
