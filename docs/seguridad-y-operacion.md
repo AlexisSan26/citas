@@ -23,7 +23,7 @@
 
 ## Pendientes antes de comercialización
 
-1. Completar la matriz de pruebas de acceso cruzado por negocio para todos los endpoints, incluidos variantes y extras; las FK compuestas y las validaciones existentes reducen el riesgo, pero no sustituyen la cobertura endpoint por endpoint.
+1. Continuar la matriz de pruebas de acceso cruzado por negocio para todos los endpoints. Ya existen pruebas para reservas, cotizaciones, extras, imágenes y asignaciones; la cobertura endpoint por endpoint sigue abierta.
 2. Mantener seguimiento de la integridad compuesta ya incorporada en la migración 008 y aplicada manualmente en Aiven; revisar cualquier relación nueva antes de comercializar.
 3. La carga de imágenes ya decodifica y normaliza con Pillow, limita dimensiones/píxeles y elimina metadatos; mantener pruebas de regresión y revisar límites según uso real.
 4. Evaluar CSP, HSTS, frame-ancestors y políticas compatibles con Google Identity, fuentes externas y Pages.
@@ -170,9 +170,17 @@ La aplicación sustituye ahora ese segmento por `[TOKEN]` en el warning de PoolE
 La prueba `test_logs_de_pool_no_exponen_tokens_de_cita` comprueba que el secreto
 no aparezca en el log.
 
-Este control solo cubre ese mensaje explícito de la aplicación. Deben verificarse
-por separado los access logs de Uvicorn, Render, proxies y cualquier sistema externo
-de observabilidad. No asumir que la URL está saneada en esas capas.
+Además, se agregó un filtro al logger `uvicorn.access` para sustituir tokens
+de 32 caracteres hexadecimales en rutas `/cita/{token}` y en el parámetro
+`?t=`. La prueba `test_filtro_access_log_redacta_token_de_cita_y_query`
+verifica ambos formatos. El run CI `51073451886` del commit `9fa5816`
+terminó en success: instalación, validación JavaScript, carga del esquema y
+pytest completados.
+
+La cobertura sigue limitada a los logs explícitos de la aplicación y al logger
+de acceso de Uvicorn. No demuestra saneamiento en logs internos de Render,
+proxies, CDN o plataformas externas de observabilidad. No asumir que esas capas
+omiten la URL completa; revisar su configuración antes de comercializar.
 
 
 ## Validación de teléfonos recibidos
@@ -192,9 +200,11 @@ El límite de citas próximas consulta por `negocio_id`, `cliente_telefono`,
 columnas en `TIMESTAMP()`. La migración 013 agrega un índice compuesto que
 prioriza tenant, teléfono y estado antes del rango temporal.
 
-La migración aún no se ha aplicado. Primero validar CI y el plan con `EXPLAIN`
-en MySQL local; después el operador puede ejecutarla manualmente en Aiven.
-No aplicar directamente en producción sin verificar.
+El usuario confirmó el 22-dic-2026 que la migración 013 ya fue aplicada
+manualmente en Aiven. No volver a ejecutarla. CI carga las migraciones en una
+base MySQL aislada y no se conecta a Aiven. Queda pendiente revisar el plan con
+`EXPLAIN` en un entorno local/aislado para confirmar el aprovechamiento del
+índice; no hacer cambios operativos en la base compartida.
 
 
 Los candados de reservas usan `GET_LOCK`, que es global al servidor MySQL.
@@ -202,3 +212,21 @@ Su nombre se deriva mediante SHA-256 del esquema activo, el id del negocio y el
 teléfono; el identificador final tiene 63 caracteres y no expone el teléfono.
 Esto evita que negocios con IDs iguales en esquemas distintos se bloqueen entre
 sí por accidente. El candado se libera explícitamente en el bloque `finally`.
+
+
+
+## Revalidación de disponibilidad pública
+
+`GET /publico/{slug}/horas_libres` reutiliza ahora la validación de paquetes
+que se ejecuta al cotizar y reservar. Esto evita ofrecer disponibilidad para
+un servicio padre que requiere seleccionar una variante y obliga a revalidar
+prestador, servicio, asignación y extras del mismo negocio. Una cotización
+firmada no congela el catálogo: si el precio o la duración cambian, la ruta
+devuelve conflicto y exige una nueva cotización; si el servicio deja de estar
+activo, ya no se muestra disponibilidad. Las pruebas cubren variante omitida,
+servicio desactivado después de cotizar y extra de otro tenant.
+
+El código está en el commit `c855ca6` y las pruebas agregadas en `c984361`.
+El run CI `51074017701` corresponde al SHA anterior a las pruebas nuevas y no
+debe tomarse como validación de estas. Esperar un run que incluya el commit
+`c984361` o uno posterior antes de declarar aprobada esta iteración.
