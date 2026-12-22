@@ -394,3 +394,12 @@ está procesando. Esto conserva la respuesta prevista y evita que el cleanup alt
 el diagnóstico. El helper no reintenta operaciones ni asume que un commit cuyo
 resultado se perdió haya sido revertido; esos casos requieren reconciliación del
 estado antes de cualquier repetición.
+
+
+## Comportamiento de mysql-connector-python 9.6.0 al devolver conexiones
+
+La versión fijada por el proyecto es `mysql-connector-python==9.6.0`. En esta versión, `PooledMySQLConnection.close()` intenta restablecer la sesión y devuelve la conexión al pool desde un bloque `finally`. Si el reset lanza una excepción, el conector igualmente intenta devolverla a la cola. Al solicitarla de nuevo, el pool intenta reconectar si `is_connected()` indica que está desconectada; si el socket todavía aparece conectado, no repite el reset.
+
+Esto representa un riesgo condicionado si el reset falla sin que el socket aparezca desconectado: no se puede asumir que toda sesión se haya limpiado correctamente. Mantener liberación explícita de bloqueos consultivos, evitar estado de sesión entre peticiones y registrar errores de limpieza. No parchear métodos privados ni sustituir el pool sin reproducir el escenario y probar una solución aislada.
+
+Un error durante `commit()` también puede dejar incierto el resultado: MySQL pudo confirmar aunque la aplicación perdiera la respuesta. No reintentar escrituras automáticamente. Antes se necesita idempotencia persistida o reconciliación del estado. No se han ejecutado pruebas de fallo real contra Aiven; las pruebas de reset, desconexión, deadlock y timeout deben limitarse a MySQL local/CI aislado.
