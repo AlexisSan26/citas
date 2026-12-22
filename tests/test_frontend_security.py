@@ -62,3 +62,14 @@ def test_agendar_js_no_genera_manejadores_inline_y_usa_delegacion():
     ):
         assert f'data-accion="{accion}"' in agendar
         assert f'case "{accion}"' in agendar
+
+
+
+def test_registro_js_no_asigna_manejadores_de_evento_como_propiedades():
+    raiz = Path(__file__).resolve().parents[1]
+    registro = (raiz / "web" / "js" / "registro.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"\\.on(?:input|submit)\\s*=|onclick\\s*=", registro, flags=re.IGNORECASE)
+    assert 'addEventListener("input"' in registro
+    assert 'addEventListener("submit"' in registro
+    assert 'data-accion="cancelar-registro"' in registro
