@@ -555,3 +555,16 @@ La carpeta `web/` ya incluye `web/_headers` con `X-Content-Type-Options: nosniff
 No se encontró una política CSP ni HSTS en ese archivo. No se añadieron todavía: CSP requiere inventariar y probar los recursos de Bootstrap/CDN, Google Identity, Google Fonts, scripts y estilos inline y las funciones dinámicas de Cloudflare Pages; una política demasiado estricta podría romper login o el panel. HSTS debe configurarse después de confirmar que todos los dominios públicos relevantes fuerzan HTTPS y revisar el alcance de `includeSubDomains`. También falta comprobar si las respuestas de Pages Functions conservan las cabeceras esperadas y definir cabeceras equivalentes para la API Render.
 
 La ausencia de CSP/HSTS queda como pendiente de endurecimiento, no como vulnerabilidad explotable demostrada. No se cambió infraestructura ni configuración de dominios.
+
+
+## 27. Vigésima iteración: rate limiting, JWT y matriz de permisos
+
+La revisión confirmó límites explícitos en login/password/Google/registro, cotizaciones, disponibilidad, reservas, operaciones de cita e imágenes. La clave de SlowAPI usa la IP observada por ASGI (`request.client`); no confía en `CF-Connecting-IP` porque el backend se consume directamente en Render. Existe una prueba para evitar que un encabezado falsificable cambie la IP. La cuota diaria de agendar separa por IP y slug de negocio.
+
+Se confirma que SlowAPI usa almacenamiento en memoria por proceso. Los contadores se reinician al reiniciar el proceso y no se comparten entre instancias. Esto queda como limitación conocida antes de escalar horizontalmente; no se agregó Redis ni se cambió la infraestructura.
+
+Se añadieron dos pruebas que firman nuevamente un JWT válido después de manipular claims: una intenta elevar el rol de dueño a admin y otra intenta cambiar el `id_negocio` del token. La API rechaza ambas peticiones (403 y 401, respectivamente), demostrando que el rol se obtiene de MySQL y el tenant del token debe coincidir con el tenant del usuario.
+
+**Verificación:** commit `1698bf6` (run `51064972018`) aprobó sintaxis JavaScript, carga del esquema MySQL y **149 pruebas aprobadas, 2 advertencias**. Las advertencias observadas incluyen deprecaciones de dependencias/acciones y avisos del contenedor de pruebas; no son fallos de las pruebas de aplicación. La documentación operativa de rate limiting y JWT quedó en `docs/seguridad-y-operacion.md`.
+
+Pendiente de decisión antes de escalar: almacenamiento compartido para rate limiting, definición de política de renovación de JWT/sesiones por dispositivo, y verificación de la IP real que Render entrega a ASGI mediante logs de una petición real. No confiar en encabezados proxy hasta confirmar la topología.
