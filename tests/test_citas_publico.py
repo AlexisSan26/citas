@@ -502,3 +502,49 @@ def test_cotizacion_no_se_puede_reutilizar_con_otro_servicio(
         "cotizacion_token": token, "fecha": fecha_futura, "hora": "10:00",
         "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
     assert reserva.status_code == 422
+
+
+
+def test_disponibilidad_exige_elegir_variante_si_el_servicio_tiene_hijas(
+        client, negocio, fecha_futura, sql):
+    variante = sql(
+        "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Corte degradado', 200, 45)",
+        (negocio["id"], negocio["corte"]))
+    respuesta = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+    })
+    assert respuesta.status_code == 422
+    assert "variante" in respuesta.json()["detail"]
+
+
+def test_disponibilidad_revalida_servicio_cuando_la_cotizacion_sigue_vigente(
+        client, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [],
+    })
+    assert cotizada.status_code == 200, cotizada.text
+
+    sql("UPDATE servicios SET activo = 0 WHERE id = %s", (negocio["corte"],))
+    respuesta = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion": cotizada.json()["cotizacion_token"], "fecha": fecha_futura,
+    })
+    assert respuesta.status_code == 404
+
+
+def test_extra_de_otro_negocio_no_se_acepta_en_cotizacion(
+        client, negocio, crear_negocio, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    otro = crear_negocio()
+    extra_otro = sql(
+        "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Extra ajeno', 50, 15)",
+        (otro["id"], otro["corte"]),
+    )
+    respuesta = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "extras_ids": [extra_otro],
+    })
+    assert respuesta.status_code == 422
