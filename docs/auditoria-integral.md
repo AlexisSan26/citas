@@ -805,3 +805,50 @@ revocación, recuperación ante pérdida de dispositivo y migración de esquema.
 Se reserva para una iteración explícita después de cerrar el inventario de
 seguridad de autenticación. No se cambió código ni se creó migración en esta
 iteración.
+
+
+
+## 36. Vigésima novena iteración: límites de abuso y rate limiting
+
+Se inspeccionaron los decoradores SlowAPI y las rutas de autenticación, registro,
+catálogo público, cotización, disponibilidad, reserva y gestión pública de citas.
+También se verificó la función de clave IP y el punto de montaje del middleware.
+
+**Límites encontrados en el código:**
+- Límite general: 300 solicitudes/minuto por IP y proceso.
+- Login y Google: 10/minuto por IP.
+- Cambio de contraseña: 5/minuto por IP.
+- Registro Google: 5/día por IP.
+- Ficha pública: 60/minuto; imágenes e iconos: 120/minuto.
+- Cotización pública: 30/minuto; disponibilidad pública: 60/minuto.
+- Reserva pública: 10/minuto y 20/día por combinación IP + slug de negocio.
+- Consulta de cita por token: 30/minuto; disponibilidad para reprogramar:
+  60/minuto; cancelar y reprogramar: 10/minuto.
+- El panel y las rutas administrativas requieren JWT; heredan el límite general.
+
+**Hallazgos importantes:**
+1. SlowAPI utiliza almacenamiento en memoria por defecto. Los contadores se
+   reinician al reiniciar el proceso y no se comparten entre workers/instancias.
+   Por tanto, los límites no representan una cuota global ni garantizan un
+   máximo diario real cuando Render escala o reinicia.
+2. El límite diario de reservas se calcula por IP + slug, no por negocio total.
+   Reduce automatización simple desde una misma IP, pero se puede eludir con
+   rotación de IP. No debe presentarse como protección contra bots distribuidos.
+3. Las rutas de gestión de cita limitan por IP, no por token. Es una barrera
+   básica frente a abuso repetitivo, no una cuota por credencial.
+4. El registro Google ya tiene límite 5/día por IP; no se encontró una ruta de
+   registro público sin límite específico.
+5. La IP se obtiene de `request.client` mediante `get_remote_address`. No se
+   confía en `CF-Connecting-IP`, que sería falsificable mientras el API no
+   tenga una cadena de proxy confiable configurada.
+
+**Decisión:** no agregar Redis ni cambiar la infraestructura sin autorización.
+No cambiar ahora límites para evitar bloquear clientes legítimos por tráfico
+compartido (por ejemplo, redes móviles o Wi-Fi de un local). El diseño para
+producción multi-instancia deberá definir backend compartido de rate limiting,
+límites por operación y por tenant, reglas para IP de proxy confiable, métricas
+de rechazos 429 y una estrategia de respuesta ante saturación.
+
+No se agregó migración ni se modificó código o infraestructura en esta
+iteración. La limitación se registra como riesgo operativo abierto, no como
+protección distribuida resuelta.
