@@ -578,6 +578,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
             if bloqueo_cliente:
                 try:
                     cursor.execute("SELECT RELEASE_LOCK(%s)", (bloqueo_cliente,))
+                    cursor.fetchone()  # consumir el resultado para no dejar el cursor con filas pendientes
                 except Exception:
                     logger.exception("No se pudo liberar el candado del límite de cliente")
             cursor.close()
