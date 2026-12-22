@@ -440,3 +440,47 @@ def test_concurrencia_reprogramacion_y_reserva_destino_solo_una_ocupa_horario(
         "AND hora_inicio = '14:00' AND estado = 'activa'",
         (negocio["luis"], fecha_futura), uno=True)["n"]
     assert activas == 1
+
+
+def test_cotizacion_no_se_puede_reutilizar_en_otro_negocio(
+        client, negocio, crear_negocio, monkeypatch, fecha_futura, sql):
+    """Una cotización firmada queda vinculada al negocio que la emitió."""
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    otro = crear_negocio()
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+
+    disponibilidad = client.get(f"/publico/{otro['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion": token, "fecha": fecha_futura})
+    assert disponibilidad.status_code == 422
+
+    reserva = client.post(f"/publico/{otro['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion_token": token, "fecha": fecha_futura, "hora": "10:00",
+        "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 422
+    assert sql("SELECT COUNT(*) AS n FROM citas WHERE negocio_id = %s", (otro["id"],), uno=True)["n"] == 0
+
+
+def test_cotizacion_no_se_puede_reutilizar_con_otro_servicio(
+        client, negocio, monkeypatch, fecha_futura):
+    """La cotización no autoriza cambiar el servicio después de consultar el precio."""
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+
+    disponibilidad = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["combo"],
+        "cotizacion": token, "fecha": fecha_futura})
+    assert disponibilidad.status_code == 422
+
+    reserva = client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["combo"],
+        "cotizacion_token": token, "fecha": fecha_futura, "hora": "10:00",
+        "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 422
