@@ -141,7 +141,14 @@ def salud():
         logging.getLogger("salud").exception("Fallo al consultar la base de datos")
         raise HTTPException(status_code=503, detail="Servicio temporalmente no disponible")
     finally:
+        # Un fallo al cerrar el cursor no debe impedir devolver la conexión al pool.
         if cursor is not None:
-            cursor.close()
+            try:
+                cursor.close()
+            except Exception:
+                logging.getLogger("salud").exception("No se pudo cerrar el cursor del health check")
         if conn is not None:
-            conn.close()
+            try:
+                conn.close()
+            except Exception:
+                logging.getLogger("salud").exception("No se pudo devolver la conexión del health check al pool")
