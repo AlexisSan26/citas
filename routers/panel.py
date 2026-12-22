@@ -47,6 +47,38 @@ def _bloquear_prestador(cursor, id_negocio: int, prestador_id: int):
         raise HTTPException(status_code=404, detail="Prestador no encontrado")
 
 
+def _bloquear_familia_servicio(cursor, id_negocio: int, servicio_id: int):
+    """Bloquea prestadores afectados y la familia servicio/variantes en orden estable."""
+    cursor.execute(
+        "SELECT padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+        (servicio_id, id_negocio)
+    )
+    fila = cursor.fetchone()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Servicio no encontrado")
+    raiz_id = int(fila["padre_id"] or servicio_id)
+
+    # Mismo orden de candados que una reserva: primero prestadores, después catálogo.
+    cursor.execute("""
+        SELECT DISTINCT p.id
+        FROM prestadores p
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+        JOIN servicios s ON s.id = ps.servicio_id AND s.negocio_id = %s
+        WHERE p.negocio_id = %s AND (s.id = %s OR s.padre_id = %s)
+        ORDER BY p.id
+    """, (id_negocio, id_negocio, raiz_id, raiz_id))
+    for prestador in cursor.fetchall():
+        _bloquear_prestador(cursor, id_negocio, prestador["id"])
+
+    cursor.execute(
+        "SELECT id FROM servicios WHERE negocio_id = %s AND (id = %s OR padre_id = %s) "
+        "ORDER BY id FOR UPDATE",
+        (id_negocio, raiz_id, raiz_id)
+    )
+    cursor.fetchall()
+    return raiz_id
+
+
 def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
     ids = list(set(servicio_ids))
     if not ids:
@@ -445,10 +477,9 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
-        cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s", (id_servicio, user.id_negocio))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Servicio no encontrado")
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
         cursor.execute("UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
                        "WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
@@ -471,11 +502,13 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
         cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
                        (id_servicio, user.id_negocio))
         padre = cursor.fetchone()
         if not padre or padre["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
         cursor.execute(
             "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -496,14 +529,18 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
+                       (id_variante, user.id_negocio))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Variante no encontrada")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_variante)
         cursor.execute(
             "UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
             "WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
             (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
              id_variante, user.id_negocio))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Variante no encontrada")
         conexion.commit()
         return {"mensaje": "Variante actualizada"}
     finally:
@@ -538,11 +575,13 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
         cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
                        (id_servicio, user.id_negocio))
         servicio = cursor.fetchone()
         if not servicio or servicio["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
         cursor.execute(
             "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -563,14 +602,19 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute("SELECT servicio_id FROM servicio_extras WHERE id = %s AND negocio_id = %s",
+                       (id_extra, user.id_negocio))
+        extra = cursor.fetchone()
+        if not extra:
+            raise HTTPException(status_code=404, detail="Extra no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, extra["servicio_id"])
         cursor.execute(
             "UPDATE servicio_extras SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
             "WHERE id = %s AND negocio_id = %s",
             (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
              id_extra, user.id_negocio))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Extra no encontrado")
         conexion.commit()
         return {"mensaje": "Extra actualizado"}
     finally:
