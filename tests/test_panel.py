@@ -4,6 +4,7 @@ prestadores, horarios, bloqueos, apariencia, roles y aislamiento entre negocios.
 """
 from urllib.parse import unquote
 import pytest
+from mysql.connector import IntegrityError
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -216,6 +217,17 @@ def test_apariencia(client, negocio, dueno):
     assert guardado["tema"] == "oscuro" and guardado["slug"] == negocio["slug"]
     malo = {**datos, "color_principal": "red; background:url(x)"}
     assert client.put("/panel/apariencia", json=malo, headers=h).status_code == 422
+
+
+def test_mysql_impide_asignacion_de_servicio_de_otro_negocio(crear_negocio, sql):
+    negocio_a, negocio_b = crear_negocio(), crear_negocio()
+
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) "
+            "VALUES (%s, %s, %s)",
+            (negocio_a["id"], negocio_a["luis"], negocio_b["corte"])
+        )
 
 
 # ─── Aislamiento entre negocios ───────────────────────────────────────────────
