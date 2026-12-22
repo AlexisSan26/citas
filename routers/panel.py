@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
-from database import conectar_bd, cerrar_recursos, revertir_transaccion
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
@@ -218,8 +218,15 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al cambiar el estado de la cita")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la cita")
     finally:
@@ -342,8 +349,15 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al agendar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo agendar la cita")
     finally:
@@ -386,8 +400,15 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al reprogramar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo reprogramar la cita")
     finally:
@@ -498,8 +519,15 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al actualizar servicio")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
@@ -541,8 +569,15 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al crear variante")
         raise HTTPException(status_code=500, detail="No se pudo crear la variante")
     finally:
@@ -573,8 +608,15 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al actualizar variante")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la variante")
     finally:
@@ -630,8 +672,15 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al crear extra")
         raise HTTPException(status_code=500, detail="No se pudo crear el extra")
     finally:
@@ -663,8 +712,15 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al actualizar extra")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el extra")
     finally:
@@ -713,8 +769,15 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al crear prestador")
         raise HTTPException(status_code=500, detail="Error al crear prestador")
     finally:
@@ -745,8 +808,15 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al actualizar prestador")
         raise HTTPException(status_code=500, detail="Error al actualizar prestador")
     finally:
@@ -812,8 +882,15 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al guardar horarios")
         raise HTTPException(status_code=500, detail="Error al guardar horarios")
     finally:
@@ -870,8 +947,15 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al crear bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo crear el bloqueo")
     finally:
@@ -905,8 +989,15 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
     except HTTPException:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al eliminar bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo eliminar el bloqueo")
     finally:
@@ -1010,8 +1101,15 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
     except IntegrityError:
         revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail="Ese WhatsApp ya está registrado en otro negocio")
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al guardar apariencia")
         raise HTTPException(status_code=500, detail="No se pudo guardar la apariencia")
     finally:
