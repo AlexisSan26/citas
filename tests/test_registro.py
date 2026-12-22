@@ -25,3 +25,19 @@ def test_registro_rechaza_whatsapp_de_otro_negocio(client, monkeypatch):
     assert primero.status_code == 200, primero.text
     segundo = _registrar(client, monkeypatch, "segundo@gmail.com", slug="segundo", whatsapp="2282223333")
     assert segundo.status_code == 409, segundo.text
+
+
+def test_registro_error_temporal_de_google_responde_503(client, monkeypatch):
+    from google.auth.exceptions import GoogleAuthError
+
+    def falla(c):
+        raise GoogleAuthError("servicio no disponible")
+
+    monkeypatch.setattr("auth._verificar_google", falla)
+    respuesta = client.post("/auth/google/registro", json={
+        "credential": "x" * 40, "nombre": "El Filo", "slug": "nuevo-filo",
+        "whatsapp": "2281112233"
+    })
+    assert respuesta.status_code == 503
+    assert respuesta.headers["retry-after"] == "5"
+    assert respuesta.json()["detail"] == "Google no está disponible temporalmente. Intenta de nuevo."
