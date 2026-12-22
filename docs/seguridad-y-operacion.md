@@ -173,3 +173,12 @@ no aparezca en el log.
 Este control solo cubre ese mensaje explícito de la aplicación. Deben verificarse
 por separado los access logs de Uvicorn, Render, proxies y cualquier sistema externo
 de observabilidad. No asumir que la URL está saneada en esas capas.
+
+
+## Validación de teléfonos recibidos
+
+Los teléfonos enviados en reservas públicas, citas anotadas por el dueño y altas
+de números bloqueados tienen una longitud máxima de 32 caracteres antes de la
+normalización. Se mantiene compatibilidad con formatos comunes como `+52 228 123 4567`,
+espacios, paréntesis y guiones. Las cadenas mayores se rechazan en validación de
+entrada y no llegan a la consulta ni a la expresión regular de normalización.
