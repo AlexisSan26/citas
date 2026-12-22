@@ -161,3 +161,26 @@ def test_panel_html_no_conserva_manejadores_inline():
         assert accion in panel or accion in eventos
     assert 'case "subir-logo": subirImagen("logo", control); break;' in eventos
     assert 'case "elegir-dia-cita": elegirDiaCita(control.value); break;' in eventos
+
+
+
+def test_superadmin_html_no_conserva_manejadores_inline():
+    raiz = Path(__file__).resolve().parents[1]
+    admin = (raiz / "web" / "admin.html").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "admin-eventos.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"\\son(?:click|change|input|submit)\\s*=", admin, flags=re.IGNORECASE)
+    assert 'js/admin-eventos.js' in admin
+    assert 'document.addEventListener("click"' in eventos
+    assert 'document.addEventListener("submit"' in eventos
+    assert 'document.addEventListener("input"' in eventos
+    for accion in (
+        "login",
+        "guardar-alta",
+        "guardar-password",
+        "guardar-servicio",
+        "guardar-prestador",
+    ):
+        assert f'data-admin-submit="{accion}"' in admin
+    assert 'case "slug-editado":' in eventos
+    assert '_slugEditado = true;' in eventos
