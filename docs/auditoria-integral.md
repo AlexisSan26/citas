@@ -674,3 +674,13 @@ compuesto `(negocio_id, cliente_telefono, estado, fecha, hora_inicio)`.
 La rama CI carga automáticamente todas las migraciones del directorio; antes de
 aplicarla en la base local y después en Aiven, esperar la validación completa del
 commit y revisar el resultado de `EXPLAIN` en MySQL. No ejecutar todavía en Aiven.
+
+
+### Aislamiento del candado MySQL por esquema
+
+Se cerró además una posibilidad de contención innecesaria: `GET_LOCK` tiene
+ámbito global del servidor MySQL, no del esquema. El nombre del candado ahora
+incluye en su huella el esquema activo, el negocio y el teléfono. El nombre
+resultante mide 63 caracteres, dentro del máximo de 64 de MySQL, sin revelar
+el número telefónico ni depender de que los IDs de negocio sean distintos
+entre esquemas. La liberación explícita en `finally` se conserva.
