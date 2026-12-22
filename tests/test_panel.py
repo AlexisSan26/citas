@@ -254,7 +254,7 @@ def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futu
     assert url.startswith("https://wa.me/522281112233?text=")
     texto = unquote(url.split("text=")[1])
     assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
-    assert f"https://citas.ejemplo.mx/{negocio['slug']}?t={token}" in texto
+    assert f"https://citas.ejemplo.mx/{negocio['slug']}#t={token}" in texto
 
     id_cita = _id_cita(sql, token)
     assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200

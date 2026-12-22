@@ -193,6 +193,15 @@ function aplicarApariencia(n) {
 }
 
 // ───────── Arranque ─────────
+function tokenCitaValido(token) {
+    return typeof token === "string" && /^[0-9a-f]{32}$/.test(token);
+}
+
+function enlaceMiCita(slug, token) {
+    if (!tokenCitaValido(token)) throw new Error("Enlace de cita inválido");
+    return urlDeNegocio(slug) + "#t=" + token;
+}
+
 function _leerUrl() {
     const p = new URLSearchParams(window.location.search);
     let slug = p.get("n");
@@ -200,7 +209,16 @@ function _leerUrl() {
         const partes = window.location.pathname.split("/").filter(Boolean);
         if (partes.length === 1 && !partes[0].includes(".") && !SLUGS_RESERVADOS.includes(partes[0].toLowerCase())) slug = partes[0];
     }
-    return { token: p.get("t"), slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
+    // El fragmento no viaja al servidor web. Los enlaces antiguos siguen abriendo.
+    const fragmento = new URLSearchParams(window.location.hash.slice(1));
+    const token = fragmento.get("t") ?? p.get("t");
+    if (p.has("t") && tokenCitaValido(token)) {
+        p.delete("t");
+        const consulta = p.toString();
+        const ruta = window.location.origin + window.location.pathname + (consulta ? "?" + consulta : "");
+        window.history.replaceState(null, "", ruta + "#t=" + token);
+    }
+    return { token, slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
 }
 
 async function iniciarPagina() {
@@ -210,7 +228,11 @@ async function iniciarPagina() {
         $("cargando-lento").textContent = "Esto está tardando más de lo normal. Espera un momento y no cierres la página.";
     }, 4000);
     const { token, slug } = _leerUrl();
-    if (token) {   // enlace de «Mi cita» (cita-mi-cita.js)
+    if (token !== null) {   // enlace de «Mi cita» (cita-mi-cita.js)
+        if (!tokenCitaValido(token)) {
+            mostrarError("El enlace de tu cita no es válido.", false);
+            return;
+        }
         if (typeof iniciarMiCita === "function") iniciarMiCita(token);
         else mostrarError("Esta página no está disponible todavía.");
         return;
@@ -401,3 +423,9 @@ function elegirHora(hhmm, boton) {
 
 // Espera a que carguen todos los scripts de la página (cita-confirmar.js y cita-mi-cita.js)
 document.addEventListener("DOMContentLoaded", iniciarPagina);
+// Un enlace del mismo negocio puede cambiar solo el fragmento, sin cargar otra página.
+window.addEventListener("hashchange", evento => {
+    if ([evento.oldURL, evento.newURL].some(url => new URLSearchParams(new URL(url).hash.slice(1)).has("t"))) {
+        window.location.reload();
+    }
+});

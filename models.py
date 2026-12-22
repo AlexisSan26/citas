@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime
 from urllib.parse import urlparse
 from typing import Annotated, Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 Rol = Literal["admin", "dueno", "prestador"]
 
@@ -11,12 +11,23 @@ Rol = Literal["admin", "dueno", "prestador"]
 class TokenData(BaseModel):
     id_negocio: int | None = None  # None = administrador (Alexis), no pertenece a un negocio
     id_usuario: int
-    rol: str = "dueno"
+    rol: Rol
+    token_version: int
+
+
+def validar_password_bcrypt(valor: str) -> str:
+    if "\x00" in valor or len(valor.encode("utf-8")) > 72:
+        raise ValueError("La contraseña admite hasta 72 bytes UTF-8 y no permite caracteres nulos")
+    return valor
+
+
+PasswordActual = Annotated[str, Field(min_length=1, max_length=72), AfterValidator(validar_password_bcrypt)]
+PasswordNueva = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(validar_password_bcrypt)]
 
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=150)
-    password: str = Field(min_length=1, max_length=72)
+    password: PasswordActual
 
 
 class GoogleLogin(BaseModel):
@@ -24,10 +35,8 @@ class GoogleLogin(BaseModel):
 
 
 class CambioPassword(BaseModel):
-    # Bcrypt solo procesa hasta 72 bytes; limitar ambos campos evita entradas enormes
-    # y mantiene la validación coherente con LoginRequest y las altas de usuarios.
-    password_actual: str = Field(min_length=1, max_length=72)
-    password_nueva: str = Field(min_length=8, max_length=72)
+    password_actual: PasswordActual
+    password_nueva: PasswordNueva
 
 
 
@@ -174,7 +183,19 @@ class ClavesPush(BaseModel):
 
 # Servicios de avisos de los navegadores. Se acepta solo https y solo estos dominios: el servidor
 # hace un POST a esa dirección, así un dueño no puede apuntarlo a una dirección interna.
-_PUSH_DOMINIOS = (".googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+_PUSH_DOMINIOS = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def validar_endpoint_push(valor: str) -> str:
+    if "\\" in valor or "#" in valor or any(ord(c) <= 32 or ord(c) == 127 for c in valor):
+        raise ValueError("Dirección de avisos no válida")
+    partes = urlparse(valor)
+    host = partes.hostname or ""
+    if (partes.scheme != "https" or partes.username is not None or partes.port not in (None, 443)
+            or not re.fullmatch(r"[a-z0-9.-]+", host)
+            or not (host == "fcm.googleapis.com" or host.endswith(_PUSH_DOMINIOS))):
+        raise ValueError("Dirección de avisos no válida")
+    return valor
 
 
 class SuscripcionPush(BaseModel):
@@ -184,11 +205,7 @@ class SuscripcionPush(BaseModel):
     @field_validator("endpoint")
     @classmethod
     def _endpoint_permitido(cls, v: str) -> str:
-        partes = urlparse(v)
-        host = partes.hostname or ""
-        if partes.scheme != "https" or not any(host.endswith(d) for d in _PUSH_DOMINIOS):
-            raise ValueError("Dirección de avisos no válida")
-        return v
+        return validar_endpoint_push(v)
 
 
 class EndpointPush(BaseModel):
@@ -207,7 +224,7 @@ class NegocioNuevo(BaseModel):
     tipo: Literal["barberia", "unas", "otro"] = "barberia"
     whatsapp: str | None = None
     email: str = Field(min_length=5, max_length=150)
-    password: str = Field(min_length=8, max_length=72)
+    password: PasswordNueva
     vence_el: date | None = None
 
     @field_validator("nombre")
@@ -251,4 +268,4 @@ class NegocioVence(BaseModel):
 
 
 class PasswordDueno(BaseModel):
-    password: str = Field(min_length=8, max_length=72)
+    password: PasswordNueva

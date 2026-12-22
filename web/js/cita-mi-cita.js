@@ -1,4 +1,4 @@
-// Página pública de citas, parte 3: «Mi cita». Se abre con el enlace ?t=<token> que recibe el cliente.
+// Página pública de citas, parte 3: «Mi cita». Se abre con el enlace #t=<token> que recibe el cliente.
 // Desde aquí puede ver su cita, cancelarla o cambiar el día y la hora.
 // Usa las utilidades de cita.js y htmlResumen() de cita-confirmar.js (por eso se carga al final).
 

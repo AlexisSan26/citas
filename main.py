@@ -1,7 +1,9 @@
 import os
 import re
 import logging
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from mysql.connector.errors import PoolError
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,13 +37,20 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
+@app.exception_handler(RequestValidationError)
+async def errores_de_entrada(request: Request, exc: RequestValidationError):
+    # "input" puede contener todo el cuerpo, incluso al faltar un solo campo.
+    detalle = [{k: error[k] for k in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detalle})
+
+
 class _RedactarTokenAccessLog(logging.Filter):
     """Evita que Uvicorn registre tokens bearer incluidos en la URL."""
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             ruta = args[2]
-            ruta = re.sub(r"(/cita/)[0-9a-fA-F]{32}(?=[/?#]|$)", r"\1[TOKEN]", ruta)
+            ruta = re.sub(r"(/cita/)[^/?#\s]+", r"\1[TOKEN]", ruta)
             ruta = re.sub(r"([?&]t=)[^&\s]+", r"\1[TOKEN]", ruta)
             record.args = (*args[:2], ruta, *args[3:])
         return True
@@ -71,9 +80,28 @@ def manejar_pool_agotado(request: Request, exc: PoolError):
         content={"detail": "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."},
         headers={"Retry-After": "2"},
     )
+
+
 app.add_middleware(SlowAPIMiddleware)
 
-ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+def _origenes_cors(config: str, entorno: str) -> list[str]:
+    origenes = []
+    esquemas = ("https", "http") if entorno == "development" else ("https",)
+    for valor in config.split(","):
+        if not valor.strip():
+            continue
+        origen = valor.strip().removesuffix("/")
+        url = urlsplit(origen)
+        if (url.scheme not in esquemas or not url.hostname or url.username is not None
+                or "*" in origen or "\\" in origen or any(c.isspace() for c in origen)
+                or origen != f"{url.scheme}://{url.netloc}" or url.port == 0):
+            raise RuntimeError("ALLOWED_ORIGINS requiere orígenes exactos y HTTPS fuera de desarrollo.")
+        origenes.append(origen)
+    return origenes
+
+
+ALLOWED_ORIGINS = _origenes_cors(os.getenv("ALLOWED_ORIGINS", ""), ENV)
 if ENV == "development":
     ALLOWED_ORIGINS += ["http://localhost:63342", "http://127.0.0.1:63342", "http://localhost:5500", "http://127.0.0.1:5500"]
 
@@ -84,9 +112,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_origin_regex=LAN_ORIGIN_REGEX,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
@@ -100,9 +128,11 @@ async def agregar_cabeceras_seguridad(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    # Los enlaces /cita/{token} son credenciales de acceso tipo bearer.
-    # Evitar que el navegador/intermediarios almacenen respuestas con datos de cita.
-    if request.url.path.startswith("/cita/"):
+    # Incluye login, registro, cotizaciones y reservas que emiten credenciales.
+    # Se conserva el caché de recursos públicos como logos e iconos.
+    if (request.method not in {"GET", "HEAD", "OPTIONS"}
+            or request.url.path.startswith(("/cita/", "/panel/", "/admin/", "/yo"))
+            or "authorization" in request.headers):
         response.headers["Cache-Control"] = "no-store, private"
         response.headers["Pragma"] = "no-cache"
         response.headers["Referrer-Policy"] = "no-referrer"

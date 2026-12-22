@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const script = nombre => readFileSync(`web/js/${nombre}.js`, "utf8");
+const token = "a".repeat(32);
+
+function pagina(url) {
+    const location = new URL(url);
+    const window = { location, addEventListener() {},
+        history: { replaceState(_a, _b, ruta) { location.href = new URL(ruta, location).href; } } };
+    const contexto = vm.createContext({ URL, URLSearchParams, window, document: { addEventListener() {}, querySelectorAll: () => [] } });
+    vm.runInContext(script("cita"), contexto);
+    return contexto;
+}
+
+test("enlaces nuevos sin query y compatibilidad con enlaces previos", () => {
+    const contexto = pagina("https://agenda.example/salon?t=" + token);
+    const enlace = contexto.enlaceMiCita("salon", token);
+    assert.equal(enlace, "https://agenda.example/salon#t=" + token);
+    assert.equal(contexto._leerUrl().token, token);
+    assert.equal(contexto.window.location.href, enlace);
+    assert.equal(pagina(enlace)._leerUrl().token, token);
+    const local = pagina("http://localhost:5500/cita.html?n=salon&t=" + token);
+    assert.equal(local._leerUrl().slug, "salon");
+    assert.equal(local.window.location.search, "?n=salon");
+    assert.equal(local.enlaceMiCita("salon", token), local.window.location.href);
+});
+
+test("solo se admiten tokens de cita completos, también en almacenamiento local", () => {
+    const contexto = pagina("https://agenda.example/salon");
+    contexto.localStorage = { getItem: () => JSON.stringify(["../yo", "x", token, null, token + "/"]) };
+    vm.runInContext(script("mis-citas"), contexto);
+    assert.deepEqual([...contexto._leerCitas("salon")], [token]);
+    assert.throws(() => contexto.enlaceMiCita("salon", "../yo"));
+});
+
+test("el aviso al negocio no comparte el enlace privado del cliente", () => {
+    const contexto = pagina("https://agenda.example/salon");
+    const nodos = {};
+    contexto.document.getElementById = id => nodos[id] ??= { addEventListener() {}, classList: { remove() {} } };
+    contexto.guardarMiCita = () => {};
+    vm.runInContext(script("cita-confirmar"), contexto);
+    vm.runInContext('_slug = "salon"; mostrarVista = () => {};', contexto);
+    contexto.mostrarListo({ token, fecha: "2030-01-01", hora_inicio: "12:00", whatsapp_negocio: "522281112233" });
+    assert.equal(nodos["listo-enlace"].href, "https://agenda.example/salon#t=" + token);
+    assert.ok(!decodeURIComponent(nodos["btn-whatsapp"].href).includes(token));
+});
+
+test("el JWT queda restringido a rutas privadas del origen exacto", async () => {
+    const peticiones = [];
+    const window = { location: new URL("http://localhost:5500/panel.html"),
+        fetch: async (url, opciones) => { peticiones.push(opciones); return { status: 200 }; } };
+    vm.runInNewContext(script("api"), { window, URL, Headers, localStorage: { getItem: () => "sesion" } });
+    const base = "http://127.0.0.1:8000";
+    for (const ruta of ["/yo", "/yo/password", "/panel/agenda"]) {
+        await window.fetch(base + ruta);
+        assert.equal(peticiones.pop().headers.get("Authorization"), "Bearer sesion");
+    }
+    for (const ruta of ["/login", "/panel/../publico/uno", "/auth/google", "/panelista", "@otro.example/panel"]) {
+        await window.fetch(base + ruta);
+        assert.equal(peticiones.pop().headers, undefined);
+    }
+});
+
+test("el registro envía el estado de aceptación como booleano", async () => {
+    let enviar, cuerpo;
+    const control = { addEventListener() {}, classList: { add() {} } };
+    const formulario = { slug: control, querySelector: () => control, elements: { acepta_privacidad: { checked: true } },
+        addEventListener: (evento, fn) => { if (evento === "submit") enviar = fn; } };
+    const contexto = {
+        document: { createElement: () => formulario, querySelector: () => ({ ...control, after() {} }) },
+        API_URL: "https://api.example", FormData: class extends Map { constructor() { super(); } },
+        originalFetch: async (_url, opciones) => { cuerpo = JSON.parse(opciones.body); return { ok: false, json: () => ({}) }; }
+    };
+    vm.runInNewContext(script("registro"), contexto);
+    contexto.mostrarRegistro("credencial");
+    assert.match(formulario.innerHTML, /name="acepta_privacidad" required/);
+    for (const checked of [true, false]) {
+        formulario.elements.acepta_privacidad.checked = checked;
+        await enviar({ preventDefault() {} });
+        assert.equal(cuerpo.acepta_privacidad, checked);
+    }
+});
+
+test("el superadmin limpia las contraseñas al cerrar el formulario o salir", () => {
+    const nodos = {};
+    const campo = { value: "temporal" };
+    const modal = { id: "modal-alta", classList: { remove() {} }, querySelectorAll: () => [campo] };
+    nodos[modal.id] = modal;
+    const contexto = {
+        window: { location: new URL("https://agenda.example/admin") },
+        localStorage: { getItem: () => null, removeItem() {} },
+        document: { querySelectorAll: () => [modal],
+            getElementById: id => nodos[id] ??= { classList: { remove() {} } } }
+    };
+    vm.runInNewContext(script("admin"), contexto);
+    contexto.cerrarModal(modal.id);
+    assert.equal(campo.value, "");
+    campo.value = "temporal";
+    nodos["listo-texto"] = { value: "contraseña temporal" };
+    contexto.cerrarSesion();
+    assert.equal(campo.value, "");
+    assert.equal(nodos["listo-texto"].value, "");
+});

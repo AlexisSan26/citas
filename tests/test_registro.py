@@ -4,7 +4,7 @@
 def _registrar(client, monkeypatch, email="nuevo@gmail.com", **cambios):
     monkeypatch.setattr("auth._verificar_google",
                         lambda c: {"email": email, "sub": "s-" + email, "email_verified": True})
-    datos = {"credential": "x" * 40, "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
+    datos = {"credential": "x" * 40, "acepta_privacidad": True, "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
     return client.post("/auth/google/registro", json=datos)
 
 
@@ -35,7 +35,7 @@ def test_registro_error_temporal_de_google_responde_503(client, monkeypatch):
 
     monkeypatch.setattr("auth._verificar_google", falla)
     respuesta = client.post("/auth/google/registro", json={
-        "credential": "x" * 40, "nombre": "El Filo", "slug": "nuevo-filo",
+        "credential": "x" * 40, "acepta_privacidad": True, "nombre": "El Filo", "slug": "nuevo-filo",
         "whatsapp": "2281112233"
     })
     assert respuesta.status_code == 503

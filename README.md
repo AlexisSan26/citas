@@ -48,11 +48,11 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | Variable | Para qué |
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
-| `DB_SSL_CA` | Ruta al certificado de Aiven (en producción). Si se define, se verifica el servidor |
+| `DB_SSL_CA` | Ruta al certificado CA de MySQL, obligatoria fuera de `ENV=development`. Se verifican el certificado y la identidad del servidor |
 | `SECRET_KEY` | Firma de las sesiones (JWT). Mínimo 32 caracteres; cambiarla cierra todas las sesiones |
 | `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
 | `ENV` | `development` habilita `/docs` y los orígenes locales de CORS; cualquier otro valor es producción |
-| `ALLOWED_ORIGINS` | Orígenes permitidos por CORS, separados por coma (por ejemplo la URL de Cloudflare Pages) |
+| `ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin comodines ni rutas. Fuera de desarrollo se exige HTTPS |
 | `URL_PUBLICA` | URL pública del frontend, para armar los enlaces de los recordatorios |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Avisos push. `VAPID_SUBJECT` es un `mailto:` de contacto |
 | `GOOGLE_CLIENT_ID` | Entrar y registrarse con Google. Tiene un valor por defecto en `auth.py` |

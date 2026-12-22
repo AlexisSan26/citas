@@ -15,7 +15,7 @@ from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(_require_admin)])
 logger = logging.getLogger(__name__)
 
 
@@ -184,7 +184,8 @@ def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
         _existe_negocio(cursor, id_negocio)
     finally:
         cerrar_recursos(cursor, conexion)
-    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno")
+    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
+                     token_version=user.token_version)
 
 
 @router.get("/negocios/{id_negocio}/catalogo")

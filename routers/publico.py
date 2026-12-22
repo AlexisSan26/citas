@@ -36,7 +36,7 @@ NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
 MAX_CITAS_POR_CLIENTE = 2   # citas próximas por WhatsApp en cada negocio (solo página pública)
 LIMITE_DIARIO_AGENDAR = "20/day"   # intentos de agendar por IP en cada negocio (en memoria: se reinicia al reiniciar el servidor)
 LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para agendar otra, primero cancela una "
-                    "desde «Mis citas» o desde el enlace que quedó en tu WhatsApp.")
+                    "desde «Mis citas» o desde el enlace de confirmación.")
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -489,7 +489,11 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date
 
 def _clave_ip_negocio(request: Request) -> str:
     """La misma IP cuenta por separado en cada negocio. El parámetro debe llamarse `request` (slowapi lo exige)."""
-    return f"{_ip_cliente(request)}:{request.path_params.get('slug', '')}"
+    slug = request.path_params["slug"]
+    # Una sola clave por dirección, incluso con collations que ignoran mayúsculas y acentos.
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", slug):
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    return f"{_ip_cliente(request)}:{slug.lower()}"
 
 
 @router.post("/publico/{slug}/agendar")

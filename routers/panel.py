@@ -25,7 +25,7 @@ from routers.publico import (_hhmm, _duracion_servicio, _duracion_cita, _ya_empe
 from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/panel")
+router = APIRouter(prefix="/panel", dependencies=[Depends(_require_dueno)])
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
@@ -442,7 +442,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
                        f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
             if url_publica:
-                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}?t={c['token']}"
+                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}#t={c['token']}"
             fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
             resultado.append(fila)
         return resultado

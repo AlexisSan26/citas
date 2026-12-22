@@ -19,16 +19,19 @@ SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
 
 class Registro(BaseModel):
     credential: str = Field(min_length=20, max_length=4096)
-    nombre: str
-    slug: str
-    tipo: str = "barberia"
+    acepta_privacidad: bool = Field(strict=True)
+    nombre: str = Field(max_length=120)
+    slug: str = Field(max_length=60)
+    tipo: str = Field(default="barberia", max_length=20)
     whatsapp: str = Field(min_length=10, max_length=20)
-    web: str = ""   # campo trampa: una persona no lo ve
+    web: str = Field(default="", max_length=200)   # campo trampa: una persona no lo ve
 
 
 @router.post("/auth/google/registro")
 @auth.limiter.limit("5/day")
 def registrar(request: Request, datos: Registro):
+    if not datos.acepta_privacidad:
+        raise HTTPException(status_code=400, detail="Debes aceptar las condiciones y el aviso de privacidad.")
     if datos.web:
         raise HTTPException(status_code=400, detail="No se pudo crear el negocio")
     try:

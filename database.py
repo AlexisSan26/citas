@@ -18,7 +18,9 @@ db_config = {
     'time_zone': '-06:00',
 }
 
-# Si se indica el certificado de Aiven, se comprueba que el servidor sea el verdadero
+# En el servidor nunca degradar la conexión a TLS sin verificar la identidad.
+if os.getenv("ENV") != "development" and not os.getenv("DB_SSL_CA"):
+    raise RuntimeError("DB_SSL_CA es obligatorio fuera de desarrollo.")
 if os.getenv('DB_SSL_CA'):
     _ca = os.getenv('DB_SSL_CA')
     if not os.path.isfile(_ca):

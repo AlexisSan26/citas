@@ -107,7 +107,7 @@ La API responde HTTP 503 y `Retry-After: 2` cuando `mysql.connector` informa `Po
 
 El rate limiting de SlowAPI usa almacenamiento en memoria por proceso: no coordina contadores entre instancias y se reinicia al reiniciar el proceso. Mantenerlo como limitación conocida para la topología actual; antes de escalar horizontalmente, definir almacenamiento compartido y proxy/IP de confianza. No introducir Redis ni cambiar infraestructura sin decisión operativa.
 
-La autenticación consulta MySQL para comprobar usuario, negocio y `token_version` en cada petición autenticada. Esto permite revocación inmediata entre instancias, pero añade una lectura por petición. Los JWT de negocio duran 30 días y los de admin 2 días; antes de comercialización debe definirse política de renovación, sesiones por dispositivo y cierre remoto. La longitud de `SECRET_KEY` inferior a 32 caracteres actualmente genera advertencia; verificar la configuración real y planear rotación antes de convertirlo en bloqueo de arranque.
+La autenticación consulta MySQL para comprobar usuario, negocio y `token_version` en cada petición autenticada. Esto permite revocación inmediata entre instancias, pero añade una lectura por petición. Los JWT de negocio duran 30 días y los de admin 2 días; antes de comercialización debe definirse política de renovación, sesiones por dispositivo y cierre remoto. El arranque requiere al menos 32 caracteres en `SECRET_KEY`, sin contar espacios exteriores. Las cotizaciones rechazan reutilizar esta clave. Verificar la configuración antes de desplegar. Rotar la clave JWT cierra todas las sesiones.
 
 
 ## Cabeceras HTTP y endurecimiento del navegador
@@ -152,7 +152,10 @@ cancelarla o reprogramarla. La API omite el teléfono del cliente.
 Las respuestas de la API para `/cita/{token}` se marcan como privadas, no almacenables,
 no indexables y con `Referrer-Policy: no-referrer`. La página estática `web/cita.html`
 también declara `<meta name="referrer" content="no-referrer">` para evitar que el
-token de `?t=` se propague como Referer al cargar recursos del mismo origen.
+token de enlaces anteriores con `?t=` se propague como Referer. Los enlaces nuevos
+usan `#t=` para que el servidor web no reciba el token. Al abrir un enlace antiguo,
+el navegador sustituye la consulta por el fragmento después de la primera petición.
+El aviso al negocio omite el enlace. Los recordatorios dirigidos al cliente lo conservan.
 
 **Limitación pendiente:** los tokens no tienen vencimiento ni revocación independiente
 en la base actual; los enlaces antiguos siguen permitiendo consultar el resumen. La
@@ -270,8 +273,8 @@ en servidor.
 **Riesgos pendientes:** un JWT copiado puede seguir utilizándose hasta expirar
 si el usuario solo cierra sesión localmente. No hay sesiones identificadas por
 dispositivo ni revocación individual. La revocación por `token_version` afecta
-a todos los dispositivos del usuario. La clave `SECRET_KEY` menor de 32
-caracteres genera warning, no bloqueo de arranque.
+a todos los dispositivos del usuario. El cambio de contraseña comprueba la versión de sesión
+en el propio UPDATE para que una revocación concurrente no pueda sobrescribirse.
 
 No se incorporó una tabla de sesiones ni refresh tokens en esta iteración:
 antes se debe acordar la duración de acceso, rotación de refresh, detección de
@@ -293,7 +296,7 @@ cancelación/reprogramación 10/minuto.
 
 La función de IP utiliza `get_remote_address(request)` y deliberadamente no
 acepta `CF-Connecting-IP` mientras no exista una cadena de proxy confiable.
-La reserva tiene además una clave IP+slug para separar contadores por negocio.
+Los contadores se agrupan por operación, sin incluir tokens ni identificadores de la URL. La cuota diaria de reservas también distingue el slug del negocio en minúsculas.
 
 **Limitación crítica:** no se configuró un almacenamiento compartido de SlowAPI.
 El almacenamiento predeterminado es memoria local, por lo que los contadores
@@ -516,7 +519,7 @@ Google Identity Services se mantiene como integración administrada por Google, 
 
 ### Alta autónoma: aceptación del aviso de privacidad
 
-El checkbox de aceptación de condiciones/aviso en `web/js/registro.js` es obligatorio solo en el navegador y no se incluye en `FormData` porque carece de `name`. El modelo `Registro` y `POST /auth/google/registro` tampoco reciben ni persisten versión del aviso o evidencia de aceptación. Por tanto, no debe afirmarse que el sistema conserva constancia de aceptación. Antes de abrir el alta autónoma al público, publicar el aviso definitivo, definir la evidencia mínima y su retención, enviar el campo desde el cliente y validarlo en el servidor. No se ha añadido migración ni se ha cambiado el endpoint en esta revisión.
+El formulario envía `acepta_privacidad` como booleano. El servidor exige `true` antes de consultar a Google. El registro sigue sin guardar versión ni fecha de aceptación. Antes de abrir el alta al público queda publicar el aviso definitivo y definir qué evidencia conservar y durante cuánto tiempo. La validación del campo por sí sola no acredita la aceptación.
 
 
 ### Navegación desde notificaciones push
@@ -533,7 +536,7 @@ Al cerrar sesión, el navegador revoca primero la suscripción push local median
 
 ### Validación de longitud de contraseñas
 
-Los modelos de login, cambio de contraseña, alta de negocio y administración deben mantener límites de longitud compatibles con la política de contraseñas del proyecto (8 a 72 caracteres para nuevas contraseñas; hasta 72 para contraseñas existentes enviadas a verificación). El campo `password_actual` del cambio de contraseña también tiene máximo de 72; el formulario del panel limita los tres campos en el navegador. Las pruebas de modelos cubren valores vacíos y fuera de rango. Esta validación de entrada no sustituye la política de renovación/revocación de sesiones ni una revisión de la configuración real de `SECRET_KEY`.
+Las contraseñas admiten un máximo de 72 bytes UTF-8 y no pueden contener el carácter nulo. Las nuevas requieren al menos 8 caracteres en la API y 10 en el script de superadmin. Una contraseña antigua de más de 72 bytes puede requerir restablecimiento. Los errores 422 omiten los valores de entrada y las respuestas privadas se sirven con `no-store`.
 
 
 ## Fallos temporales al verificar credenciales de Google

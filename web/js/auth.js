@@ -42,7 +42,9 @@ function abrirModal(id) {
     if (caja) caja.focus();
 }
 function cerrarModal(id) {
-    document.getElementById(id).classList.remove("abierto");
+    const modal = document.getElementById(id);
+    modal.classList.remove("abierto");
+    modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
     if (_focoAntesModal && document.contains(_focoAntesModal)) _focoAntesModal.focus();
     _focoAntesModal = null;
 }
@@ -123,6 +125,7 @@ async function iniciarSesion(evento) {
             msg.textContent = "Esta sección es solo para el dueño del negocio.";
             return;
         }
+        document.getElementById("login-pass").value = "";
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await iniciarPanel();
     } catch (e) {
@@ -239,7 +242,10 @@ async function guardarCambiarPassword() {
 
     if (!actual || !nueva || !repetir) { msg.textContent = "Completa los tres campos."; return; }
     if (nueva.length < 8) { msg.textContent = "La contraseña nueva debe tener al menos 8 caracteres."; return; }
-    if (nueva.length > 72) { msg.textContent = "La contraseña nueva es demasiado larga (máximo 72)."; return; }
+    if (new TextEncoder().encode(nueva).length > 72) {
+        msg.textContent = "La contraseña supera 72 bytes. Los acentos y emojis ocupan más de un byte.";
+        return;
+    }
     if (nueva !== repetir) { msg.textContent = "Las contraseñas nuevas no coinciden."; return; }
 
     boton.disabled = true;

@@ -28,12 +28,15 @@ function mostrarToast(mensaje, esError = false) {
 }
 
 function abrirModal(id) { $(id).classList.add("abierto"); }
-function cerrarModal(id) { $(id).classList.remove("abierto"); }
+function cerrarModal(id) {
+    $(id).classList.remove("abierto");
+    $(id).querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
+}
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
     const opciones = { method: metodo, headers: {} };
     const token = localStorage.getItem(TOKEN_KEY);
-    if (token) opciones.headers["Authorization"] = `Bearer ${token}`;
+    if (token && ruta !== "/login") opciones.headers["Authorization"] = `Bearer ${token}`;
     if (cuerpo !== null) {
         opciones.headers["Content-Type"] = "application/json";
         opciones.body = JSON.stringify(cuerpo);
@@ -64,7 +67,8 @@ function cerrarSesion() {
     localStorage.removeItem(TOKEN_KEY);
     _negocios = [];
     $("lista").innerHTML = "";
-    document.querySelectorAll(".modal-fondo").forEach(m => m.classList.remove("abierto"));
+    document.querySelectorAll(".modal-fondo").forEach(m => cerrarModal(m.id));
+    $("listo-texto").value = "";
     $("login-pass").value = "";
     $("pantalla-login").classList.remove("oculto");
 }
@@ -77,6 +81,7 @@ async function iniciarSesion(evento) {
     try {
         const datos = await api("/login", "POST", { email: $("login-email").value.trim(), password: $("login-pass").value });
         if (datos.rol !== "admin") { msg.textContent = "Esta sección es solo para el administrador."; return; }
+        $("login-pass").value = "";
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await cargarNegocios();
     } catch (e) {

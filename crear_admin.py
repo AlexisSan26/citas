@@ -5,6 +5,7 @@ Usa la base de datos de tu .env.  Ejecutar en la Terminal de PyCharm:  python cr
 from getpass import getpass
 
 from passlib.context import CryptContext
+from models import validar_password_bcrypt
 from database import conectar_bd, cerrar_recursos
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -17,6 +18,10 @@ def main():
     password = getpass("Contraseña (mínimo 10 caracteres, no se ve al escribir): ")
     if not 10 <= len(password) <= 72:
         raise SystemExit("La contraseña debe tener entre 10 y 72 caracteres.")
+    try:
+        validar_password_bcrypt(password)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     if getpass("Repite la contraseña: ") != password:
         raise SystemExit("Las contraseñas no coinciden.")
 
