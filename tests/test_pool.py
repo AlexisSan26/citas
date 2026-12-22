@@ -108,3 +108,26 @@ def test_logs_de_pool_no_exponen_tokens_de_cita(client, monkeypatch, caplog):
     assert respuesta.status_code == 503
     assert token not in caplog.text
     assert "/cita/[TOKEN]" in caplog.text
+
+
+def test_filtro_access_log_redacta_token_de_cita_y_query():
+    import logging
+    from main import _RedactarTokenAccessLog
+
+    token = "c" * 32
+    filtro = _RedactarTokenAccessLog()
+    registro_api = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1", "GET", f"/cita/{token}/cancelar", "1.1", 200), None
+    )
+    registro_web = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1", "GET", f"/cita.html?t={token}", "1.1", 200), None
+    )
+
+    assert filtro.filter(registro_api)
+    assert filtro.filter(registro_web)
+    assert token not in registro_api.getMessage()
+    assert token not in registro_web.getMessage()
+    assert "/cita/[TOKEN]/cancelar" in registro_api.getMessage()
+    assert "/cita.html?t=[TOKEN]" in registro_web.getMessage()
