@@ -68,6 +68,11 @@ def cerrar_recursos(cursor, conexion):
             logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
 
 
+def es_error_bloqueo_mysql(error):
+    """Identifica deadlock (1213) y lock wait timeout (1205) de MySQL."""
+    return getattr(error, "errno", None) in (1205, 1213)
+
+
 def revertir_transaccion(conexion, contexto="operación MySQL"):
     """Intenta revertir sin ocultar la excepción original si el rollback también falla."""
     if conexion is None:
