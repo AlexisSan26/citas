@@ -65,7 +65,7 @@ def _duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: 
         SELECT s.duracion_min
         FROM prestadores p
         JOIN servicios s ON s.id = %s
-        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id AND ps.negocio_id = p.negocio_id
           AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
         WHERE p.id = %s
           AND p.negocio_id = %s AND s.negocio_id = %s
@@ -345,7 +345,7 @@ def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: in
         SELECT s.id, s.negocio_id, s.padre_id, s.nombre, s.precio, s.duracion_min
         FROM servicios s
         JOIN prestadores p ON p.id = %s AND p.negocio_id = s.negocio_id AND p.activo = 1
-        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id AND ps.negocio_id = p.negocio_id
           AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
         WHERE s.id = %s AND s.negocio_id = %s AND s.activo = 1
           AND (s.padre_id IS NULL OR EXISTS (
