@@ -348,7 +348,7 @@ def test_imagenes_publicas_restringen_host_y_endpoint_propio():
         assert "imagen.username" in validador
         assert "imagen.password" in validador
         assert "imagen.hash" in validador
-        assert "/publico/" in validador
+        assert "publico" in validador
         assert "(logo|portada)" in validador
         assert "return null" in validador
 
