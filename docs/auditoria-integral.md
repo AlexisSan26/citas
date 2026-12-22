@@ -1085,20 +1085,26 @@ Los enlaces a WhatsApp, Instagram y Google Maps son destinos de navegación cons
 
 ### Bloqueadores de una CSP estricta
 
-El HTML actual utiliza manejadores de eventos inline de forma extensa: se contabilizaron 72 atributos `on...` en `panel.html`, 23 en `admin.html` y 9 en `cita.html`. También existen scripts inline para inicializar el tema y registrar el service worker en el panel, un script inline de WhatsApp y estilos inline en portada y aviso de privacidad.
+El recuento de 72/23/9 atributos de evento y la presencia de scripts/estilos inline corresponden a esta fotografía inicial y quedaron superados por las migraciones documentadas en las secciones 46–49. En el estado actual de la rama, las cinco páginas HTML principales no contienen atributos de evento, atributos `style` ni bloques `<script>` inline. Los listeners asignados desde JavaScript (por ejemplo `img.onload`) no son atributos inline.
 
-Una CSP estricta basada únicamente en `'self'` y hashes/nonces no es compatible con los manejadores inline actuales. Añadir `'unsafe-inline'` permitiría mantenerlos, pero reduciría de forma importante la protección contra XSS y no debe presentarse como una CSP estricta. Los atributos de evento deben migrarse a listeners registrados desde JavaScript antes de eliminar esa excepción. Los scripts inline restantes pueden extraerse a archivos propios o recibir una estrategia de hash/nonce compatible con el alojamiento estático.
+### Bloqueadores actuales de CSP
+
+La migración de handlers y extracción de estilos ya está hecha, pero CSP sigue pendiente por razones distintas:
+
+- Confirmar en navegador/preview los orígenes reales que necesita Google Identity Services, Coloris, QRCode.js, Bootstrap, fuentes, imágenes y PWA.
+- Las variables CSS dinámicas y Coloris todavía justifican una excepción temporal de `style-src-attr 'unsafe-inline'` en rutas concretas; no es una autorización de scripts inline.
+- Las imágenes de negocio ya se limitan al origen de la API y a rutas propias; la futura `img-src` puede usar `'self'`, `blob:` y el origen exacto de la API.
+- Hace falta definir y probar un receptor/procedimiento útil de informes CSP antes de activar `Content-Security-Policy-Report-Only`.
 
 ### Próximos pasos técnicos
 
-1. Inventariar de forma específica `img-src`, `connect-src`, `frame-src`, `font-src`, `worker-src`, `manifest-src` y recursos generados dinámicamente, incluidos logos/fotos de negocio, QR y service worker.
-2. Extraer los manejadores inline y scripts/estilos inline donde sea viable, sin alterar comportamiento ni introducir una refactorización funcional.
-3. Construir una política inicial en modo `Content-Security-Policy-Report-Only` y validar login con Google, panel, catálogo, imágenes, PWA, reserva pública y gestión de cita antes de imponerla. No se debe habilitar report-only hasta disponer de un destino de reportes útil o un procedimiento verificable para revisar violaciones.
-4. Aplicar HSTS solo después de confirmar los dominios HTTPS que controla el proyecto y probar cada host por separado. La cabecera de Cloudflare Pages no configura automáticamente HSTS para la API alojada en Render. No añadir `includeSubDomains` ni `preload` sin verificar todos los subdominios y su cobertura HTTPS.
+1. Probar en preview las respuestas de Pages Functions, login Google, panel, Coloris, QR, carga/preview de imágenes, PWA, reserva pública y gestión de cita.
+2. Definir destino, retención y límites antiabuso para los informes CSP; después habilitar Report-Only por ruta y revisar violaciones.
+3. Aplicar HSTS solo después de confirmar los dominios HTTPS que controla el proyecto y probar cada host por separado. La cabecera de Cloudflare Pages no configura automáticamente HSTS para la API alojada en Render. No añadir `includeSubDomains` ni `preload` sin verificar todos los subdominios y su cobertura HTTPS.
 
 ### Decisión y límites
 
-No se modificó `web/_headers`, no se cambió configuración de Cloudflare ni Render y no se afectó producción. La ausencia actual de CSP/HSTS queda registrada como pendiente, no como vulnerabilidad corregida. El siguiente paso es completar el inventario de orígenes dinámicos y preparar una migración gradual de inline handlers; después se podrá probar una CSP report-only. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
+No se modificó `web/_headers`, no se cambió configuración de Cloudflare ni Render y no se afectó producción. CSP/HSTS siguen pendientes, no se presentan como corregidos. El bloque de respaldos y recuperación continúa reservado para el final de la auditoría.
 
 
 ## 46. Primera extracción de JavaScript inline del frontend
