@@ -7,6 +7,7 @@ import jwt
 from passlib.context import CryptContext
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
+from google.auth.exceptions import GoogleAuthError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -144,6 +145,10 @@ def register_google_route(app):
             info = _verificar_google(datos.credential)
         except ValueError:
             raise HTTPException(status_code=401, detail="No se pudo comprobar tu cuenta de Google")
+        except GoogleAuthError as exc:
+            logging.getLogger("auth").warning("No fue posible consultar la verificación de Google")
+            raise HTTPException(status_code=503, detail="Google no está disponible temporalmente. Intenta de nuevo.",
+                                headers={"Retry-After": "5"}) from exc
         email = (info.get("email") or "").strip().lower()
         sub = info.get("sub")
         if not sub or not email or info.get("email_verified") is not True:
