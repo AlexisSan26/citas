@@ -20,7 +20,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from PIL import Image
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
@@ -275,9 +275,7 @@ def info_negocio(request: Request, slug: str):
                              "dias": sorted(trabaja.get(p['id'], []))} for p in prestadores],
         }
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/publico/{slug}/imagen/{tipo}")
@@ -298,9 +296,7 @@ def ver_imagen(request: Request, slug: str, tipo: Literal["logo", "portada"]):
             "X-Content-Type-Options": "nosniff",
         })
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -329,9 +325,7 @@ def ver_icono(request: Request, slug: str, lado: Literal["192", "512"], maskable
         cursor.execute("SELECT datos FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'", (negocio['id'],))
         imagen = cursor.fetchone()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
     if not imagen:
         raise HTTPException(status_code=404, detail="Imagen no encontrada")
     try:
@@ -443,9 +437,7 @@ def cotizar_servicio(request: Request, slug: str, datos: CotizarServicio):
         return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
                 "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/publico/{slug}/horas_libres")
@@ -492,9 +484,7 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date
             "ocupadas": ocupadas,
         }
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 def _clave_ip_negocio(request: Request) -> str:
@@ -593,8 +583,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
                     cursor.fetchone()  # consumir el resultado para no dejar el cursor con filas pendientes
                 except Exception:
                     logger.exception("No se pudo liberar el candado del límite de cliente")
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/cita/{token}")
@@ -606,9 +595,7 @@ def ver_cita(request: Request, token: str = TokenCita):
         cursor = conexion.cursor(dictionary=True)
         return _respuesta_cita(_cita_por_token(cursor, token), token)
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 @router.get("/cita/{token}/horas_libres")
 @limiter.limit("60/minute")
@@ -633,9 +620,7 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
             "ocupadas": ocupadas,
         }
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/cita/{token}/cancelar")
@@ -661,9 +646,7 @@ def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: st
         logger.exception("Error al cancelar cita")
         raise HTTPException(status_code=500, detail="Error al cancelar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/cita/{token}/reprogramar")
@@ -714,6 +697,4 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         logger.exception("Error al reprogramar cita")
         raise HTTPException(status_code=500, detail="Error al reprogramar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
