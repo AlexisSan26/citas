@@ -1,7 +1,9 @@
 import os
 import re
 import logging
+from time import perf_counter
 from urllib.parse import urlsplit
+from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -115,6 +117,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["X-Request-ID"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
@@ -138,6 +141,25 @@ async def agregar_cabeceras_seguridad(request: Request, call_next):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     return response
+
+@app.middleware("http")
+async def registrar_peticion(request: Request, call_next):
+    """Correlación y latencia de respuesta sin registrar URLs ni valores de entrada."""
+    inicio = perf_counter()
+    request_id = uuid4().hex
+    estado = 500
+    try:
+        respuesta = await call_next(request)
+        estado = respuesta.status_code
+        respuesta.headers["X-Request-ID"] = request_id
+        return respuesta
+    finally:
+        ruta = getattr(request.scope.get("route"), "path", None) or "sin_ruta"
+        logging.getLogger("api").info(
+            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f",
+            request_id, ruta, estado, (perf_counter() - inicio) * 1000,
+        )
+
 
 # ─── Registro de rutas ────────────────────────────────────────────────────────
 register_auth_routes(app)

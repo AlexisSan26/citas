@@ -20,8 +20,8 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, Servic
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import (_hhmm, _duracion_servicio, _duracion_cita, _ya_empezo,
-                             _detalle_paquete, NO_DISPONIBLE)
+from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
+                          duracion_servicio, hhmm, ya_empezo)
 from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
@@ -135,8 +135,8 @@ def _fila_cita(c: dict) -> dict:
     return {
         "id": c['id'],
         "fecha": c['fecha'].isoformat(),
-        "hora_inicio": _hhmm(c['hora_inicio']),
-        "hora_fin": _hhmm(c['hora_fin']),
+        "hora_inicio": hhmm(c['hora_inicio']),
+        "hora_fin": hhmm(c['hora_fin']),
         "estado": c['estado'],
         "cliente_nombre": c['cliente_nombre'],
         "cliente_telefono": c['cliente_telefono'],
@@ -207,7 +207,7 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita['estado'] == 'cancelada':
             raise HTTPException(status_code=409, detail="La cita ya estaba cancelada")
-        if datos.estado in ('completada', 'no_llego') and not _ya_empezo(cita):
+        if datos.estado in ('completada', 'no_llego') and not ya_empezo(cita):
             raise HTTPException(status_code=409, detail="La cita aún no empieza; no se puede marcar así")
         if datos.estado == 'cancelada' and cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede cancelar una cita activa")
@@ -260,17 +260,16 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
                 raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
             # Una cita histórica del servicio padre sigue siendo movible aunque
             # después se hayan agregado variantes al catálogo.
-            _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
-            duracion = _duracion_cita(cita)
+            duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+            duracion = duracion_cita(cita)
         else:
             # Para una cita nueva, el servicio padre no es seleccionable si tiene variantes.
-            paquete = _detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
+            paquete = detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
             duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_PANEL)}
     finally:
         cerrar_recursos(cursor, conexion)
-
 
 
 
@@ -281,7 +280,7 @@ def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_cu
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+        paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
                                    datos.servicio_id, datos.extras_ids)
         payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id), **paquete}
         try:
@@ -311,14 +310,14 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
                     or cotizacion.get("prestador_id") != datos.prestador_id
                     or cotizacion.get("servicio_id") != datos.servicio_id):
                 raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
-            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+            paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
                                        datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
                                        bloquear=True)
             for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
                 if paquete[campo] != cotizacion.get(campo):
                     raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
         else:
-            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+            paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
                                        datos.servicio_id, bloquear=True)
         extras = paquete["extras"]
         duracion = paquete["duracion_min"]
@@ -380,8 +379,8 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         # Mismo orden de candados que la página pública: primero prestador, luego cita
-        _duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
-        duracion = _duracion_cita(cita)
+        duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
+        duracion = duracion_cita(cita)
         cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
         if cursor.fetchone()['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
@@ -532,7 +531,6 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
         raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
         cerrar_recursos(cursor, conexion)
-
 
 
 
@@ -834,8 +832,8 @@ def ver_horarios(prestador_id: int, user: TokenData = Depends(get_current_user))
         _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
         cursor.execute("SELECT dia_semana, hora_inicio, hora_fin FROM horarios WHERE prestador_id = %s "
                        "ORDER BY dia_semana, hora_inicio", (prestador_id,))
-        return [{"dia_semana": h['dia_semana'], "hora_inicio": _hhmm(h['hora_inicio']),
-                 "hora_fin": _hhmm(h['hora_fin'])} for h in cursor.fetchall()]
+        return [{"dia_semana": h['dia_semana'], "hora_inicio": hhmm(h['hora_inicio']),
+                 "hora_fin": hhmm(h['hora_fin'])} for h in cursor.fetchall()]
     finally:
         cerrar_recursos(cursor, conexion)
 

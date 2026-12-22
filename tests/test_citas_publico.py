@@ -402,12 +402,17 @@ def test_cotizacion_se_invalida_si_cambia_el_extra(client, negocio, sql, monkeyp
     assert "cambió" in reserva.json()["detail"]
 
 
-def test_variante_hereda_asignacion_del_servicio_principal(client, negocio, fecha_futura, sql, monkeypatch):
+@pytest.mark.parametrize("asignacion_directa", [False, True])
+def test_variante_hereda_asignacion_del_servicio_principal(
+        client, negocio, fecha_futura, sql, monkeypatch, asignacion_directa):
     monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
     variante = sql(
         "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
         "VALUES (%s, %s, 'Corte degradado', 200, 45)",
         (negocio["id"], negocio["corte"]))
+    if asignacion_directa:
+        sql("INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)",
+            (negocio["id"], negocio["luis"], variante))
     cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": variante, "extras_ids": []})
     assert cotizada.status_code == 200, cotizada.text

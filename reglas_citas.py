@@ -1,0 +1,127 @@
+"""Reglas compartidas de citas, duración y selección de servicios."""
+
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from fastapi import HTTPException
+
+from disponibilidad import ahora_mx
+
+NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
+
+
+def hhmm(td: timedelta) -> str:
+    minutos = int(td.total_seconds() // 60)
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def duracion_cita(cita: dict) -> int:
+    """Minutos con los que se agendó: al mover la cita no cambia aunque el servicio haya cambiado."""
+    return int((cita['hora_fin'] - cita['hora_inicio']).total_seconds() // 60)
+
+
+def ya_empezo(cita: dict) -> bool:
+    return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
+
+
+def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                         bloquear: bool = False) -> dict:
+    # EXISTS conserva una sola fila si el prestador tiene asignadas la variante y su raíz.
+    sql = """
+        SELECT s.id, s.padre_id, s.precio, s.duracion_min
+        FROM prestadores p
+        JOIN servicios s ON s.id = %s AND s.negocio_id = p.negocio_id
+        WHERE p.id = %s
+          AND p.negocio_id = %s
+          AND p.activo = 1 AND s.activo = 1
+          AND EXISTS (
+              SELECT 1 FROM prestador_servicios ps
+              WHERE ps.prestador_id = p.id AND ps.negocio_id = p.negocio_id
+                AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
+          )
+          AND (s.padre_id IS NULL OR EXISTS (
+              SELECT 1 FROM servicios sp
+              WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
+          ))
+    """
+    if bloquear:
+        sql += " FOR UPDATE OF p"
+    cursor.execute(sql, (servicio_id, prestador_id, id_negocio))
+    fila = cursor.fetchone()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+    return fila
+
+
+def duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                      bloquear: bool = False) -> int:
+    """Comprueba la asignación vigente y obtiene la duración actual del servicio."""
+    servicio = _servicio_disponible(cursor, id_negocio, prestador_id, servicio_id, bloquear=bloquear)
+    return int(servicio["duracion_min"])
+
+
+def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                    extras_ids: list[int] | None = None, bloquear: bool = False) -> dict:
+    """Valida servicio/variante y extras del mismo negocio; calcula precio y duración en servidor."""
+    extras_ids = sorted(set(extras_ids or []))
+    if bloquear:
+        # Orden global de candados: prestador -> familia de servicios -> extras.
+        cursor.execute(
+            "SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s FOR UPDATE",
+            (prestador_id, id_negocio)
+        )
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+        cursor.execute(
+            "SELECT padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+            (servicio_id, id_negocio)
+        )
+        fila_servicio = cursor.fetchone()
+        if not fila_servicio:
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+        raiz_id_bloqueo = int(fila_servicio["padre_id"] or servicio_id)
+        cursor.execute(
+            "SELECT id FROM servicios WHERE negocio_id = %s AND (id = %s OR padre_id = %s) "
+            "ORDER BY id FOR UPDATE",
+            (id_negocio, raiz_id_bloqueo, raiz_id_bloqueo)
+        )
+        cursor.fetchall()
+
+    servicio = _servicio_disponible(cursor, id_negocio, prestador_id, servicio_id)
+    raiz_id = int(servicio["padre_id"] or servicio["id"])
+    if servicio["padre_id"] is None:
+        cursor.execute("SELECT 1 FROM servicios WHERE negocio_id = %s AND padre_id = %s AND activo = 1 LIMIT 1",
+                       (id_negocio, servicio_id))
+        if cursor.fetchone():
+            raise HTTPException(status_code=422, detail="Elige una variante de este servicio")
+
+    extras = []
+    if extras_ids:
+        placeholders = ",".join(["%s"] * len(extras_ids))
+        cursor.execute(
+            f"SELECT id, nombre, precio, duracion_min FROM servicio_extras "
+            f"WHERE negocio_id = %s AND servicio_id = %s AND activo = 1 AND id IN ({placeholders}) "
+            "ORDER BY id",
+            [id_negocio, raiz_id, *extras_ids]
+        )
+        extras = cursor.fetchall()
+        if len(extras) != len(extras_ids):
+            raise HTTPException(status_code=422, detail="Uno o más extras ya no están disponibles")
+
+    precio_base = Decimal(str(servicio["precio"]))
+    duracion_base = int(servicio["duracion_min"])
+    precio_total = precio_base + sum((Decimal(str(e["precio"])) for e in extras), Decimal("0"))
+    duracion_total = duracion_base + sum(int(e["duracion_min"]) for e in extras)
+    if duracion_total > 960:
+        raise HTTPException(status_code=422, detail="La duración total supera el máximo permitido")
+    return {
+        "servicio_id": int(servicio["id"]),
+        "raiz_id": raiz_id,
+        "precio_base": f"{precio_base:.2f}",
+        "duracion_base": duracion_base,
+        "precio_total": f"{precio_total:.2f}",
+        "duracion_min": duracion_total,
+        "extras": [{"id": int(e["id"]), "nombre": e["nombre"],
+                    "precio": f"{Decimal(str(e['precio'])):.2f}",
+                    "duracion_min": int(e["duracion_min"])} for e in extras],
+    }
