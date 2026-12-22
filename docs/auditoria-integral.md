@@ -1330,10 +1330,10 @@ El frontend público `_urlImagen()` y la Function de vista previa social ya norm
 
 Esta decisión se apoya en el flujo de escritura observado: el dueño no puede guardar URL arbitraria desde `PUT /panel/apariencia`; `PUT /panel/imagen/{tipo}` procesa y almacena archivos validados y escribe rutas relativas propias. No se inspeccionó la base de producción, por lo que no se puede garantizar que no existan registros históricos introducidos manualmente. Si alguno usaba un host externo, ahora dejará de mostrarse; el dato no se modifica ni elimina.
 
-Se añadieron pruebas estáticas para los validadores frontend y Open Graph. La CI `51102386322` terminó `success` después de corregir la aserción de la prueba de cabeceras. Las pruebas de la nueva allowlist y la sintaxis de los cambios posteriores aún deben ejecutarse.
+Se añadieron pruebas Node ejecutables que verifican rutas relativas y absolutas válidas del API, rechazo de host externo/protocolo incorrecto/credenciales/rutas no permitidas, validación Open Graph, conservación de status/body/headers al proteger HTML y no intervención sobre JSON o redirects. `.github/workflows/pruebas.yml` ejecuta `node --test tests/test_image_url_validation.mjs`. CI `51103866516` terminó `success`: sintaxis JavaScript correcta, cuatro pruebas Node correctas y `194 passed, 2 warnings` en pytest.
 
 Para la futura CSP de producción, la directiva de imágenes puede limitarse al origen de la API `https://agenda-ya-api-epsh.onrender.com`, además de `'self'` y `blob:` para previsualizaciones locales del panel. No activar la política hasta probar la carga real de imágenes, GIS, QR, fuentes y los informes CSP.
 
 ### Estado
 
-La CI de cabeceras base corregida terminó `success` (run `51102386322`). La normalización de imágenes se encuentra en la rama y no se ha desplegado ni probado en navegador/preview. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`.
+La CI de cabeceras base corregida terminó `success` (run `51102386322`). La normalización de imágenes y el helper de cabeceras se encuentran validados por CI, pero no se han desplegado ni probado en navegador/preview. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`.
