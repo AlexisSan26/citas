@@ -42,3 +42,29 @@
 - No ejecutar pruebas contra Aiven.
 - Toda migración nueva debe tener precondiciones, impacto, rollback/recuperación y verificación posterior.
 - No declarar seguridad certificada sin pruebas y revisión independiente.
+
+
+## Cotizaciones de servicios (migración 009)
+
+La selección de variantes y extras se calcula en el backend. Los endpoints de cotización
+firman un token HMAC-SHA256 con vigencia de 30 minutos; el navegador no puede modificar
+el precio ni la duración sin invalidar la firma. Al confirmar la reserva, el backend vuelve
+a consultar el catálogo dentro de la transacción y rechaza la cotización si cambiaron los
+importes o la duración.
+
+Configurar en el entorno del backend (Render) la variable **`COTIZACION_SECRET`** con
+un secreto aleatorio de al menos 32 caracteres. Generar uno localmente, sin subirlo al
+repositorio, por ejemplo:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+No reutilizar `SECRET_KEY`, no poner el valor en el frontend ni en GitHub. Sin esta
+variable, las solicitudes de cotización devuelven 503; las reservas antiguas sin extras
+siguen usando el flujo compatible.
+
+Antes de publicar esta versión, ejecutar manualmente en Aiven y en horario de mantenimiento
+`db/migraciones/009_servicios_variantes_extras.sql` después de las migraciones 001-008.
+La migración no forma parte de este commit como ejecución automática y no se ha aplicado
+a la base de producción.

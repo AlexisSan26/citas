@@ -169,3 +169,18 @@ Migración `008_integridad_multi_tenant_citas.sql`:
 - Agrega claves únicas compuestas a prestadores y servicios.
 - Agrega claves foráneas compuestas desde citas para evitar que una cita mezcle negocio A con prestador o servicio de negocio B.
 - Incluye consultas de prevalidación. No se ejecutó en ninguna base del usuario.
+
+
+## Evolución: variantes, extras y cotizaciones
+
+En la rama `evolucion-profesional-agenda-ya` se añadió la migración 009:
+`servicios.padre_id` permite variantes sin cambiar la referencia histórica
+`citas.servicio_id`; `servicio_extras` guarda extras por servicio principal y
+`cita_extras` conserva nombre, precio y minutos contratados como snapshot. El backend
+calcula precio y duración, firma cotizaciones HMAC-SHA256 de hasta 30 minutos y vuelve
+a validar los importes en la transacción de reserva. El panel ya dispone de operaciones
+para administrar variantes y extras, y el flujo público permite seleccionarlos.
+
+Pendiente antes de desplegar: aplicar migración 009 manualmente, configurar
+`COTIZACION_SECRET` en Render, completar pruebas manuales en móvil y validar el flujo
+completo en un entorno de staging. No se ha modificado `main` ni Aiven.
