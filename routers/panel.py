@@ -62,9 +62,9 @@ def _bloquear_familia_servicio(cursor, id_negocio: int, servicio_id: int):
     cursor.execute("""
         SELECT DISTINCT p.id
         FROM prestadores p
-        JOIN prestador_servicios ps ON ps.prestador_id = p.id
-        JOIN servicios s ON s.id = ps.servicio_id AND s.negocio_id = %s
-        WHERE p.negocio_id = %s AND (s.id = %s OR s.padre_id = %s)
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id AND ps.negocio_id = p.negocio_id
+        JOIN servicios s ON s.id = ps.servicio_id AND s.negocio_id = ps.negocio_id
+        WHERE p.negocio_id = %s AND ps.negocio_id = %s AND (s.id = %s OR s.padre_id = %s)
         ORDER BY p.id
     """, (id_negocio, id_negocio, raiz_id, raiz_id))
     for prestador in cursor.fetchall():
@@ -92,11 +92,16 @@ def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
     return ids
 
 
-def _guardar_servicios_prestador(cursor, prestador_id: int, servicio_ids: list[int]):
-    cursor.execute("DELETE FROM prestador_servicios WHERE prestador_id = %s", (prestador_id,))
+def _guardar_servicios_prestador(cursor, id_negocio: int, prestador_id: int, servicio_ids: list[int]):
+    cursor.execute(
+        "DELETE FROM prestador_servicios WHERE negocio_id = %s AND prestador_id = %s",
+        (id_negocio, prestador_id)
+    )
     for sid in servicio_ids:
-        cursor.execute("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)",
-                       (prestador_id, sid))
+        cursor.execute(
+            "INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)",
+            (id_negocio, prestador_id, sid)
+        )
 
 
 def _a_minutos(hhmm: str) -> int:
@@ -651,8 +656,8 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
         prestadores = cursor.fetchall()
         cursor.execute("""
             SELECT ps.prestador_id, ps.servicio_id FROM prestador_servicios ps
-            JOIN prestadores p ON p.id = ps.prestador_id
-            WHERE p.negocio_id = %s
+            JOIN prestadores p ON p.id = ps.prestador_id AND p.negocio_id = ps.negocio_id
+            WHERE ps.negocio_id = %s
         """, (user.id_negocio,))
         servicios = {}
         for fila in cursor.fetchall():
@@ -677,7 +682,7 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
         cursor.execute("INSERT INTO prestadores (negocio_id, nombre, activo) VALUES (%s, %s, %s)",
                        (user.id_negocio, datos.nombre.strip(), datos.activo))
         prestador_id = cursor.lastrowid
-        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)
         conexion.commit()
         return {"mensaje": "Prestador creado", "id": prestador_id}
     except HTTPException:
