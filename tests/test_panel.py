@@ -66,6 +66,44 @@ def test_cancelar_desde_el_panel_libera_la_hora(client, negocio, dueno, fecha_fu
     assert r.status_code == 409
 
 
+def test_error_al_confirmar_cambio_de_estado_hace_rollback(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    """Un fallo al confirmar no debe dejar la cita cancelada parcialmente."""
+    import routers.panel as panel
+
+    token = _agendar(client, negocio, fecha_futura, "12:30")["token"]
+    id_cita = _id_cita(sql, token)
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.put(
+        f"/panel/citas/{id_cita}/estado",
+        json={"estado": "cancelada"},
+        headers=dueno["headers"],
+    )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert sql("SELECT estado FROM citas WHERE id = %s", (id_cita,), uno=True)["estado"] == "activa"
+
+
 def test_no_se_marca_completada_ni_no_llego_en_cita_futura(client, negocio, dueno, fecha_futura, sql):
     id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
     for estado in ("no_llego", "completada"):
