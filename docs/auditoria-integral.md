@@ -656,3 +656,21 @@ ser rechazada por validación Pydantic (422) antes de ejecutar la lógica de neg
 
 **Verificación pendiente:** commits `35dcce1` y `4160542`; la suite de CI para
 la rama todavía no ha concluido. No se declara aprobado hasta revisar Actions.
+
+
+## 32. Vigésima quinta iteración: optimización del límite de citas por cliente
+
+La consulta que limita a dos citas próximas por WhatsApp filtraba por negocio,
+teléfono y estado, pero aplicaba `TIMESTAMP(fecha, hora_inicio)` sobre columnas
+de la tabla. Esa expresión dificulta que MySQL aproveche un índice de rango para
+la fecha/hora y el índice base por teléfono no separa primero el tenant.
+
+Se reescribió la comparación como tupla `(fecha, hora_inicio) > (?, ?)`, usando
+la fecha y hora local de `ahora_mx()`. Se añadió la migración
+`db/migraciones/013_indice_limite_citas_cliente.sql`, que crea el índice
+compuesto `(negocio_id, cliente_telefono, estado, fecha, hora_inicio)`.
+
+**Acción operativa pendiente:** la migración 013 no se ha aplicado a ninguna base.
+La rama CI carga automáticamente todas las migraciones del directorio; antes de
+aplicarla en la base local y después en Aiven, esperar la validación completa del
+commit y revisar el resultado de `EXPLAIN` en MySQL. No ejecutar todavía en Aiven.
