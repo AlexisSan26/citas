@@ -37,6 +37,16 @@ def _prestador_del_negocio(cursor, id_negocio: int, prestador_id: int):
         raise HTTPException(status_code=404, detail="Prestador no encontrado")
 
 
+def _bloquear_prestador(cursor, id_negocio: int, prestador_id: int):
+    """Serializa cambios de disponibilidad con reservas y reprogramaciones del prestador."""
+    cursor.execute(
+        "SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s FOR UPDATE",
+        (prestador_id, id_negocio)
+    )
+    if not cursor.fetchone():
+        raise HTTPException(status_code=404, detail="Prestador no encontrado")
+
+
 def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
     ids = list(set(servicio_ids))
     if not ids:
@@ -698,7 +708,9 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction()
-        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        # Usa el mismo candado que agendar/reprogramar: evita aceptar reservas
+        # con un horario antiguo mientras se guarda la nueva semana.
+        _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         cursor.execute("DELETE FROM horarios WHERE prestador_id = %s", (prestador_id,))
         for r in rangos:
             cursor.execute("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
@@ -759,7 +771,9 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        _prestador_del_negocio(cursor, user.id_negocio, datos.prestador_id)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        # El bloqueo del prestador serializa este cambio con cualquier reserva.
+        _bloquear_prestador(cursor, user.id_negocio, datos.prestador_id)
         cursor.execute("INSERT INTO bloqueos (prestador_id, inicio, fin, motivo) VALUES (%s, %s, %s, %s)",
                        (datos.prestador_id, inicio, fin, (datos.motivo or "").strip() or None))
         id_bloqueo = cursor.lastrowid
@@ -783,11 +797,20 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        # Primero se identifica el prestador del bloqueo dentro del tenant y se
+        # toma su candado; después se elimina para mantener el orden de locks.
         cursor.execute("""
-            DELETE b FROM bloqueos b JOIN prestadores p ON p.id = b.prestador_id
+            SELECT p.id FROM bloqueos b
+            JOIN prestadores p ON p.id = b.prestador_id
             WHERE b.id = %s AND p.negocio_id = %s
         """, (id_bloqueo, user.id_negocio))
+        fila = cursor.fetchone()
+        if not fila:
+            raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
+        _bloquear_prestador(cursor, user.id_negocio, fila["id"])
+        cursor.execute("DELETE FROM bloqueos WHERE id = %s", (id_bloqueo,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
         conexion.commit()
