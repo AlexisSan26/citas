@@ -196,3 +196,31 @@ def test_actualizar_servicio_espera_el_candado_del_prestador(client, negocio, du
         cursor.close()
         conexion.close()
         executor.shutdown(wait=True)
+
+
+def test_disponibilidad_panel_exige_variante_y_hereda_asignacion(
+        client, negocio, dueno, fecha_futura, sql):
+    variante = sql(
+        "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Corte degradado', 200, 45)",
+        (negocio["id"], negocio["corte"]),
+    )
+    base = "/panel/horas_libres"
+    params = {"prestador_id": negocio["luis"], "fecha": fecha_futura}
+    padre = client.get(base, params={**params, "servicio_id": negocio["corte"]},
+                       headers=dueno["headers"])
+    assert padre.status_code == 422
+    elegida = client.get(base, params={**params, "servicio_id": variante},
+                         headers=dueno["headers"])
+    assert elegida.status_code == 200, elegida.text
+
+
+def test_disponibilidad_panel_no_usa_cita_ajena_a_la_seleccion(
+        client, negocio, dueno, fecha_futura):
+    headers = dueno["headers"]
+    id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=headers).json()["id"]
+    respuesta = client.get("/panel/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "fecha": fecha_futura, "cita_id": id_cita,
+    }, headers=headers)
+    assert respuesta.status_code == 422
