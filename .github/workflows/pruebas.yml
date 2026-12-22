@@ -38,6 +38,8 @@ jobs:
           for f in web/js/*.js web/sw.js functions/*.js functions/negocio/*.js; do node --check "$f"; done
       - name: Probar validación de URLs de imágenes
         run: node --test tests/test_image_url_validation.mjs
+      - name: Probar destinos seguros del service worker
+        run: node --test tests/test_service_worker.mjs
       - name: Cargar el esquema de la base
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
