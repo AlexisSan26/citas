@@ -586,3 +586,84 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     .agenda-enlace-horas { display: inline-flex; align-items: center; gap: .4rem; font-weight: 650; }
     #barra-inferior button span { font-size: .8rem; }
 }
+
+/* Ajuste al área visible del teléfono, incluso al escribir en un formulario. */
+@media (max-width: 991.98px) {
+    html { scroll-padding-top: calc(64px + env(safe-area-inset-top)); }
+    body {
+        padding-top: calc(56px + env(safe-area-inset-top));
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+    }
+    body:has(.modal-fondo.abierto, #menu-lateral.abierto, .login-fondo:not(.oculto)) { overflow: hidden; }
+    #barra {
+        height: calc(56px + env(safe-area-inset-top));
+        padding-top: env(safe-area-inset-top);
+        padding-left: max(1rem, env(safe-area-inset-left));
+        padding-right: max(1rem, env(safe-area-inset-right));
+    }
+    #barra-inferior {
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+    }
+    #agenda-disponibles { scroll-margin-top: calc(6px + env(safe-area-inset-top)); }
+    .agenda-cal-flecha,
+    .agenda-hora-libre { min-height: 44px; min-width: 44px; }
+
+    .login-fondo,
+    .modal-fondo,
+    #menu-lateral {
+        top: var(--desplazamiento-visible-movil, 0px);
+        bottom: auto;
+        height: 100vh;
+        height: 100dvh;
+        height: var(--alto-visible-movil, 100dvh);
+        overscroll-behavior: contain;
+    }
+    .login-fondo {
+        padding: max(1rem, env(safe-area-inset-top))
+                 max(1rem, env(safe-area-inset-right))
+                 max(1rem, env(safe-area-inset-bottom))
+                 max(1rem, env(safe-area-inset-left));
+    }
+    #menu-panel {
+        padding-top: max(.8rem, env(safe-area-inset-top));
+        padding-bottom: max(.8rem, env(safe-area-inset-bottom));
+        padding-left: max(.7rem, env(safe-area-inset-left));
+        overscroll-behavior: contain;
+    }
+    .modal-fondo {
+        align-items: flex-end;
+        justify-content: center;
+        overflow: hidden;
+        padding: max(.5rem, env(safe-area-inset-top))
+                 env(safe-area-inset-right)
+                 env(safe-area-inset-bottom)
+                 env(safe-area-inset-left);
+    }
+    .modal-fondo .modal-caja {
+        max-height: 100%;
+        margin: 0;
+        padding: clamp(.9rem, 4vw, 1.4rem);
+        overflow: auto;
+        overscroll-behavior: contain;
+        scroll-padding-block: .7rem;
+    }
+}
+@media (max-width: 575.98px) {
+    .modal-fondo .modal-caja { max-width: none; border-radius: 18px 18px 0 0; }
+}
+.cerrar-menu-movil { display: none; }
+@media (max-width: 991.98px) {
+    .cerrar-menu-movil {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 44px;
+        min-height: 44px;
+        margin-left: auto;
+        border: 1px solid rgb(219 234 254 / .25);
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+    }
+}

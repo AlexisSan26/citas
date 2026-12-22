@@ -99,6 +99,7 @@ function _revelar(idPaso) {   // muestra un paso y baja hasta él (cómodo en el
     const estabaOculto = paso.classList.contains("oculto");
     paso.classList.remove("oculto");
     actualizarResumenReserva(idPaso.slice("paso-".length));
+    if (idPaso === "paso-dia") actualizarFlechasFechas("tira-dias");
     if (estabaOculto) {
         paso.querySelector("h3[tabindex]")?.focus({ preventScroll: true });
         paso.scrollIntoView({
@@ -138,6 +139,7 @@ function actualizarResumenReserva(paso) {
     const servicio = servicioElegido();
     if (!resumen) return;
     $("seleccion-reserva").classList.toggle("con-seleccion", !!servicio);
+    $("reserva-total-compacto").textContent = servicio && _sel.precioTotal != null ? _dinero(_sel.precioTotal) : "";
     if (!servicio) {
         resumen.innerHTML = "<dt>Servicio</dt><dd>Por elegir</dd>";
         return;
@@ -273,6 +275,14 @@ function _leerUrl() {
 }
 
 async function iniciarPagina() {
+    const pantallaAngosta = window.matchMedia("(max-width: 740px)");
+    const ajustarResumen = () => { $("resumen-desplegable").open = !pantallaAngosta.matches; };
+    pantallaAngosta.addEventListener?.("change", ajustarResumen);
+    ajustarResumen();
+    window.addEventListener("resize", () => {
+        actualizarFlechasFechas("tira-dias");
+        actualizarFlechasFechas("rep-tira-dias");
+    });
     if (typeof iniciarVistaPrevia === "function" && iniciarVistaPrevia()) return;   // marco de «Apariencia» (cita-vista-previa.js)
     // Si el servidor estaba dormido tarda en despertar: se avisa para que el cliente no crea que falló.
     _timerLento = setTimeout(() => {
@@ -443,10 +453,32 @@ function _diasQueTrabaja(idTira) {
     return p && p.dias && p.dias.length ? p.dias : null;
 }
 
+function actualizarFlechasFechas(idTira) {
+    const tira = $(idTira);
+    if (!tira || !tira.clientWidth) return;
+    const anterior = document.querySelector(`[data-tira="${idTira}"][data-direccion="-1"]`);
+    const siguiente = document.querySelector(`[data-tira="${idTira}"][data-direccion="1"]`);
+    if (anterior) anterior.disabled = tira.scrollLeft <= 1;
+    if (siguiente) siguiente.disabled = tira.scrollLeft + tira.clientWidth >= tira.scrollWidth - 1;
+}
+
+function desplazarFechas(idTira, direccion) {
+    if (!["tira-dias", "rep-tira-dias"].includes(idTira) || ![-1, 1].includes(direccion)) return;
+    const tira = $(idTira);
+    const dia = tira.querySelector(".dia");
+    if (!dia) return;
+    const distancia = Math.max(dia.offsetWidth, tira.clientWidth - dia.offsetWidth);
+    tira.scrollBy({
+        left: direccion * distancia,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+}
+
 function _pintarDias(idTira, funcion) {
     const hoy = hoyMX();
     const trabaja = _diasQueTrabaja(idTira);
-    $(idTira).innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
+    const tira = $(idTira);
+    tira.innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
         const f = sumarDias(hoy, i);
         const d = new Date(f + "T12:00:00Z");
         const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
@@ -456,6 +488,8 @@ function _pintarDias(idTira, funcion) {
                     aria-label="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
                     data-accion="${funcion}" data-fecha="${f}"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
     }).join("");
+    tira.scrollLeft = 0;
+    actualizarFlechasFechas(idTira);
 }
 
 async function _traerHoras(fecha) {

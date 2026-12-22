@@ -90,6 +90,7 @@ function abrirReprogramar() {
     _pintarDias("rep-tira-dias", "elegirDiaRep");
     const bloque = $("bloque-reprogramar");
     bloque.classList.remove("oculto");
+    actualizarFlechasFechas("rep-tira-dias");
     bloque.querySelector("h2[tabindex]")?.focus({ preventScroll: true });
     bloque.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
                            block: "start" });

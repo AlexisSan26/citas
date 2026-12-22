@@ -45,8 +45,8 @@ function _campoInvalido(idCampo, mensaje) {
     $("msg-error").textContent = "";
     if (ayuda) ayuda.textContent = mensaje;
     campo.setAttribute("aria-invalid", "true");
-    campo.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => campo.focus({ preventScroll: true }), 220);
+    campo.focus({ preventScroll: true });
+    campo.scrollIntoView({ behavior: "instant", block: "nearest" });
 }
 
 async function confirmar() {

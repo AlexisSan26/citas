@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Agenda tu cita</title>
     <meta name="theme-color" content="#ffffff">
     <meta name="robots" content="noindex">
@@ -62,8 +62,12 @@
         </ol>
         <div class="reserva-columnas">
             <aside id="seleccion-reserva" class="caja reserva-seleccion" aria-labelledby="titulo-seleccion">
-                <h3 id="titulo-seleccion">Tu selección</h3>
-                <dl id="reserva-seleccion" class="seleccion-detalle"></dl>
+                <details id="resumen-desplegable" open>
+                    <summary id="titulo-seleccion">
+                        <span>Tu selección</span><span id="reserva-total-compacto"></span>
+                    </summary>
+                    <dl id="reserva-seleccion" class="seleccion-detalle"></dl>
+                </details>
             </aside>
             <div class="reserva-pasos">
                 <div class="paso" id="paso-servicio">
@@ -79,7 +83,11 @@
 
                 <div class="paso oculto" id="paso-dia">
                     <h3 tabindex="-1">Elige el día</h3>
-                    <div id="tira-dias" class="tira"></div>
+                    <div class="navegacion-fechas">
+                        <button type="button" class="flecha-fechas" aria-label="Ver fechas anteriores" aria-controls="tira-dias" data-accion="desplazar-fechas" data-tira="tira-dias" data-direccion="-1"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <div id="tira-dias" class="tira" aria-label="Fechas disponibles"></div>
+                        <button type="button" class="flecha-fechas" aria-label="Ver más fechas" aria-controls="tira-dias" data-accion="desplazar-fechas" data-tira="tira-dias" data-direccion="1"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    </div>
                 </div>
 
                 <div class="paso oculto" id="paso-hora">
@@ -157,7 +165,11 @@
 
         <div id="bloque-reprogramar" class="caja oculto">
             <h2 tabindex="-1">Elige el nuevo día y hora</h2>
-            <div id="rep-tira-dias" class="tira"></div>
+            <div class="navegacion-fechas">
+                <button type="button" class="flecha-fechas" aria-label="Ver fechas anteriores" aria-controls="rep-tira-dias" data-accion="desplazar-fechas" data-tira="rep-tira-dias" data-direccion="-1"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <div id="rep-tira-dias" class="tira" aria-label="Fechas disponibles"></div>
+                <button type="button" class="flecha-fechas" aria-label="Ver más fechas" aria-controls="rep-tira-dias" data-accion="desplazar-fechas" data-tira="rep-tira-dias" data-direccion="1"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            </div>
             <div id="rep-lista-horas" class="horas"></div>
             <div id="rep-error" class="error" role="alert"></div>
             <button type="button" id="btn-reprogramar" class="boton" data-accion="confirmar-reprogramar">Confirmar el cambio</button>
@@ -176,5 +188,6 @@
 <script src="js/mis-citas.js"></script>
 <script src="js/cita-vista-previa.js"></script>
 <script src="js/cita-eventos.js"></script>
+<script src="js/viewport-movil.js"></script>
 </body>
 </html>

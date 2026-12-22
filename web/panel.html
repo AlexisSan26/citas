@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Agenda Ya</title>
     <meta name="theme-color" content="#10243f">
     <link rel="manifest" id="manifiesto" href="manifest.webmanifest">
@@ -54,6 +54,7 @@
     <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
             <img id="menu-logo" class="logo-panel d-none" alt=""><i id="menu-icono" class="bi bi-scissors" aria-hidden="true"></i> <span id="nombre-negocio">Agenda Ya</span>
+            <button type="button" class="cerrar-menu-movil" data-panel-click="cerrar-menu" aria-label="Cerrar menú"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div class="menu-operacion">
             <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
@@ -460,5 +461,6 @@
 <script src="js/notificaciones.js"></script>
 <script src="js/google-init.js"></script>
 <script src="js/panel-eventos.js"></script>
+<script src="js/viewport-movil.js"></script>
 </body>
 </html>

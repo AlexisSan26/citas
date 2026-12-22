@@ -179,7 +179,7 @@ button { font: inherit; color: inherit; }
 .opcion-extra input { width: 1.1rem; height: 1.1rem; accent-color: var(--principal); }
 .opcion-extra:has(input:checked) { border-color: var(--principal); background: var(--acento-suave); }
 
-.tira { display: flex; gap: .45rem; overflow-x: auto; padding: .25rem .25rem .5rem; scroll-snap-type: x proximity; }
+.tira { display: flex; gap: .45rem; overflow-x: auto; padding: .25rem .25rem .5rem; scroll-snap-type: x proximity; scroll-padding-inline: .25rem; }
 .dia {
     flex: 0 0 60px;
     min-height: 66px;
@@ -308,4 +308,54 @@ html.vista-previa body { pointer-events: none; }
     .horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .acciones { grid-template-columns: 1fr; }
     .reserva-progreso li { font-size: .7rem; }
+}
+
+/* Controles de fecha utilizables con gesto, toque o teclado. */
+.navegacion-fechas {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+}
+.flecha-fechas {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--fondo);
+    cursor: pointer;
+}
+.flecha-fechas:disabled { opacity: .5; cursor: default; }
+#resumen-desplegable > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .55rem;
+    min-height: 44px;
+    font-weight: 750;
+    cursor: pointer;
+}
+#resumen-desplegable > summary::-webkit-details-marker { display: none; }
+#resumen-desplegable > summary::after {
+    content: "";
+    width: .55rem;
+    height: .55rem;
+    margin-right: .2rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+#resumen-desplegable[open] > summary::after { transform: rotate(225deg); }
+#reserva-total-compacto { margin-left: auto; }
+#resumen-desplegable[open] #reserva-total-compacto { display: none; }
+@media (max-width: 740px) {
+    #cabecera, #contenido {
+        padding-left: max(1rem, env(safe-area-inset-left));
+        padding-right: max(1rem, env(safe-area-inset-right));
+    }
+    .reserva-seleccion { padding-block: .35rem; }
+    #resumen-desplegable[open] .seleccion-detalle { padding-bottom: .65rem; }
+    .hora { min-height: 48px; }
 }

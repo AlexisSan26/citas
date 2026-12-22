@@ -19,6 +19,7 @@ def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
         "abrir-reprogramar",
         "cancelar-cita",
         "confirmar-reprogramar",
+        "desplazar-fechas",
     }
 
     assert acciones_html == esperadas

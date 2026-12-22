@@ -15,6 +15,7 @@ const ACCIONES_CITA = {
 };
 
 const ACCIONES_CITA_CON_PARAMETROS = {
+    "desplazar-fechas": (control) => desplazarFechas(control.dataset.tira, Number(control.dataset.direccion)),
     "elegir-servicio": (control) => elegirServicio(Number(control.dataset.id), control, Number(control.dataset.raiz)),
     "elegir-prestador": (control) => elegirPrestador(Number(control.dataset.id), control),
     "elegirDia": (control) => elegirDia(control.dataset.fecha, control),
@@ -38,6 +39,11 @@ document.addEventListener("click", event => {
     const ejecutarConParametros = ACCIONES_CITA_CON_PARAMETROS[accion];
     if (typeof ejecutarConParametros === "function") ejecutarConParametros(control);
 });
+
+document.addEventListener("scroll", event => {
+    const id = event.target.id;
+    if (id === "tira-dias" || id === "rep-tira-dias") actualizarFlechasFechas(id);
+}, true);
 
 document.addEventListener("change", event => {
     if (!(event.target instanceof Element) || !event.target.matches(".extra-seleccionado")) return;
