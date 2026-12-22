@@ -113,3 +113,16 @@ La autenticación consulta MySQL para comprobar usuario, negocio y `token_versio
 ## Cabeceras HTTP y endurecimiento del navegador
 
 `web/_headers` ya aplica a las páginas estáticas `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy` que deshabilita cámara, micrófono y geolocalización. La revisión no encontró CSP ni HSTS configurados. No imponer CSP hasta inventariar orígenes externos e inline scripts/styles de Bootstrap, Google Identity, Google Fonts y Cloudflare Pages Functions, y probar el flujo completo. Añadir HSTS solo tras confirmar HTTPS forzado en todos los dominios públicos y evaluar `includeSubDomains`. Comprobar también cabeceras en respuestas de Pages Functions y en la API alojada en Render.
+
+
+## Rate limiting y protección contra abuso
+
+El backend usa SlowAPI con un límite general de 300 solicitudes por minuto y límites más estrictos en rutas sensibles: inicio de sesión y Google (10/minuto), cambio de contraseña (5/minuto), alta de negocio (5/día), cotizaciones (30/minuto), consulta de disponibilidad (60/minuto), creación de citas (10/minuto y 20/día por IP y negocio), y operaciones de cita mediante token (10–60/minuto según la operación). Las rutas de imagen e icono tienen límites específicos.
+
+La clave de limitación se obtiene de la IP que recibe ASGI mediante request.client; no se confía en CF-Connecting-IP porque el API se consume directamente en Render y ese encabezado sería falsificable si el servicio no está detrás de Cloudflare. Existe una prueba automatizada que verifica que el encabezado no altera la IP calculada.
+
+**Limitación de arquitectura:** SlowAPI conserva los contadores en memoria por proceso. Reiniciar el proceso reinicia los contadores y dos instancias no comparten el mismo límite. Por ello, los límites actuales son una defensa básica para la topología actual, no una cuota global resistente a escalado horizontal. Antes de habilitar varias instancias, definir almacenamiento compartido, estrategia de IP real según el proxy efectivo y límites por identidad además de IP. No se agregó Redis ni se cambió infraestructura en esta auditoría.
+
+## Revisión de claims JWT y permisos
+
+La autorización toma el rol efectivo de la base de datos y comprueba en cada petición que el id_negocio del token coincide con el del usuario. Los claims rol e id_negocio no deben ser fuentes autónomas de autorización. Se añadieron pruebas que alteran un JWT válido firmado para intentar elevar un dueño a admin y para cambiarlo a otro negocio; ambas solicitudes deben rechazarse. La validación CI de esas pruebas se debe comprobar antes de integrar.
