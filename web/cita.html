@@ -17,12 +17,14 @@
 
 <!-- ───────── Cabecera del negocio (se llena con la apariencia que eligió el dueño) ───────── -->
 <header id="cabecera" class="oculto">
-    <img id="portada" class="oculto" alt="">
-    <div class="cabecera-contenido">
-        <img id="logo" class="oculto" alt="Logo del negocio">
-        <h1 id="nombre"></h1>
-        <p id="mensaje"></p>
-        <div id="contacto" class="contacto"></div>
+    <div class="cabecera-interior">
+        <div class="cabecera-contenido">
+            <img id="logo" class="oculto" alt="">
+            <h1 id="nombre"></h1>
+            <p id="mensaje"></p>
+            <div id="contacto" class="contacto" aria-label="Contacto del negocio"></div>
+        </div>
+        <img id="portada" class="oculto" alt="">
     </div>
 </header>
 
@@ -30,13 +32,15 @@
 
     <!-- ───────── Cargando / error ───────── -->
     <section id="vista-cargando" class="vista activa">
-        <p class="centrado suave">Cargando…</p>
-        <p id="cargando-lento" class="centrado suave" role="status"></p>
+        <div class="caja centrado" role="status">
+            <p class="cargando-titulo">Cargando agenda…</p>
+            <p id="cargando-lento" class="suave"></p>
+        </div>
     </section>
 
     <section id="vista-error" class="vista">
         <div class="caja centrado">
-            <h2>No pudimos abrir esta página</h2>
+            <h2 tabindex="-1">No pudimos abrir esta página</h2>
             <p id="error-texto" class="suave"></p>
             <button type="button" id="btn-reintentar" class="boton secundario oculto" data-accion="reintentar">Reintentar</button>
         </div>
@@ -45,55 +49,74 @@
     <!-- ───────── Agendar ───────── -->
     <section id="vista-agendar" class="vista">
 
-        <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" data-accion="mis-citas"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
-
-        <div class="paso" id="paso-servicio">
-            <h2><span class="num">1</span> ¿Qué servicio quieres?</h2>
-            <div id="lista-servicios" class="opciones"></div>
+        <div class="reserva-cabecera">
+            <h2 tabindex="-1">Reserva tu cita</h2>
+            <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" data-accion="mis-citas"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
         </div>
-
-        <div class="paso oculto" id="paso-prestador">
-            <h2><span class="num">2</span> ¿Con quién?</h2>
-            <div id="lista-prestadores" class="opciones"></div>
-        </div>
-
-        <div class="paso oculto" id="paso-dia">
-            <h2><span class="num">3</span> ¿Qué día?</h2>
-            <div id="tira-dias" class="tira"></div>
-        </div>
-
-        <div class="paso oculto" id="paso-hora">
-            <h2><span class="num">4</span> ¿A qué hora?</h2>
-            <div id="lista-horas" class="horas"></div>
-        </div>
-
-        <div class="paso oculto" id="paso-datos">
-            <h2><span class="num">5</span> Tus datos</h2>
-            <div class="caja">
-                <div id="resumen" class="resumen"></div>
-                <p id="resumen-aviso" class="resumen-aviso">Revisa los datos de tu cita antes de confirmar.</p>
-                <label for="cli-nombre">Tu nombre</label>
-                <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="¿Cómo te llamas?" aria-describedby="cli-nombre-error">
-                <small id="cli-nombre-error" class="campo-error" aria-live="polite"></small>
-                <label for="cli-telefono">Tu WhatsApp (10 dígitos)</label>
-                <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" enterkeyhint="done" placeholder="228 123 4567" aria-describedby="cli-telefono-error">
-                <small id="cli-telefono-error" class="campo-error" aria-live="polite"></small>
-                <div class="campo-extra" aria-hidden="true">
-                    <label for="cli-extra">Déjalo vacío</label>
-                    <input type="text" id="cli-extra" tabindex="-1" autocomplete="off">
+        <ol class="reserva-progreso" aria-label="Pasos de la reserva">
+            <li data-paso-reserva="servicio" aria-current="step">Servicio</li>
+            <li data-paso-reserva="prestador">Profesional</li>
+            <li data-paso-reserva="dia">Fecha</li>
+            <li data-paso-reserva="hora">Hora</li>
+            <li data-paso-reserva="datos">Confirmación</li>
+        </ol>
+        <div class="reserva-columnas">
+            <aside id="seleccion-reserva" class="caja reserva-seleccion" aria-labelledby="titulo-seleccion">
+                <h3 id="titulo-seleccion">Tu selección</h3>
+                <dl id="reserva-seleccion" class="seleccion-detalle"></dl>
+            </aside>
+            <div class="reserva-pasos">
+                <div class="paso" id="paso-servicio">
+                    <h3 tabindex="-1">Elige un servicio</h3>
+                    <div id="lista-servicios" class="opciones"></div>
                 </div>
-                <p class="privacidad">Usamos tu nombre y tu WhatsApp solo para tu cita y para avisarte si hay algún cambio.</p>
-                <div id="msg-error" class="error" role="alert"></div>
-                <button type="button" id="btn-confirmar" class="boton" data-accion="confirmar">Confirmar cita</button>
+
+                <div class="paso oculto" id="paso-prestador">
+                    <h3 tabindex="-1">Elige a tu profesional</h3>
+                    <div id="lista-prestadores" class="opciones"></div>
+                    <p id="estado-cotizacion" class="suave estado-cotizacion" role="status"></p>
+                </div>
+
+                <div class="paso oculto" id="paso-dia">
+                    <h3 tabindex="-1">Elige el día</h3>
+                    <div id="tira-dias" class="tira"></div>
+                </div>
+
+                <div class="paso oculto" id="paso-hora">
+                    <h3 tabindex="-1">Elige la hora</h3>
+                    <div id="lista-horas" class="horas"></div>
+                </div>
+
+                <div class="paso oculto" id="paso-datos">
+                    <h3 tabindex="-1">Tus datos</h3>
+                    <div class="caja">
+                        <div class="revision-reserva">
+                            <h4>Revisa tu cita</h4>
+                            <div id="resumen" class="resumen"></div>
+                        </div>
+                        <label for="cli-nombre">Tu nombre</label>
+                        <input type="text" id="cli-nombre" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" aria-describedby="cli-nombre-error">
+                        <small id="cli-nombre-error" class="campo-error" aria-live="polite"></small>
+                        <label for="cli-telefono">Tu WhatsApp (10 dígitos)</label>
+                        <input type="tel" id="cli-telefono" maxlength="16" inputmode="tel" autocomplete="tel" enterkeyhint="done" placeholder="Ej. 228 123 4567" aria-describedby="cli-telefono-error">
+                        <small id="cli-telefono-error" class="campo-error" aria-live="polite"></small>
+                        <div class="campo-extra" aria-hidden="true">
+                            <label for="cli-extra">Déjalo vacío</label>
+                            <input type="text" id="cli-extra" tabindex="-1" autocomplete="off">
+                        </div>
+                        <p class="privacidad">Usamos tu nombre y tu WhatsApp solo para tu cita y para avisarte si hay algún cambio.</p>
+                        <div id="msg-error" class="error" role="alert"></div>
+                        <button type="button" id="btn-confirmar" class="boton" data-accion="confirmar">Confirmar cita</button>
+                    </div>
+                </div>
             </div>
         </div>
-
     </section>
 
     <!-- ───────── Mis citas (las guardadas en este teléfono) ───────── -->
     <section id="vista-mis-citas" class="vista">
         <div class="caja">
-            <h2>Mis citas</h2>
+            <h2 tabindex="-1">Mis citas</h2>
             <div id="mis-citas-lista" class="opciones"></div>
             <button type="button" class="boton" data-accion="volver-agendar">Agendar una cita</button>
         </div>
@@ -101,24 +124,29 @@
 
     <!-- ───────── Cita confirmada ───────── -->
     <section id="vista-listo" class="vista">
-        <div class="caja centrado">
+        <div class="caja ficha-confirmada">
             <div class="palomita" aria-hidden="true"><i class="bi bi-check2" aria-hidden="true"></i></div>
-            <h2>¡Tu cita está confirmada!</h2>
-            <p class="suave">Quedó agendada. Te esperamos.</p>
+            <h2 tabindex="-1">Cita confirmada</h2>
             <div id="listo-resumen" class="resumen"></div>
-            <a id="btn-whatsapp" class="boton verde" href="#" target="_blank" rel="noopener">Avisar al negocio por WhatsApp</a>
-            <p class="suave">Guarda este enlace: con él puedes cancelar o cambiar la hora de tu cita.</p>
-            <a id="listo-enlace" class="boton secundario" href="#">Ver o cambiar mi cita</a>
-            <button type="button" id="btn-copiar" class="boton secundario" data-accion="copiar-enlace">Copiar enlace</button>
-            <button type="button" class="boton-texto" data-accion="agendar-otra">Agendar otra cita</button>
+            <p class="suave">Guarda el enlace para consultar, cambiar o cancelar tu cita.</p>
+            <div class="acciones acciones-confirmacion">
+                <a id="listo-enlace" class="boton" href="#">Ver o cambiar mi cita</a>
+                <button type="button" id="btn-copiar" class="boton secundario" data-accion="copiar-enlace">Copiar enlace</button>
+            </div>
+            <div class="confirmacion-secundaria">
+                <a id="btn-whatsapp" class="boton-texto" href="#" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar al negocio</a>
+                <button type="button" class="boton-texto" data-accion="agendar-otra">Agendar otra cita</button>
+            </div>
         </div>
     </section>
 
     <!-- ───────── Mi cita (se abre con el enlace #t=...) ───────── -->
     <section id="vista-cita" class="vista">
         <div class="caja">
-            <h2>Tu cita</h2>
-            <div id="cita-estado" class="chip"></div>
+            <div class="cita-cabecera">
+                <h2 tabindex="-1">Tu cita</h2>
+                <div id="cita-estado" class="chip"></div>
+            </div>
             <div id="cita-resumen" class="resumen"></div>
             <div id="cita-acciones" class="acciones">
                 <button type="button" class="boton secundario" data-accion="abrir-reprogramar">Cambiar la hora</button>
@@ -128,7 +156,7 @@
         </div>
 
         <div id="bloque-reprogramar" class="caja oculto">
-            <h2>Elige el nuevo día y hora</h2>
+            <h2 tabindex="-1">Elige el nuevo día y hora</h2>
             <div id="rep-tira-dias" class="tira"></div>
             <div id="rep-lista-horas" class="horas"></div>
             <div id="rep-error" class="error" role="alert"></div>

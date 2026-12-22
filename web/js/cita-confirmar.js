@@ -20,8 +20,7 @@ function htmlResumen(c) {
 
 // ───────── Paso 5: datos ─────────
 function prepararDatos() {
-    const catalogo = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])];
-    const servicio = catalogo.find(s => s.id === _sel.servicio);
+    const servicio = servicioElegido();
     const raiz = _negocio.servicios.find(s => s.id === _sel.servicioRaiz);
     const extras = (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
@@ -30,7 +29,6 @@ function prepararDatos() {
         hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,
         duracion_min: _sel.duracionTotal ?? servicio.duracion_min,
     });
-    const aviso = $("resumen-aviso"); if (aviso) aviso.textContent = "Revisa el servicio, la fecha y la hora antes de confirmar.";
     $("msg-error").textContent = "";
     _revelar("paso-datos");
 }
@@ -118,6 +116,7 @@ async function _horaOcupada(mensaje) {
     const peticion = ++_horasReq;
     _sel.hora = null;
     _ocultarPasos("paso-datos");
+    actualizarResumenReserva("hora");
     let horas = [];
     try { horas = await _traerHoras(_sel.fecha); } catch (e) { /* se muestra la lista vacía */ }
     if (peticion !== _horasReq) return;

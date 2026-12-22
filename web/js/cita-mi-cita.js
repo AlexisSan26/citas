@@ -88,8 +88,11 @@ function abrirReprogramar() {
     $("rep-error").textContent = "";
     $("rep-lista-horas").innerHTML = '<p class="sin-horas">Elige un día para ver las horas libres.</p>';
     _pintarDias("rep-tira-dias", "elegirDiaRep");
-    $("bloque-reprogramar").classList.remove("oculto");
-    $("bloque-reprogramar").scrollIntoView({ behavior: "smooth", block: "start" });
+    const bloque = $("bloque-reprogramar");
+    bloque.classList.remove("oculto");
+    bloque.querySelector("h2[tabindex]")?.focus({ preventScroll: true });
+    bloque.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                           block: "start" });
 }
 
 async function elegirDiaRep(fecha, boton) {

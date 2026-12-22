@@ -43,5 +43,7 @@ document.addEventListener("change", event => {
     if (!(event.target instanceof Element) || !event.target.matches(".extra-seleccionado")) return;
     _limpiarCotizacionPublica();
     _ocultarPasos("paso-prestador");
+    _sel.extrasIds = [];
     $("extras-error").textContent = "";
+    actualizarResumenReserva("servicio");
 });
