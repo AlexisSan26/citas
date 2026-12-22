@@ -479,3 +479,29 @@ Commits:
 
 **Verificación pendiente:** ejecutar CI sobre el HEAD actualizado. No hay evidencia
 de ejecución satisfactoria para estos commits; no declarar la suite aprobada.
+
+
+## 22. Decimoquinta iteración: rollback en operaciones del catálogo
+
+La revisión de las transacciones del catálogo detectó cinco endpoints que iniciaban
+transacción y tomaban candados para proteger reservas concurrentes, pero no tenían
+manejo explícito de excepciones ni rollback antes del cierre de conexión:
+actualizar servicio, crear/actualizar variante y crear/actualizar extra.
+
+Cambios en la rama:
+- Los cinco endpoints ahora revierten ante HTTPException y excepciones inesperadas.
+- Los errores inesperados quedan registrados en servidor y se responde con HTTP 500
+  genérico, sin filtrar detalles internos.
+- Se añadió una prueba que induce fallo al confirmar la actualización de un servicio
+  y verifica que nombre, precio, duración y estado permanezcan sin cambios.
+
+El orden de locks existente se conserva: primero se bloquean los prestadores
+afectados y después la familia de servicios/variantes. La operación de confirmar
+una reserva sigue recalculando el paquete dentro de la transacción, por lo que un
+cambio de catálogo no debe colarse entre la validación final y la inserción.
+
+Commits:
+- `361bd3c`: rollback explícito en operaciones del catálogo.
+- `2f1c4bc`: prueba de rollback inducido al actualizar servicio.
+
+**Verificación pendiente:** no hay ejecución CI confirmada para el HEAD actual.
