@@ -7,7 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
                     ServicioDatos, PrestadorDatos, RangoHorario)
@@ -38,9 +38,7 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
         conexion.rollback()
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/negocios")
@@ -62,9 +60,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
                  "vencido": n["vence_el"] is not None and n["vence_el"] < hoy}
                 for n in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/negocios")
@@ -104,9 +100,7 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         conexion.rollback()
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/negocios/{id_negocio}/activo")
@@ -135,9 +129,7 @@ def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = 
         conexion.rollback()
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/negocios/{id_negocio}/password")
@@ -168,9 +160,7 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         logger.exception("Error al restablecer contraseña del negocio %s", id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo restablecer la contraseña") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Servicios y prestadores de un negocio ────────────────────────────────────
@@ -184,9 +174,7 @@ def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
         cursor = conexion.cursor(dictionary=True)
         _existe_negocio(cursor, id_negocio)
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
     return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno")
 
 
