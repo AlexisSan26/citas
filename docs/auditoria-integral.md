@@ -1423,3 +1423,25 @@ La excepción temporal de `style-src-attr 'unsafe-inline'` no debe atribuirse ú
 ### Alcance de la revisión
 
 Se verificaron además `servicios.js`, `tema-panel.js`, `agendar.js`, `panel-eventos.js`, `admin-eventos.js` y `registro.js`; no se encontraron otras escrituras `.style`, `cssText` o `setAttribute("style", ...)` en esos módulos. Esta comprobación puntual no sustituye una prueba dinámica en navegador.
+
+
+## 57. Registro autónomo: aceptación del aviso y trazabilidad
+
+### Hallazgo
+
+Se revisaron conjuntamente el formulario generado en `web/js/registro.js` y el endpoint `POST /auth/google/registro` de `routers/registro.py`.
+
+- El formulario crea un checkbox `required` que indica aceptación de las condiciones y del aviso de privacidad, pero no le asigna atributo `name`. Por ello, `new FormData(f)` no incluye ese control en el JSON enviado.
+- El modelo Pydantic `Registro` tampoco define un campo de aceptación/versión del aviso y el endpoint no registra evidencia de consentimiento.
+- La obligatoriedad actual es una validación del navegador, no una validación equivalente del servidor; un cliente HTTP puede invocar directamente el endpoint sin ese checkbox.
+- El campo trampa `web` sí se envía y se valida en el servidor, pero no sustituye la evidencia de aceptación.
+
+### Riesgo y decisión
+
+El flujo no permite demostrar desde los registros de alta qué versión del aviso aceptó el titular ni cuándo lo hizo. No se debe presentar el checkbox visual como constancia persistida. El aviso de privacidad completo también sigue pendiente de publicación según el estado de producto reportado.
+
+No se cambió el endpoint ni el esquema de base de datos en esta pasada. La corrección requiere decidir primero el texto legal final y su versión, y después definir qué evidencia mínima se conservará (por ejemplo, versión del aviso y fecha/hora del servidor). No almacenar datos adicionales innecesarios ni introducir una migración hasta justificar el modelo y su retención. La validación del servidor deberá rechazar ausencia de aceptación y el frontend deberá enviar el campo explícitamente.
+
+### Estado de la revisión
+
+Hallazgo confirmado por lectura estática de ambos extremos. No se ejecutó un alta de prueba en navegador ni se alteró producción. Es un pendiente funcional/legal para resolver antes de abrir el registro autónomo al público general; no bloquea el uso interno de las cuentas ya creadas. La auditoría continúa.
