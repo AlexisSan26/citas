@@ -141,7 +141,7 @@ def test_panel_html_no_conserva_manejadores_inline():
     panel = (raiz / "web" / "panel.html").read_text(encoding="utf-8")
     eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
 
-    assert not re.search(r"\\son(?:click|change|input|submit)\\s*=", panel, flags=re.IGNORECASE)
+    assert not re.search(r"\son(?:click|change|input|submit)\s*=", panel, flags=re.IGNORECASE)
     for accion in (
         "seleccionar-enlace",
         "copiar-enlace",
