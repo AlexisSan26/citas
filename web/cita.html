@@ -38,14 +38,14 @@
         <div class="caja centrado">
             <h2>No pudimos abrir esta página</h2>
             <p id="error-texto" class="suave"></p>
-            <button type="button" id="btn-reintentar" class="boton secundario oculto" onclick="window.location.reload()">Reintentar</button>
+            <button type="button" id="btn-reintentar" class="boton secundario oculto" data-accion="reintentar">Reintentar</button>
         </div>
     </section>
 
     <!-- ───────── Agendar ───────── -->
     <section id="vista-agendar" class="vista">
 
-        <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" onclick="abrirMisCitas()"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
+        <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" data-accion="mis-citas"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
 
         <div class="paso" id="paso-servicio">
             <h2><span class="num">1</span> ¿Qué servicio quieres?</h2>
@@ -84,7 +84,7 @@
                 </div>
                 <p class="privacidad">Usamos tu nombre y tu WhatsApp solo para tu cita y para avisarte si hay algún cambio.</p>
                 <div id="msg-error" class="error" role="alert"></div>
-                <button type="button" id="btn-confirmar" class="boton" onclick="confirmar()">Confirmar cita</button>
+                <button type="button" id="btn-confirmar" class="boton" data-accion="confirmar">Confirmar cita</button>
             </div>
         </div>
 
@@ -95,7 +95,7 @@
         <div class="caja">
             <h2>Mis citas</h2>
             <div id="mis-citas-lista" class="opciones"></div>
-            <button type="button" class="boton" onclick="volverAAgendar()">Agendar una cita</button>
+            <button type="button" class="boton" data-accion="volver-agendar">Agendar una cita</button>
         </div>
     </section>
 
@@ -109,8 +109,8 @@
             <a id="btn-whatsapp" class="boton verde" href="#" target="_blank" rel="noopener">Avisar al negocio por WhatsApp</a>
             <p class="suave">Guarda este enlace: con él puedes cancelar o cambiar la hora de tu cita.</p>
             <a id="listo-enlace" class="boton secundario" href="#">Ver o cambiar mi cita</a>
-            <button type="button" id="btn-copiar" class="boton secundario" onclick="copiarMiEnlace()">Copiar enlace</button>
-            <button type="button" class="boton-texto" onclick="agendarOtra()">Agendar otra cita</button>
+            <button type="button" id="btn-copiar" class="boton secundario" data-accion="copiar-enlace">Copiar enlace</button>
+            <button type="button" class="boton-texto" data-accion="agendar-otra">Agendar otra cita</button>
         </div>
     </section>
 
@@ -121,8 +121,8 @@
             <div id="cita-estado" class="chip"></div>
             <div id="cita-resumen" class="resumen"></div>
             <div id="cita-acciones" class="acciones">
-                <button type="button" class="boton secundario" onclick="abrirReprogramar()">Cambiar la hora</button>
-                <button type="button" class="boton peligro" onclick="cancelarMiCita()">Cancelar mi cita</button>
+                <button type="button" class="boton secundario" data-accion="abrir-reprogramar">Cambiar la hora</button>
+                <button type="button" class="boton peligro" data-accion="cancelar-cita">Cancelar mi cita</button>
             </div>
             <p id="cita-msg" class="suave" role="status"></p>
         </div>
@@ -132,7 +132,7 @@
             <div id="rep-tira-dias" class="tira"></div>
             <div id="rep-lista-horas" class="horas"></div>
             <div id="rep-error" class="error" role="alert"></div>
-            <button type="button" id="btn-reprogramar" class="boton" onclick="confirmarReprogramar()">Confirmar el cambio</button>
+            <button type="button" id="btn-reprogramar" class="boton" data-accion="confirmar-reprogramar">Confirmar el cambio</button>
         </div>
     </section>
 
@@ -147,5 +147,6 @@
 <script src="js/cita-mi-cita.js"></script>
 <script src="js/mis-citas.js"></script>
 <script src="js/cita-vista-previa.js"></script>
+<script src="js/cita-eventos.js"></script>
 </body>
 </html>
