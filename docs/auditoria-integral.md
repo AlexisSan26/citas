@@ -1062,3 +1062,40 @@ Este análisis estático no demuestra ausencia de deadlocks bajo todas las combi
 ### Pruebas y limitaciones
 
 La validación cubre tres niveles: (1) prueba unitaria para identificar 1205 y 1213 sin confundir otros errores; (2) pruebas de integración en el MySQL aislado de CI que provocan un deadlock real (1213) y un lock wait timeout real (1205); y (3) pruebas HTTP de las rutas de subir y quitar imágenes que inducen un 1213 durante commit y verifican 503 más `Retry-After: 2` y rollback. La suite completa de CI terminó correctamente en el commit `dd93060844583060ba02f220ccf47e413667c787`. La respuesta HTTP de cada una de las demás rutas no se ha inducido individualmente; se revisó estáticamente su tratamiento de excepciones. No se usó Aiven ni se hicieron pruebas de estrés contra producción.
+
+
+
+## 45. Inventario previo a CSP y HSTS
+
+### Estado observado
+
+Se revisaron las páginas HTML, los scripts del frontend y `web/_headers` en la rama de auditoría. No se modificó la política de cabeceras ni se activó CSP/HSTS en este bloque.
+
+`web/_headers` contiene actualmente `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy` que deshabilita cámara, micrófono y geolocalización. No contiene `Content-Security-Policy` ni `Strict-Transport-Security`.
+
+### Dependencias externas encontradas
+
+- Google Fonts: `fonts.googleapis.com` y `fonts.gstatic.com` en la portada; la página pública de cita también construye una URL de Google Fonts según la plantilla elegida.
+- jsDelivr: Bootstrap 5.3.0, Bootstrap Icons 1.11.3 y Coloris 0.25.0 en el panel; Bootstrap y Bootstrap Icons en superadmin; Bootstrap Icons en la página de cita.
+- Google Identity Services: script `https://accounts.google.com/gsi/client` en el panel. Su flujo requiere revisar también los orígenes de iframe/conexión que utiliza Google.
+- cdnjs: QRCode.js 1.0.0 en el panel.
+- La API principal está en `https://agenda-ya-api-epsh.onrender.com`; desarrollo local utiliza localhost.
+
+Los enlaces a WhatsApp, Instagram y Google Maps son destinos de navegación construidos por la aplicación; no justifican por sí solos permitir esos dominios en `connect-src`. Los recursos que realmente se cargan como scripts, hojas de estilo, fuentes, imágenes, frames o conexiones deben clasificarse por directiva.
+
+### Bloqueadores de una CSP estricta
+
+El HTML actual utiliza manejadores de eventos inline de forma extensa: se contabilizaron 72 atributos `on...` en `panel.html`, 23 en `admin.html` y 9 en `cita.html`. También existen scripts inline para inicializar el tema y registrar el service worker en el panel, un script inline de WhatsApp y estilos inline en portada y aviso de privacidad.
+
+Una CSP estricta basada únicamente en `'self'` y hashes/nonces no es compatible con los manejadores inline actuales. Añadir `'unsafe-inline'` permitiría mantenerlos, pero reduciría de forma importante la protección contra XSS y no debe presentarse como una CSP estricta. Los atributos de evento deben migrarse a listeners registrados desde JavaScript antes de eliminar esa excepción. Los scripts inline restantes pueden extraerse a archivos propios o recibir una estrategia de hash/nonce compatible con el alojamiento estático.
+
+### Próximos pasos técnicos
+
+1. Inventariar de forma específica `img-src`, `connect-src`, `frame-src`, `font-src`, `worker-src`, `manifest-src` y recursos generados dinámicamente, incluidos logos/fotos de negocio, QR y service worker.
+2. Extraer los manejadores inline y scripts/estilos inline donde sea viable, sin alterar comportamiento ni introducir una refactorización funcional.
+3. Construir una política inicial en modo `Content-Security-Policy-Report-Only` y validar login con Google, panel, catálogo, imágenes, PWA, reserva pública y gestión de cita antes de imponerla. No se debe habilitar report-only hasta disponer de un destino de reportes útil o un procedimiento verificable para revisar violaciones.
+4. Aplicar HSTS solo después de confirmar los dominios HTTPS que controla el proyecto y probar cada host por separado. La cabecera de Cloudflare Pages no configura automáticamente HSTS para la API alojada en Render. No añadir `includeSubDomains` ni `preload` sin verificar todos los subdominios y su cobertura HTTPS.
+
+### Decisión y límites
+
+No se modificó `web/_headers`, no se cambió configuración de Cloudflare ni Render y no se afectó producción. La ausencia actual de CSP/HSTS queda registrada como pendiente, no como vulnerabilidad corregida. El siguiente paso es completar el inventario de orígenes dinámicos y preparar una migración gradual de inline handlers; después se podrá probar una CSP report-only. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
