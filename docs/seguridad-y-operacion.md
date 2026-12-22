@@ -495,3 +495,12 @@ Cloudflare confirma que `web/_headers` solo afecta respuestas de assets estátic
 ## Verificación adicional de estilos inline
 
 Los modales del panel y superadmin ahora usan la clase `.modal-fondo.abierto`, y el error de disponibilidad usa `.error-horas`; se retiró la escritura de estilos inline en esos flujos. Las pruebas también verifican ausencia de atributos `style` en plantillas JS y ausencia de scripts inline en las páginas HTML principales. CI `51098571965` terminó `success` con **192 passed, 2 warnings**, incluyendo validación de sintaxis JavaScript y esquema MySQL. Persisten variables CSS dinámicas y Coloris; no se ha activado CSP.
+
+
+### Revisión de Functions HTML e imágenes de negocio
+
+Las rutas limpias `/{slug}` y `/negocio/{slug}` son respuestas generadas/transformadas por Pages Functions. La documentación de Cloudflare confirma que `_headers` no se aplica a respuestas de Functions; las cabeceras de seguridad deben adjuntarse en el código que devuelve la respuesta. La solución preferida para Agenda Ya es un helper compartido invocado después de `HTMLRewriter` en las dos Functions, limitado a respuestas `text/html`. Debe clonar la respuesta preservando body, status, statusText y cabeceras funcionales. No es necesario introducir un middleware global sin demostrar que aporta cobertura adicional.
+
+La ruta de manifiesto dinámico devuelve JSON y no debe recibir una CSP pensada para documentos HTML. Los redirects deben conservar su `Location`. Antes de activar Report-Only hace falta un endpoint de reportes propio y probado. No se ha añadido el helper ni se han modificado las Functions.
+
+Los logos y portadas ordinarios se cargan mediante archivos validados y almacenados en MySQL; el backend genera una ruta relativa propia `/publico/{slug}/imagen/{tipo}?v=...`. No obstante, `web/js/cita.js` y la Function de vista previa social siguen aceptando URLs HTTPS absolutas de cualquier host si aparecen en los datos. Antes de cerrar `img-src`, se recomienda aceptar únicamente rutas relativas propias y, para compatibilidad histórica demostrada, el origen exacto de la API. Comprobar primero si existen registros legítimos con imágenes externas. La auditoría es estática; no se validó el contenido de producción ni se modificaron datos.
