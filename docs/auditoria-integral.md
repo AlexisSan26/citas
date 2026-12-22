@@ -342,6 +342,7 @@ Corrección en la rama:
 - Si el endpoint ya existe, bloquea y consulta su propietario.
 - Solo el mismo negocio y usuario pueden renovar las llaves `p256dh` y `auth`.
 - Si pertenece a otra cuenta, devuelve 409 y revierte la transacción.
+- La lectura del propietario usa cursor diccionario, acorde al acceso por nombres de columna.
 - Se añadió una prueba para verificar que un segundo negocio no pueda reclamar
   el endpoint ni cambiar su propietario.
 
