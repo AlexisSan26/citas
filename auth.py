@@ -10,7 +10,7 @@ from google.auth.transport import requests as google_requests
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from database import conectar_bd, cerrar_recursos, revertir_transaccion
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -229,6 +229,9 @@ def register_yo_route(app):
             raise
         except Exception as exc:
             revertir_transaccion(conexion, "auth.py")
+            if es_error_bloqueo_mysql(exc):
+                logging.getLogger("auth").warning("Bloqueo MySQL al cambiar contraseña del usuario %s", user.id_usuario)
+                raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
             logging.getLogger("auth").exception("Error al cambiar contraseña del usuario %s", user.id_usuario)
             raise HTTPException(status_code=500, detail="No se pudo actualizar la contraseña") from exc
         finally:
