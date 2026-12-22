@@ -113,7 +113,7 @@ async function _horaOcupada(mensaje) {
     _ocultarPasos("paso-datos");
     let horas = [];
     try { horas = await _traerHoras(_sel.fecha); } catch (e) { /* se muestra la lista vacía */ }
-    $("lista-horas").innerHTML = `<p class="error" style="grid-column: 1 / -1">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
+    $("lista-horas").innerHTML = `<p class="error error-horas">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
     $("paso-hora").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
