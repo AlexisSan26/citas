@@ -46,3 +46,19 @@ def test_cita_js_no_genera_manejadores_inline_y_usa_acciones_delegadas():
 
     assert '"elegirDiaRep"' in eventos
     assert '"elegirHoraRep"' in eventos
+
+
+
+def test_agendar_js_no_genera_manejadores_inline_y_usa_delegacion():
+    raiz = Path(__file__).resolve().parents[1]
+    agendar = (raiz / "web" / "js" / "agendar.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"\\bonclick\\s*=", agendar, flags=re.IGNORECASE)
+    assert 'document.addEventListener("click"' in agendar
+    for accion in (
+        "elegir-servicio-cita",
+        "elegir-prestador-cita",
+        "elegir-hora-cita",
+    ):
+        assert f'data-accion="{accion}"' in agendar
+        assert f'case "{accion}"' in agendar
