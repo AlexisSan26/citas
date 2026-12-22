@@ -7,7 +7,7 @@ from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from models import NegocioNuevo
 
 router = APIRouter()
@@ -85,6 +85,4 @@ def registrar(request: Request, datos: Registro):
         conexion.rollback()
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
