@@ -7,7 +7,7 @@ from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
-from database import conectar_bd, cerrar_recursos, revertir_transaccion
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import NegocioNuevo
 
 router = APIRouter()
@@ -81,8 +81,10 @@ def registrar(request: Request, datos: Registro):
     except IntegrityError:
         revertir_transaccion(conexion, "routers/registro.py")
         raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/registro.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
         cerrar_recursos(cursor, conexion)
