@@ -40,6 +40,8 @@ jobs:
         run: node --test tests/test_image_url_validation.mjs
       - name: Probar destinos seguros del service worker
         run: node --test tests/test_service_worker.mjs
+      - name: Probar cierre local de notificaciones push
+        run: node --test tests/test_push_logout.mjs
       - name: Cargar el esquema de la base
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
