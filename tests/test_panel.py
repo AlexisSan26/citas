@@ -104,6 +104,47 @@ def test_error_al_confirmar_cambio_de_estado_hace_rollback(client, negocio, duen
     assert sql("SELECT estado FROM citas WHERE id = %s", (id_cita,), uno=True)["estado"] == "activa"
 
 
+def test_error_al_crear_bloqueo_hace_rollback(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    """Un fallo al confirmar no debe dejar un bloqueo parcial."""
+    import routers.panel as panel
+
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def start_transaction(self, *args, **kwargs):
+            return self.real.start_transaction(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.post("/panel/bloqueos", headers=dueno["headers"], json={
+        "prestador_id": negocio["luis"],
+        "inicio": f"{fecha_futura}T10:00",
+        "fin": f"{fecha_futura}T11:00",
+        "motivo": "Prueba de rollback",
+    })
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert sql("SELECT COUNT(*) AS n FROM bloqueos WHERE prestador_id = %s AND motivo = %s",
+               (negocio["luis"], "Prueba de rollback"), uno=True)["n"] == 0
+
+
 def test_no_se_marca_completada_ni_no_llego_en_cita_futura(client, negocio, dueno, fecha_futura, sql):
     id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
     for estado in ("no_llego", "completada"):
