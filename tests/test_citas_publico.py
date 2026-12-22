@@ -138,7 +138,7 @@ def test_concurrencia_limite_citas_por_cliente_no_supera_dos(
     assert total == 2
 
 
-@pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero"])
+@pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero", "1" * 100])
 def test_telefono_invalido(client, negocio, fecha_futura, telefono):
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono=telefono).status_code == 422
 
