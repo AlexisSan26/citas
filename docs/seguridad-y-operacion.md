@@ -456,7 +456,7 @@ La rama de auditoría ya migró las acciones dinámicas de agenda, bloqueos, hor
 
 La revisión estática de los ocho módulos anteriores no encontró atributos `onclick`, `onchange`, `oninput` u `onsubmit` restantes. La selección de día de la cita manual se conecta al listener de `agendar.js`. `apariencia.js` mantiene `img.onload`/`img.onerror` como propiedades asignadas desde JavaScript; no son manejadores inline de HTML.
 
-Se añadieron pruebas de regresión en `tests/test_frontend_security.py`. La ejecución CI `51096403632` terminó con conclusión `success`: instalación de dependencias, sintaxis JavaScript, carga del esquema MySQL y `pytest tests/ -q` finalizaron correctamente.
+Se añadieron pruebas de regresión en `tests/test_frontend_security.py`. La ejecución CI `51096403632` terminó con conclusión `success`: instalación de dependencias, sintaxis JavaScript y carga del esquema MySQL correctas; `pytest tests/ -q` reportó **190 passed, 2 warnings**.
 
 Esto no habilita todavía una CSP estricta: quedan por resolver scripts/estilos inline, inventario de recursos externos y conexiones dinámicas. No se cambió ninguna cabecera ni configuración de Cloudflare/Render.
 
@@ -465,7 +465,7 @@ Esto no habilita todavía una CSP estricta: quedan por resolver scripts/estilos 
 
 Los estilos inline de las páginas HTML auditadas se trasladaron a web/css/landing.css y web/css/privacidad.css. La portada ya no utiliza el atributo style para separar el encabezado de preguntas frecuentes; usa .preguntas-titulo. Se verificaron estáticamente las cinco páginas HTML principales: sin bloques style, atributos style, scripts inline ni atributos de evento HTML.
 
-Se añadió una prueba para impedir regresiones; la CI `51096403632` la ejecutó dentro de la suite y terminó correctamente. No se habilitó CSP/HSTS ni se modificaron cabeceras de alojamiento. La política debe esperar al inventario completo de orígenes y a pruebas funcionales de todos los flujos.
+Se añadió una prueba para impedir regresiones; la CI `51096403632` la ejecutó dentro de la suite y terminó correctamente (**190 passed, 2 warnings**). No se habilitó CSP/HSTS ni se modificaron cabeceras de alojamiento. La política debe esperar al inventario completo de orígenes y a pruebas funcionales de todos los flujos.
 
 
 ## Segunda pasada de frontend y hosts externos
