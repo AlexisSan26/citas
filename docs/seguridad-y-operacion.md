@@ -360,3 +360,12 @@ No hay métricas, tracing ni alertas integradas en el código versionado. Antes 
 Las notificaciones se programan con `BackgroundTasks` de FastAPI después de completar la operación principal. Esto evita que un error push revierta una cita confirmada, pero las tareas no son durables: un reinicio del proceso puede perder un aviso pendiente. Los envíos se realizan secuencialmente con timeout de hasta 10 segundos por dispositivo; no existe cola ni reintento persistente. Tratar Web Push como canal informativo de mejor esfuerzo, nunca como confirmación o recordatorio garantizado.
 
 Al abrir una notificación, el service worker navega la ventana existente a la ruta incluida en el payload y la enfoca; si no existe ventana, abre una nueva. Los destinos actuales son rutas internas fijas del panel. Si en el futuro se aceptan destinos dinámicos, validar origen y rutas permitidas antes de navegar para evitar redirecciones externas no deseadas.
+
+
+## Ciclo de vida de conexiones MySQL
+
+El pool tiene 8 conexiones por proceso, resetea sesión al devolver conexiones y espera hasta 8 segundos por disponibilidad. No se reintentan automáticamente consultas ni transacciones que pierdan la conexión: el resultado puede ser incierto y repetir una escritura sin idempotencia podría duplicarla.
+
+El health check `/salud` intenta cerrar cursor y devolver la conexión al pool de manera independiente. Un error al cerrar el cursor se registra y no impide intentar devolver la conexión. Esta protección se probó con un fallo simulado. No asumir que todos los `finally` de las rutas tienen la misma protección: queda revisar los cierres de recursos de forma sistemática, especialmente en operaciones transaccionales.
+
+No aumentar pool/workers ni introducir reintentos automáticos sin medir la concurrencia, calcular conexiones totales y diseñar idempotencia. Las pruebas de desconexión y agotamiento deben ejecutarse en local o CI aislado, nunca contra la base Aiven compartida de producción.
