@@ -466,11 +466,23 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date
                     or datos_cotizacion.get("prestador_id") != prestador_id
                     or (servicio_id is not None and datos_cotizacion.get("servicio_id") != servicio_id)):
                 raise HTTPException(status_code=422, detail="La cotización no corresponde a esta selección")
-            duracion = int(datos_cotizacion["duracion_min"])
+            # La firma protege el contenido, pero no congela el catálogo. Revalidamos
+            # prestador, servicio, variante y extras contra el estado actual.
+            paquete = _detalle_paquete(
+                cursor, negocio["id"], prestador_id, datos_cotizacion["servicio_id"],
+                [e["id"] for e in datos_cotizacion.get("extras", [])],
+            )
+            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
+                if paquete[campo] != datos_cotizacion.get(campo):
+                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+            duracion = paquete["duracion_min"]
         else:
             if servicio_id is None:
                 raise HTTPException(status_code=422, detail="Selecciona un servicio")
-            duracion = _duracion_servicio(cursor, negocio['id'], prestador_id, servicio_id)
+            # Usar la misma validación de paquetes que al cotizar/agendar evita
+            # mostrar horarios para un servicio padre que exige elegir variante.
+            paquete = _detalle_paquete(cursor, negocio["id"], prestador_id, servicio_id)
+            duracion = paquete["duracion_min"]
         ocupadas = []
         horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas)
         return {
