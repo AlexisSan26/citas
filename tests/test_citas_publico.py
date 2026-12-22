@@ -586,8 +586,8 @@ def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
             conexion.close()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        a = executor.submit(transaccion, primero, otro)
-        b = executor.submit(transaccion, otro, primero)
+        a = executor.submit(transaccion, primero, segundo)
+        b = executor.submit(transaccion, segundo, primero)
         resultados = [a.result(timeout=10), b.result(timeout=10)]
 
     assert resultados.count(1213) == 1, resultados
