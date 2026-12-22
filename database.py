@@ -1,5 +1,6 @@
 import os
 import time
+import logging
 import mysql.connector
 import mysql.connector.pooling
 from mysql.connector.errors import PoolError
@@ -51,3 +52,17 @@ def conectar_bd():
             if time.monotonic() >= limite:
                 raise
             time.sleep(0.05)
+
+
+def cerrar_recursos(cursor, conexion):
+    """Cierra el cursor y devuelve la conexión aunque falle una de las limpiezas."""
+    if cursor is not None:
+        try:
+            cursor.close()
+        except Exception:
+            logging.getLogger("database").exception("No se pudo cerrar un cursor MySQL")
+    if conexion is not None:
+        try:
+            conexion.close()
+        except Exception:
+            logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
