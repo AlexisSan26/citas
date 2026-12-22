@@ -333,7 +333,7 @@ def test_cotizacion_no_acepta_extra_de_otro_negocio(client, negocio, crear_negoc
 
 
 def test_no_crea_variante_ni_extra_bajo_servicio_principal_inactivo(client, dueno, negocio, sql):
-    headers = {"Authorization": f"Bearer {dueno}"}
+    headers = dueno["headers"]
     sql("UPDATE servicios SET activo = 0 WHERE id = %s", (negocio["corte"],))
 
     variante = client.post(f"/panel/servicios/{negocio['corte']}/variantes", headers=headers, json={
