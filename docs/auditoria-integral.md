@@ -517,6 +517,18 @@ Cambios en la rama:
 - Los snapshots de extras conservan restricciones coherentes con los valores que acepta el catálogo.
 - Se añadieron pruebas que intentan escribir valores inválidos directamente en MySQL y comprueban que un precio de paquete superior a 999,999.99 se puede almacenar, mientras NULL y negativos se rechazan.
 
-**Migración 012:** todavía no se ha ejecutado en ninguna base del usuario. Antes de aplicarla, ejecutar todas las consultas de prevalidación del archivo y resolver manualmente cualquier fila conflictiva. Aplicarla primero en el MySQL local, cargar de nuevo el esquema de pruebas y ejecutar la suite. Solo después de validar el resultado local se podrá considerar su aplicación manual en Aiven. No se ha consultado ni modificado Aiven.
+**Migración 012:** el usuario confirmó que la aplicó manualmente en Aiven sin errores. No fue ejecutada por esta auditoría ni se accedió a la base de producción.
 
 **Verificación CI:** pendiente para el commit que incorpora migración y pruebas. La auditoría continúa abierta; esta corrección no demuestra por sí sola que no existan otros problemas de integridad o concurrencia.
+
+## 24. Decimoséptima iteración: protección de citas históricas frente a borrados
+
+La revisión de las relaciones SQL y de las operaciones de catálogo confirma que las citas conservan referencias a negocio, prestador y servicio mediante claves foráneas restrictivas. Las operaciones actuales del panel desactivan elementos del catálogo en lugar de ofrecer borrado físico de prestadores o servicios. La tabla `cita_extras` también referencia la cita con `ON DELETE RESTRICT`; los extras contratados conservan nombre, precio y duración como snapshot.
+
+Se añadió una prueba de regresión que crea una cita y trata de borrar directamente su prestador y servicio. MySQL debe rechazar ambas operaciones y la cita debe permanecer intacta.
+
+Hallazgo adicional: el esquema base permite cascada al borrar negocio sobre tablas operativas, pero la FK de `citas.negocio_id` no tiene `ON DELETE CASCADE`; por ello, un negocio con citas no se puede eliminar físicamente por accidente mediante una simple eliminación de la fila principal. No se identificó una ruta HTTP que borre negocios en el panel/admin revisado.
+
+La protección de históricos estática y por FK es positiva, pero falta probar el ciclo completo de baja/retención de negocio y definir una política formal de conservación/exportación antes de ofrecer borrado de cuentas a clientes.
+
+**Verificación:** la prueba nueva está pendiente de CI en el HEAD actualizado. No se ha hecho merge ni despliegue.
