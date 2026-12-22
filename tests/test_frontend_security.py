@@ -207,3 +207,52 @@ def test_superadmin_no_genera_onclick_dinamicos():
         ("abrir-horario", "abrirHorario"),
     ):
         assert f'case "{accion}": {funcion}(id); break;' in eventos
+
+
+
+def test_panel_js_delega_todas_las_acciones_dinamicas_y_no_genera_eventos_inline():
+    raiz = Path(__file__).resolve().parents[1]
+    rutas = (
+        "agenda.js",
+        "auth.js",
+        "bloqueos.js",
+        "horarios.js",
+        "prestadores.js",
+        "recordatorios.js",
+        "servicios.js",
+        "telefonos.js",
+    )
+    fuentes = {
+        nombre: (raiz / "web" / "js" / nombre).read_text(encoding="utf-8")
+        for nombre in rutas
+    }
+    eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
+    combinados = "\\n".join(fuentes.values())
+
+    assert not re.search(r"\\bon(?:click|change|input|submit)\\s*=", combinados, flags=re.IGNORECASE)
+
+    acciones = set(re.findall(r'data-panel-action="([^"]+)"', combinados))
+    for accion in acciones:
+        assert f'case "{accion}"' in eventos
+
+    assert 'data-panel-change="horario-turno"' in fuentes["horarios.js"]
+    assert 'case "horario-turno":' in eventos
+    assert 'data-panel-action="agenda-ir-dia"' in fuentes["agenda.js"]
+    assert 'data-accion="elegirDiaCita" data-fecha="' in fuentes["agenda.js"]
+
+
+def test_panel_reintentos_de_lista_usan_acciones_permitidas():
+    raiz = Path(__file__).resolve().parents[1]
+    auth = (raiz / "web" / "js" / "auth.js").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
+
+    assert 'data-panel-action="reintentar-lista"' in auth
+    for lista, funcion in (
+        ("agenda", "cargarAgenda"),
+        ("prestadores", "cargarPrestadores"),
+        ("recordatorios", "cargarRecordatorios"),
+        ("servicios", "cargarServicios"),
+        ("telefonos", "abrirTelefonos"),
+    ):
+        assert f'data-lista="{lista}"' in auth or f'control.dataset.lista === "{lista}"' in eventos
+        assert funcion in eventos
