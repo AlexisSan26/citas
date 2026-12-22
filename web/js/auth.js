@@ -28,8 +28,8 @@ function mostrarToast(mensaje, esError = false) {
 }
 
 // Estado de error de una lista: dice qué pasó y deja volver a intentar (reintentar = código que recarga la lista).
-function htmlEstadoError(mensaje, reintentar) {
-    return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" onclick="${reintentar}">Reintentar</button></div>`;
+function htmlEstadoError(mensaje, lista) {
+    return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" data-panel-action="reintentar-lista" data-lista="${esc(lista)}">Reintentar</button></div>`;
 }
 
 // Al abrir una ventana el foco pasa a ella (sin abrir el teclado) y al cerrarla vuelve a donde estaba.
