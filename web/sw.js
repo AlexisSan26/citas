@@ -25,8 +25,8 @@ function destinoNotificacion(valor) {
     try {
         const destino = new URL(typeof valor === "string" ? valor : fallback, self.location.origin);
         if (destino.origin !== self.location.origin
-            || !/^\\/negocio(?:\\/[a-z0-9-]+)?\\/?$/i.test(destino.pathname)) return fallback;
-        return destino.pathname.replace(/\\/+$/, "") || fallback;
+            || !/^\/negocio(?:\/[a-z0-9-]+)?\/?$/i.test(destino.pathname)) return fallback;
+        return destino.pathname.replace(/\/+$/, "") || fallback;
     } catch (e) {
         return fallback;
     }
