@@ -182,3 +182,16 @@ de números bloqueados tienen una longitud máxima de 32 caracteres antes de la
 normalización. Se mantiene compatibilidad con formatos comunes como `+52 228 123 4567`,
 espacios, paréntesis y guiones. Las cadenas mayores se rechazan en validación de
 entrada y no llegan a la consulta ni a la expresión regular de normalización.
+
+
+## Índice para el límite de citas por cliente
+
+El límite de citas próximas consulta por `negocio_id`, `cliente_telefono`,
+`estado` y rango de fecha/hora. La consulta compara ahora la tupla
+`(fecha, hora_inicio)` con la fecha/hora local actual para evitar envolver las
+columnas en `TIMESTAMP()`. La migración 013 agrega un índice compuesto que
+prioriza tenant, teléfono y estado antes del rango temporal.
+
+La migración aún no se ha aplicado. Primero validar CI y el plan con `EXPLAIN`
+en MySQL local; después el operador puede ejecutarla manualmente en Aiven.
+No aplicar directamente en producción sin verificar.
