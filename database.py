@@ -66,3 +66,17 @@ def cerrar_recursos(cursor, conexion):
             conexion.close()
         except Exception:
             logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
+
+
+def revertir_transaccion(conexion, contexto="operación MySQL"):
+    """Intenta revertir sin ocultar la excepción original si el rollback también falla."""
+    if conexion is None:
+        return False
+    try:
+        conexion.rollback()
+        return True
+    except Exception:
+        logging.getLogger("database").exception(
+            "No se pudo revertir la transacción durante %s", contexto
+        )
+        return False
