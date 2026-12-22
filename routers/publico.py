@@ -20,7 +20,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from PIL import Image
-from database import conectar_bd, cerrar_recursos
+from database import conectar_bd, cerrar_recursos, revertir_transaccion
 from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
@@ -566,13 +566,13 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         background_tasks.add_task(push.avisar_nueva_cita, negocio['id'], cita)  # aviso al celular del dueño
         return _respuesta_cita(cita, token)
     except IntegrityError:
-        conexion.rollback()  # respaldo: el UNIQUE detectó la cita doble
+        revertir_transaccion(conexion, "routers/publico.py")  # respaldo: el UNIQUE detectó la cita doble
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         logger.exception("Error al agendar cita")
         raise HTTPException(status_code=500, detail="Error al agendar la cita")
     finally:
@@ -639,10 +639,10 @@ def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: st
         background_tasks.add_task(push.avisar_cita_cancelada, cita['negocio_id'], cita)  # aviso al dueño
         return _respuesta_cita(cita, token)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         logger.exception("Error al cancelar cita")
         raise HTTPException(status_code=500, detail="Error al cancelar la cita")
     finally:
@@ -687,13 +687,13 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         background_tasks.add_task(push.avisar_cita_reprogramada, cita['negocio_id'], cita, antes)  # aviso al dueño
         return _respuesta_cita(cita, token)
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/publico.py")
         logger.exception("Error al reprogramar cita")
         raise HTTPException(status_code=500, detail="Error al reprogramar la cita")
     finally:
