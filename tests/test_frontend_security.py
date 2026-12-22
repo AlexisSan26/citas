@@ -5,7 +5,7 @@ import re
 def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
     raiz = Path(__file__).resolve().parents[1]
     html = (raiz / "web" / "cita.html").read_text(encoding="utf-8")
-    js = (raiz / "web" / "js" / "cita-eventos.js").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "cita-eventos.js").read_text(encoding="utf-8")
 
     assert not re.search(r"\son[a-z]+\s*=", html, flags=re.IGNORECASE)
     acciones_html = set(re.findall(r'data-accion="([^"]+)"', html))
@@ -23,4 +23,26 @@ def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
 
     assert acciones_html == esperadas
     for accion in esperadas:
-        assert f'"{accion}":' in js
+        assert f'"{accion}":' in eventos
+
+
+def test_cita_js_no_genera_manejadores_inline_y_usa_acciones_delegadas():
+    raiz = Path(__file__).resolve().parents[1]
+    cita = (raiz / "web" / "js" / "cita.js").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "cita-eventos.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"\bonclick\s*=", cita, flags=re.IGNORECASE)
+    acciones = {
+        "elegir-servicio",
+        "elegir-prestador",
+        "continuar-servicio",
+        "volver-servicios",
+        "elegirDia",
+        "elegirHora",
+    }
+    for accion in acciones:
+        assert f'"{accion}"' in cita
+        assert f'"{accion}"' in eventos
+
+    assert '"elegirDiaRep"' in eventos
+    assert '"elegirHoraRep"' in eventos
