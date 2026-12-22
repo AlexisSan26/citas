@@ -1099,3 +1099,30 @@ Una CSP estricta basada únicamente en `'self'` y hashes/nonces no es compatible
 ### Decisión y límites
 
 No se modificó `web/_headers`, no se cambió configuración de Cloudflare ni Render y no se afectó producción. La ausencia actual de CSP/HSTS queda registrada como pendiente, no como vulnerabilidad corregida. El siguiente paso es completar el inventario de orígenes dinámicos y preparar una migración gradual de inline handlers; después se podrá probar una CSP report-only. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
+
+
+## 46. Primera extracción de JavaScript inline del frontend
+
+### Cambios aplicados en la rama
+
+Se retiraron bloques JavaScript inline que no necesitaban permanecer en el HTML:
+
+- Portada: configuración de los enlaces comerciales de WhatsApp trasladada a `web/js/landing.js`.
+- Panel: lectura inicial de la preferencia de tema trasladada a `web/js/tema-panel.js`, ejecutada desde el `head` para conservar la aplicación temprana del tema y evitar el destello visual.
+- Panel: registro del service worker trasladado a `web/js/registrar-sw.js`.
+- Google Identity Services: se eliminó el atributo inline `onload`; la inicialización se realiza desde `web/js/google-init.js` al evento `load`, cuando el script asíncrono de Google ya debe haber terminado de cargar.
+
+Los archivos externos se sirven desde el mismo origen. No se modificó la lógica de autenticación, la configuración de Google ni el comportamiento funcional esperado de los enlaces y del service worker.
+
+### Verificación estática
+
+- `index.html`: ya no contiene bloques `<script>` inline.
+- `panel.html`: ya no contiene bloques `<script>` inline ni el atributo `onload` de Google.
+- La portada conserva el número de WhatsApp y el texto configurados; no se cambió el destino comercial.
+- El workflow existente ejecuta `node --check` sobre todos los archivos `web/js/*.js` y `web/sw.js`; la ejecución CI asociada a estos cambios debe confirmar sintaxis.
+
+### Trabajo todavía pendiente
+
+Esto no equivale a una CSP lista para producción. Continúan los atributos de evento inline en las páginas del panel, superadmin y cita; también hay estilos inline en la portada y en el aviso de privacidad. Se requiere migrar esos manejadores a listeners externos con pruebas de regresión por flujo antes de poder retirar `'unsafe-inline'` de una política estricta.
+
+No se activó CSP, no se cambió HSTS, no se modificó `web/_headers` y no se tocó configuración de Cloudflare o Render. El siguiente bloque es migrar de forma incremental los manejadores inline del panel y cubrir las acciones más delicadas (login, navegación, agenda, reserva manual, imágenes y modales) con validación automatizada. El bloque de respaldos y recuperación continúa reservado para el final.
