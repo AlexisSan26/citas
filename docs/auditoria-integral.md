@@ -852,3 +852,40 @@ de rechazos 429 y una estrategia de respuesta ante saturación.
 No se agregó migración ni se modificó código o infraestructura en esta
 iteración. La limitación se registra como riesgo operativo abierto, no como
 protección distribuida resuelta.
+
+
+
+## 37. Trigésima iteración: superficie pública y validación de entradas
+
+Se revisaron las respuestas de `GET /publico/{slug}`, cotización, disponibilidad,
+reserva, imágenes e iconos, así como los endpoints de consulta, cancelación y
+reprogramación mediante token.
+
+**Datos públicos:** la ficha devuelve nombre y datos de contacto/comerciales
+del negocio (WhatsApp, Instagram, dirección), apariencia, catálogo, precios,
+duraciones, extras, nombres e IDs de prestadores/servicios y días trabajados.
+Estos datos alimentan la página pública de reservas y no incluyen correo del
+dueño, hash de contraseña, teléfonos de clientes ni información privada de
+citas. Confirmar que cada negocio entiende que WhatsApp/dirección/Instagram
+son visibles al publicar la página.
+
+**Controles positivos encontrados:**
+- El token de cita exige exactamente 32 caracteres hexadecimales minúsculos
+  mediante validación de ruta; se genera como token aleatorio de 128 bits.
+- Los IDs de prestador, servicio y extras se validan siempre contra el negocio
+  resuelto por slug; los extras están limitados a 20 por cotización.
+- El token de cotización tiene límite de entrada de 8192 caracteres y se valida
+  con firma/expiración; el servidor recalcula paquete, precio y duración.
+- Nombre, teléfono, hora, precio, duración y textos del catálogo tienen límites
+  y validadores Pydantic; el teléfono se normaliza a 10 dígitos.
+- Las imágenes públicas se sirven por tipo permitido y tenant; al reemplazarlas
+  se genera URL con parámetro de versión aleatorio, evitando reutilizar la URL
+  cacheada anterior aunque la respuesta tenga cache de larga duración.
+
+No se identificó en esta lectura una exposición accidental de datos privados
+en la ficha pública ni un bypass evidente de tenant en estas rutas. Esto no
+sustituye fuzzing, pruebas de carga ni una revisión dinámica completa. La
+visibilidad de datos de contacto en la página pública es una decisión de
+producto que debe permanecer controlada por la configuración del negocio.
+
+No se hizo cambio de código ni migración en esta iteración.
