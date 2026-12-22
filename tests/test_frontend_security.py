@@ -184,3 +184,26 @@ def test_superadmin_html_no_conserva_manejadores_inline():
         assert f'data-admin-submit="{accion}"' in admin
     assert 'case "slug-editado":' in eventos
     assert '_slugEditado = true;' in eventos
+
+
+
+def test_superadmin_no_genera_onclick_dinamicos():
+    raiz = Path(__file__).resolve().parents[1]
+    admin = (raiz / "web" / "js" / "admin.js").read_text(encoding="utf-8")
+    catalogo = (raiz / "web" / "js" / "admin-catalogo.js").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "admin-eventos.js").read_text(encoding="utf-8")
+
+    assert not re.search(r"\\bonclick\\s*=", admin + catalogo, flags=re.IGNORECASE)
+    assert 'data-admin-action="abrir-catalogo"' in admin
+    assert 'data-admin-action="${tipo}"' in catalogo
+    assert 'data-admin-action="abrir-horario"' in catalogo
+    for accion, funcion in (
+        ("abrir-catalogo", "abrirCatalogo"),
+        ("abrir-vence", "abrirVence"),
+        ("abrir-password", "abrirPassword"),
+        ("cambiar-activo", "cambiarActivo"),
+        ("editar-servicio", "editarServicio"),
+        ("editar-prestador", "editarPrestador"),
+        ("abrir-horario", "abrirHorario"),
+    ):
+        assert f'case "{accion}": {funcion}(id); break;' in eventos
