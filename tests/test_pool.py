@@ -221,3 +221,29 @@ def test_cerrar_recursos_no_interrumpe_si_falla_devolucion_conexion(caplog):
         database.cerrar_recursos(None, ConexionFalla())
 
     assert "No se pudo devolver una conexión MySQL al pool" in caplog.text
+
+
+def test_revertir_transaccion_no_oculta_error_original(caplog):
+    import logging
+
+    class ConexionFalla:
+        def rollback(self):
+            raise RuntimeError("fallo simulado de rollback")
+
+    with caplog.at_level(logging.ERROR, logger="database"):
+        resultado = database.revertir_transaccion(ConexionFalla(), "prueba")
+
+    assert resultado is False
+    assert "No se pudo revertir la transacción durante prueba" in caplog.text
+
+
+def test_revertir_transaccion_devuelve_true_si_funciona():
+    class Conexion:
+        revertida = False
+
+        def rollback(self):
+            self.revertida = True
+
+    conexion = Conexion()
+    assert database.revertir_transaccion(conexion, "prueba") is True
+    assert conexion.revertida is True
