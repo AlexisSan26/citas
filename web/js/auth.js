@@ -37,12 +37,12 @@ let _focoAntesModal = null;
 function abrirModal(id) {
     const fondo = document.getElementById(id);
     _focoAntesModal = document.activeElement;
-    fondo.style.display = "flex";
+    fondo.classList.add("abierto");
     const caja = fondo.querySelector(".modal-caja");
     if (caja) caja.focus();
 }
 function cerrarModal(id) {
-    document.getElementById(id).style.display = "none";
+    document.getElementById(id).classList.remove("abierto");
     if (_focoAntesModal && document.contains(_focoAntesModal)) _focoAntesModal.focus();
     _focoAntesModal = null;
 }
@@ -50,7 +50,7 @@ function cerrarModal(id) {
 // Esc cierra la ventana abierta (o el menú). Tocar fuera no la cierra a propósito: se perderían los datos escritos.
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.style.display === "flex");
+    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.classList.contains("abierto"));
     if (abierta) cerrarModal(abierta.id);
     else cerrarMenu();
 });
