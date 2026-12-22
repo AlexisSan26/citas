@@ -9,7 +9,7 @@ from database import conectar_bd
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
                     ServicioDatos, PrestadorDatos, RangoHorario)
-from helpers import _require_admin, _invalidar_cache_negocio
+from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
 
@@ -31,7 +31,6 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
         _existe_negocio(cursor, id_negocio)
         cursor.execute(f"UPDATE negocios SET {columna} = %s WHERE id = %s", (valor, id_negocio))
         conexion.commit()
-        _invalidar_cache_negocio(id_negocio)   # el cambio aplica sin esperar a que expire la caché
     finally:
         if cursor:
             cursor.close()
@@ -132,7 +131,6 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
                        (pwd_context.hash(datos.password), dueno["id"]))
         cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
         conexion.commit()
-        _invalidar_cache_negocio(id_negocio)
         return {"mensaje": "Contraseña restablecida"}
     finally:
         if cursor:

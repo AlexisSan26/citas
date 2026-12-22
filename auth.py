@@ -12,7 +12,6 @@ from slowapi.util import get_remote_address
 
 from database import conectar_bd
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
-from helpers import _auth_cache, _cache_lock, _invalidar_cache_negocio
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -57,11 +56,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
     except jwt.InvalidTokenError:
         raise credentials_exception
 
-    # La versión va dentro de la clave: un token viejo nunca reusa la caché de uno nuevo.
-    cache_key = f"{id_negocio or 0}:{id_usuario}:{token_version}"
-    with _cache_lock:
-        if cache_key in _auth_cache:
-            return _auth_cache[cache_key]
+    # La versión se valida directamente en MySQL en cada petición autenticada.
+    # La revocación no depende de la memoria de una instancia.
 
     conexion = conectar_bd()
     cursor = None
@@ -90,8 +86,6 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
 
         # El rol viene de la base de datos, no del token
         token_data = TokenData(id_negocio=u['negocio_id'], id_usuario=id_usuario, rol=u['rol'])
-        with _cache_lock:
-            _auth_cache[cache_key] = token_data
         return token_data
     finally:
         if cursor is not None:
@@ -236,7 +230,6 @@ def register_yo_route(app):
             # El panel vuelve a registrar el dispositivo actual con el token nuevo.
             cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (user.id_usuario,))
             conexion.commit()
-            _invalidar_cache_negocio(user.id_negocio or 0)
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
             return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
         finally:
