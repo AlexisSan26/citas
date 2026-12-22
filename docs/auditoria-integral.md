@@ -349,3 +349,21 @@ Corrección en la rama:
 **CI:** la suite que aprobó en el run 51053509663 corresponde a un commit anterior
 a esta corrección. Los commits actuales de push y su prueba todavía necesitan una
 ejecución CI; no declarar validada esta iteración hasta que pase la suite completa.
+
+## 17. Décima iteración: aislamiento de pruebas push y seguimiento CI
+
+El workflow 51055506435 ejecutó JavaScript, cargó el esquema MySQL y llegó a
+`pytest tests/ -q`, pero terminó con 9 fallos y 127 pruebas aprobadas. El patrón
+común fue que varios casos reutilizaban el mismo endpoint push fijo en una base de
+pruebas compartida durante toda la ejecución. Tras corregir el backend para impedir
+que un endpoint cambie de propietario, los casos posteriores ya no podían reclamar
+el endpoint residual de un caso anterior. Esto era contaminación entre pruebas, no
+un motivo para debilitar el control de propiedad.
+
+Se añadió un fixture autouse en `tests/test_push.py` que limpia las suscripciones
+antes de cada caso, conservando la prueba que intenta reclamar el endpoint desde otro
+negocio dentro del mismo caso. Commit: `a76fb6a29a8a90682fe92a41de68dd532631e5d2`.
+
+**Estado:** la corrección del fixture está publicada en la rama, pero todavía no hay
+un workflow asociado al nuevo commit ni un resultado verde. No considerar validada
+esta iteración hasta ejecutar y revisar el workflow completo.
