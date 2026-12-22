@@ -145,6 +145,49 @@ def test_error_al_crear_bloqueo_hace_rollback(client, negocio, dueno, fecha_futu
                (negocio["luis"], "Prueba de rollback"), uno=True)["n"] == 0
 
 
+def test_error_al_actualizar_servicio_hace_rollback(client, negocio, dueno, sql, monkeypatch):
+    """Si falla el commit, el catálogo debe conservar los valores anteriores."""
+    import routers.panel as panel
+
+    antes = sql("SELECT nombre, precio, duracion_min, activo FROM servicios WHERE id = %s",
+                (negocio["corte"],), uno=True)
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def start_transaction(self, *args, **kwargs):
+            return self.real.start_transaction(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.put(
+        f"/panel/servicios/{negocio['corte']}",
+        headers=dueno["headers"],
+        json={"nombre": "Cambio no persistente", "precio": 999, "duracion_min": 60, "activo": False},
+    )
+
+    despues = sql("SELECT nombre, precio, duracion_min, activo FROM servicios WHERE id = %s",
+                  (negocio["corte"],), uno=True)
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert despues == antes
+
+
 def test_no_se_marca_completada_ni_no_llego_en_cita_futura(client, negocio, dueno, fecha_futura, sql):
     id_cita = _id_cita(sql, _agendar(client, negocio, fecha_futura, "13:00")["token"])
     for estado in ("no_llego", "completada"):
