@@ -220,9 +220,11 @@ def info_negocio(request: Request, slug: str):
         cursor.execute("""
             SELECT ps.prestador_id, ps.servicio_id
             FROM prestador_servicios ps
-            JOIN prestadores p ON p.id = ps.prestador_id
-            JOIN servicios s ON s.id = ps.servicio_id
-            WHERE p.negocio_id = %s AND p.activo = 1 AND s.activo = 1
+            JOIN prestadores p
+              ON p.id = ps.prestador_id AND p.negocio_id = ps.negocio_id
+            JOIN servicios s
+              ON s.id = ps.servicio_id AND s.negocio_id = ps.negocio_id
+            WHERE ps.negocio_id = %s AND p.activo = 1 AND s.activo = 1
         """, (negocio['id'],))
         hace = {}
         for fila in cursor.fetchall():
