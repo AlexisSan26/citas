@@ -14,7 +14,7 @@ import os
 import json
 import logging
 from pywebpush import webpush, WebPushException
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from disponibilidad import ahora_mx
 
 logger = logging.getLogger(__name__)
@@ -95,9 +95,7 @@ def _suscripciones(negocio_id: int) -> list:
                        (negocio_id,))
         return cursor.fetchall()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 def _borrar_suscripciones(ids: list):
@@ -109,9 +107,7 @@ def _borrar_suscripciones(ids: list):
         cursor.execute(f"DELETE FROM push_suscripciones WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
         conexion.commit()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
