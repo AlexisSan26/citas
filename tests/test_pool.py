@@ -152,3 +152,38 @@ def test_salud_devuelve_503_si_mysql_no_responde(client, monkeypatch):
 
     assert respuesta.status_code == 503
     assert respuesta.json()["detail"] == "Servicio temporalmente no disponible"
+
+
+def test_salud_devuelve_conexion_al_pool_si_falla_cierre_cursor(client, monkeypatch, caplog):
+    import logging
+    import main
+
+    class CursorFalla:
+        def execute(self, query):
+            assert query == "SELECT 1"
+
+        def fetchone(self):
+            return (1,)
+
+        def close(self):
+            raise RuntimeError("fallo simulado al cerrar cursor")
+
+    class ConexionFalsa:
+        devuelta = False
+
+        def cursor(self):
+            return CursorFalla()
+
+        def close(self):
+            self.devuelta = True
+
+    conexion = ConexionFalsa()
+    monkeypatch.setattr(main, "conectar_bd", lambda: conexion)
+
+    with caplog.at_level(logging.ERROR, logger="salud"):
+        respuesta = client.get("/salud")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"estado": "ok"}
+    assert conexion.devuelta is True
+    assert "No se pudo cerrar el cursor" in caplog.text
