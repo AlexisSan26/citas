@@ -23,16 +23,16 @@
 
 ## Pendientes antes de comercialización
 
-1. Auditar todos los endpoints con pruebas de acceso cruzado por negocio, incluidos nuevos recursos de variantes y extras.
-2. Añadir integridad compuesta para negocio/servicio/prestador/cita y revisar las restricciones existentes antes de migrar.
-3. Decodificar y normalizar imágenes; imponer límites de dimensiones y número de píxeles.
+1. Completar la matriz de pruebas de acceso cruzado por negocio para todos los endpoints, incluidos variantes y extras; las FK compuestas y las validaciones existentes reducen el riesgo, pero no sustituyen la cobertura endpoint por endpoint.
+2. Mantener seguimiento de la integridad compuesta ya incorporada en la migración 008 y aplicada manualmente en Aiven; revisar cualquier relación nueva antes de comercializar.
+3. La carga de imágenes ya decodifica y normaliza con Pillow, limita dimensiones/píxeles y elimina metadatos; mantener pruebas de regresión y revisar límites según uso real.
 4. Evaluar CSP, HSTS, frame-ancestors y políticas compatibles con Google Identity, fuentes externas y Pages.
 5. Medir el pool por worker y limitar conexiones totales frente a la cuota real de Aiven.
 6. Decidir límites distribuidos de rate limiting según el número de instancias y el proxy de confianza.
 7. Definir política de expiración, renovación y cierre de sesiones.
 8. Revisar la protección de endpoints públicos contra abuso y automatización.
-9. Probar concurrencia de reserva/reprogramación/edición de horario con MySQL 8 real de test.
-10. Probar respaldos y restauración fuera de producción.
+9. Ampliar pruebas de concurrencia a operaciones combinadas del panel, cambios de catálogo, fallos y deadlocks; CI ya ejecuta pruebas de concurrencia de reservas, cancelación, reprogramación, horarios, prestadores y catálogo sobre MySQL 8.
+10. Confirmar configuración/retención de respaldos de Aiven y ejecutar una restauración controlada en una instancia aislada; ambos puntos siguen sin evidencia.
 
 ## Reglas de operación
 
@@ -64,7 +64,8 @@ No reutilizar `SECRET_KEY`, no poner el valor en el frontend ni en GitHub. Sin e
 variable, las solicitudes de cotización devuelven 503; las reservas antiguas sin extras
 siguen usando el flujo compatible.
 
-Antes de publicar esta versión, ejecutar manualmente en Aiven y en horario de mantenimiento
-`db/migraciones/009_servicios_variantes_extras.sql` después de las migraciones 001-008.
-La migración no forma parte de este commit como ejecución automática y no se ha aplicado
-a la base de producción.
+**Estado comunicado por el usuario (22-dic-2026):** las migraciones 008 y 009 ya fueron
+aplicadas manualmente en Aiven; `COTIZACION_SECRET` fue configurada en Render y el
+usuario confirmó un despliegue correcto y una reserva de prueba funcional. No volver a
+ejecutar estas migraciones en producción. Para nuevas instalaciones, aplicar las
+migraciones en orden y validar las precondiciones antes de cada ejecución.
