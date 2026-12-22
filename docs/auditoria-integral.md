@@ -1197,3 +1197,12 @@ La extracción conserva los estilos y reglas visuales existentes; no cambia la l
 ### Estado CSP
 
 Las páginas HTML auditadas ya no necesitan unsafe-inline en style-src por sus bloques o atributos de estilo. Esto no significa que CSP esté lista: todavía se debe revisar la totalidad de los recursos externos, imágenes, fuentes, conexiones, frames, worker y recursos dinámicos; y validar el comportamiento real con Google, PWA, panel, reserva y API. No se cambió web/_headers, Cloudflare, Render ni ninguna cabecera de producción.
+
+
+## 49. Segunda pasada global de eventos y orígenes externos
+
+Se volvió a revisar el conjunto de 29 módulos JavaScript de web/js. La búsqueda estática de atributos on* en plantillas y asignaciones .onclick/.onchange/.oninput/.onsubmit no encontró coincidencias en los módulos inspeccionados. En apariencia.js permanecen img.onload e img.onerror asignados mediante JavaScript; no son atributos de evento HTML ni necesitan unsafe-inline. Esta revisión de patrones no sustituye pruebas reales de navegador.
+
+En las cinco páginas HTML principales se identificaron estos hosts externos: Google Fonts (fonts.googleapis.com y fonts.gstatic.com), jsDelivr (cdn.jsdelivr.net), Google Identity Services (accounts.google.com) y cdnjs (cdnjs.cloudflare.com). Los recursos de CSS revisados no contienen url() externas. La API de producción usa agenda-ya-api-epsh.onrender.com; el tratamiento de imágenes dinámicas también requiere considerar el origen de la API y blob: para previsualizaciones locales.
+
+No se debe permitir cada host en todas las directivas: se debe asignar por tipo de recurso. La política candidata necesita revisar script-src, style-src, font-src, connect-src, img-src, frame-src, worker-src y manifest-src. CSP report-only sigue pendiente de un destino de reporte verificable y de una prueba de extremo a extremo de Google, PWA, panel, cita y API. No se activó CSP/HSTS ni se modificó infraestructura.
