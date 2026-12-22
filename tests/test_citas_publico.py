@@ -580,7 +580,7 @@ def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
             return None
         except mysql.connector.Error as exc:
             conexion.rollback()
-            return exc.errno
+            return (exc.errno, str(exc), type(exc).__name__)
         finally:
             cursor.close()
             conexion.close()
@@ -590,7 +590,7 @@ def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
         b = executor.submit(transaccion, segundo, primero)
         resultados = [a.result(timeout=10), b.result(timeout=10)]
 
-    assert resultados.count(1213) == 1, resultados
+    assert sum(isinstance(r, tuple) and r[0] == 1213 for r in resultados) == 1, resultados
     assert resultados.count(None) == 1, resultados
 
 
