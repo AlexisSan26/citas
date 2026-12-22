@@ -126,3 +126,10 @@ La clave de limitación se obtiene de la IP que recibe ASGI mediante request.cli
 ## Revisión de claims JWT y permisos
 
 La autorización toma el rol efectivo de la base de datos y comprueba en cada petición que el id_negocio del token coincide con el del usuario. Los claims rol e id_negocio no deben ser fuentes autónomas de autorización. Se añadieron pruebas que alteran un JWT válido firmado para intentar elevar un dueño a admin y para cambiarlo a otro negocio; ambas solicitudes deben rechazarse. La validación CI de esas pruebas se debe comprobar antes de integrar.
+
+
+## Cabeceras de seguridad de la API
+
+La API FastAPI agrega a las respuestas normales y de error: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Se añadieron pruebas para verificar que las cabeceras aparezcan tanto en una respuesta 200 como en un 404.
+
+No se agregó HSTS desde la aplicación ni CSP global: HSTS debe establecerse en la capa HTTPS una vez verificado el comportamiento de todos los dominios y subdominios; CSP requiere separar la API JSON del frontend y validar los recursos que carga Cloudflare Pages. Las páginas estáticas conservan su archivo `web/_headers`.
