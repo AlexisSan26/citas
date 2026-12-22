@@ -579,3 +579,40 @@ También se añadió una prueba de preflight CORS que comprueba dos escenarios: 
 **Verificación CI:** el commit `56e7f50e7256b1fb2401e1a6efa9a1073734a355`, run `51065466309`, completó instalación, validación de sintaxis JavaScript, carga del esquema MySQL y **151 pruebas aprobadas**, con 2 advertencias de dependencias/deprecaciones. También terminaron correctamente los runs `51065348471`, `51065373415` y `51065406652`, correspondientes a los cambios de middleware, prueba de cabeceras y documentación.
 
 **Alcance pendiente:** no se configuraron CSP ni HSTS; tampoco se verificó desde un navegador externo la política efectiva de todos los dominios, subdominios y Pages Functions. La matriz dinámica de autorización por endpoint y el aislamiento multi-tenant exhaustivo siguen abiertos. No se accedió a Aiven ni se modificó Render/Cloudflare.
+
+
+## 29. Vigésima segunda iteración: protección de enlaces bearer de cita
+
+Se revisó el ciclo público de los tokens de cita. Cada token se genera con
+`secrets.token_hex(16)`: 128 bits aleatorios, codificados en 32 caracteres
+hexadecimales. La API valida el formato, consulta la cita por token y no devuelve
+el teléfono del cliente. Las respuestas de `/cita/{token}` ya llevan
+`Cache-Control: no-store, private`, `Pragma: no-cache`,
+`Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex, nofollow, noarchive`.
+
+La inspección del frontend encontró que el enlace del cliente transporta el token
+en el parámetro `?t=`. La página estática aplicaba `strict-origin-when-cross-origin`,
+que permite enviar la URL completa como Referer en solicitudes del mismo origen.
+Se añadió `<meta name="referrer" content="no-referrer">` a `web/cita.html`
+y una prueba estática en `tests/test_pool.py` para impedir que se retire esa
+protección accidentalmente.
+
+**Verificación:** los commits `a9c3f73` (protección HTML) y `2aa3b32`
+(prueba) dispararon los runs `51069037107` y `51069046487`. Ambos quedaron
+en cola al registrar esta actualización; no se declara todavía aprobada la suite.
+
+**Riesgos y decisiones pendientes:**
+- El token sigue siendo una credencial bearer: quien tenga el enlace puede consultar
+  datos de la cita y, mientras siga activa y no haya comenzado, cancelarla o reprogramarla.
+- No existe expiración ni revocación independiente del token en el esquema actual.
+  Los enlaces de citas pasadas/canceladas pueden seguir consultando su información
+  mediante `GET /cita/{token}`; el frontend solo deja de mostrarlos en «Mis citas».
+- El token permanece en la ruta de las solicitudes API y en el query string de la
+  página. La política no-referrer reduce su propagación como encabezado, pero no
+  elimina su presencia de URLs, historial del navegador ni posibles logs de acceso.
+- No se añadió una expiración arbitraria: definir cuánto tiempo debe conservarse el
+  acceso posterior a una cita y cómo revocar enlaces requiere una política de producto
+  y privacidad. Evaluar un mecanismo de revocación/rotación y minimización de logs
+  antes de comercialización.
+
+No se ejecutaron migraciones ni se modificó Aiven, Render o Cloudflare.
