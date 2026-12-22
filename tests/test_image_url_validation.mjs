@@ -8,10 +8,10 @@ const social = readFileSync("functions/[slug].js", "utf8");
 
 function extraerFuncion(origen, inicio, fin) {
     const a = origen.indexOf(inicio);
-    const b = origen.indexOf(fin, a);
+    const b = fin ? origen.indexOf(fin, a) : origen.length;
     assert.notEqual(a, -1, `No se encontró ${inicio}`);
-    assert.notEqual(b, -1, `No se encontró ${fin}`);
-    return origen.slice(a, b);
+    if (fin) assert.notEqual(b, -1, `No se encontró ${fin}`);
+    return origen.slice(a, b).replace(/^export\\s+/, "");
 }
 
 const api = "https://agenda-ya-api-epsh.onrender.com";
