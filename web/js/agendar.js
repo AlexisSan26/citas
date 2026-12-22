@@ -6,6 +6,22 @@ let _horasCitaReq = 0;
 
 const _campo = id => document.getElementById(id);
 
+document.addEventListener("click", event => {
+    const boton = event.target.closest("[data-accion]");
+    if (!boton) return;
+    switch (boton.dataset.accion) {
+        case "elegir-servicio-cita":
+            elegirServicioCita(boton.dataset.id);
+            break;
+        case "elegir-prestador-cita":
+            elegirPrestadorCita(boton.dataset.id);
+            break;
+        case "elegir-hora-cita":
+            elegirHoraCita(boton.dataset.hora);
+            break;
+    }
+});
+
 function _prepararVentana(titulo, fecha) {
     _campo("cit-titulo").textContent = titulo;
     _campo("cit-datos").classList.toggle("oculto", !!_citaMover);
@@ -59,16 +75,16 @@ function abrirMoverCita(id) {
 }
 
 // Los campos ocultos (cit-servicio, cit-prestador, cit-hora) guardan lo que se tocó.
-function _htmlFichas(lista, elegido, funcion) {
+function _htmlFichas(lista, elegido, accion) {
     return lista.map(([valor, texto, detalle]) => `
         <button type="button" class="ficha ${String(valor) === String(elegido) ? "activo" : ""}" aria-pressed="${String(valor) === String(elegido)}"
-                onclick="${funcion}('${valor}')">${esc(texto)}${detalle ? `<small>${esc(detalle)}</small>` : ""}</button>`).join("");
+                data-accion="${accion}" data-id="${esc(valor)}">${esc(texto)}${detalle ? `<small>${esc(detalle)}</small>` : ""}</button>`).join("");
 }
 
 function _pintarServiciosCita() {
     _campo("cit-servicios").innerHTML = _htmlFichas(
         _srvCita.map(s => [s.id, s.nombre, `${s.duracion_min} min · ${dinero(s.precio)}`]),
-        _campo("cit-servicio").value, "elegirServicioCita");
+        _campo("cit-servicio").value, "elegir-servicio-cita");
 }
 
 function elegirServicioCita(id) {
@@ -94,7 +110,7 @@ function llenarPrestadoresCita() {
 
 function _pintarPrestadoresCita(quienes) {
     _campo("cit-prestadores").innerHTML = quienes.length
-        ? _htmlFichas(quienes.map(p => [p.id, p.nombre]), _campo("cit-prestador").value, "elegirPrestadorCita")
+        ? _htmlFichas(quienes.map(p => [p.id, p.nombre]), _campo("cit-prestador").value, "elegir-prestador-cita")
         : '<div class="small text-muted">Nadie tiene asignado este servicio. Revísalo en «Mi equipo».</div>';
 }
 
@@ -117,16 +133,16 @@ function elegirDiaCita(fecha) {
 function _pintarHorasCita(horas) {
     const elegida = _campo("cit-hora").value;
     _campo("cit-horas").innerHTML = horas.map(h => `
-        <button type="button" class="ficha ${h === elegida ? "activo" : ""}" aria-pressed="${h === elegida}" data-hora="${h}"
-                onclick="elegirHoraCita(this)">${_hora12Cita(h)}</button>`).join("");
+        <button type="button" class="ficha ${h === elegida ? "activo" : ""}" aria-pressed="${h === elegida}" data-accion="elegir-hora-cita" data-hora="${h}">${_hora12Cita(h)}</button>`).join("");
 }
 
-function elegirHoraCita(boton) {
-    _campo("cit-hora").value = boton.dataset.hora;
+function elegirHoraCita(hora) {
+    _campo("cit-hora").value = hora;
     _campo("cit-msg").textContent = "";
-    _campo("cit-horas").querySelectorAll(".ficha").forEach(b => {
-        b.classList.toggle("activo", b === boton);
-        b.setAttribute("aria-pressed", b === boton);
+    _campo("cit-horas").querySelectorAll("[data-accion='elegir-hora-cita']").forEach(b => {
+        const seleccionada = b.dataset.hora === hora;
+        b.classList.toggle("activo", seleccionada);
+        b.setAttribute("aria-pressed", String(seleccionada));
     });
 }
 
