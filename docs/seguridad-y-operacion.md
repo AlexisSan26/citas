@@ -69,3 +69,14 @@ aplicadas manualmente en Aiven; `COTIZACION_SECRET` fue configurada en Render y 
 usuario confirmó un despliegue correcto y una reserva de prueba funcional. No volver a
 ejecutar estas migraciones en producción. Para nuevas instalaciones, aplicar las
 migraciones en orden y validar las precondiciones antes de cada ejecución.
+
+
+## Migración 010: WhatsApp único por negocio
+
+En la rama de auditoría se añadió `db/migraciones/010_whatsapp_unico_negocio.sql`.
+Cierra una carrera entre registros simultáneos: el backend ya comprobaba si un WhatsApp
+estaba ocupado, pero sin índice único MySQL no podía impedir dos altas concurrentes.
+
+Antes de ejecutar manualmente la migración, correr la consulta de prevalidación del
+archivo y resolver cualquier duplicado con una decisión explícita del propietario de
+los negocios. La migración **no está aplicada en Aiven** y no debe ejecutarse desde CI.
