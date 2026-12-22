@@ -23,7 +23,7 @@ function urlImagenNegocio(valor, api) {
         const imagen = new URL(valor, base);
         if (imagen.origin !== base.origin || imagen.protocol !== base.protocol
             || imagen.username || imagen.password || imagen.hash
-            || !/^\\/publico\\/[a-z0-9-]+\\/imagen\\/(logo|portada)$/i.test(imagen.pathname)) {
+            || !new RegExp("^/publico/[a-z0-9-]+/imagen/(logo|portada)$", "i").test(imagen.pathname)) {
             return null;
         }
         return imagen.href;
