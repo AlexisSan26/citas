@@ -480,3 +480,8 @@ Los HTML cargan recursos de fonts.googleapis.com, fonts.gstatic.com, cdn.jsdeliv
 La matriz CSP documentada en la sección 50 de `docs/auditoria-integral.md` distingue los orígenes por directiva. Los scripts locales y los recursos de Google Identity Services, jsDelivr y cdnjs se asignan a `script-src`; Google Fonts y jsDelivr a `style-src`; Google Fonts y jsDelivr a `font-src`; la API Render a `connect-src`; y el iframe local/GIS a `frame-src`. El service worker y el manifiesto son same-origin.
 
 No se habilita todavía una política: las URLs de imágenes HTTPS se aceptan actualmente de forma amplia, Google GIS requiere validación en navegador y no existe un endpoint CSP de reportes verificado. `style-src-attr 'unsafe-inline'` permanece como excepción temporal por Coloris y estilos dinámicos de apariencia. Se migraron los modales a clases CSS y se retiró un atributo style generado en el HTML de error de disponibilidad. No se modificó `web/_headers`, Cloudflare ni Render.
+
+
+### CSP específica por ruta
+
+La política debería evitar una excepción global de estilos: portada y privacidad pueden bloquear atributos inline; superadmin también puede hacerlo tras validar sus componentes; panel y cita pública mantienen una excepción temporal mientras dependan de Coloris y variables CSS dinámicas. Antes de codificar reglas por ruta en Cloudflare Pages se debe confirmar la resolución real de rutas limpias y Pages Functions.
