@@ -14,9 +14,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
-from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
-                    BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion,
-                    SuscripcionPush, EndpointPush, TelefonoBloqueado)
+from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
+                    ServicioExtraDatos, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
+                    Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
@@ -376,6 +376,123 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
             cursor.close()
         conexion.close()
 
+
+
+
+@router.post("/servicios/{id_servicio}/variantes")
+def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
+                            user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+                       (id_servicio, user.id_negocio))
+        padre = cursor.fetchone()
+        if not padre or padre["padre_id"] is not None:
+            raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        cursor.execute(
+            "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min, activo) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (user.id_negocio, id_servicio, datos.nombre.strip(), datos.precio,
+             datos.duracion_min, datos.activo))
+        conexion.commit()
+        return {"mensaje": "Variante creada", "id": cursor.lastrowid}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/servicios/variantes/{id_variante}")
+def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
+                                  user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
+            "WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
+            (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
+             id_variante, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Variante no encontrada")
+        conexion.commit()
+        return {"mensaje": "Variante actualizada"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/servicios/extras")
+def listar_extras_servicios(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT id, servicio_id, nombre, precio, duracion_min, activo, orden "
+            "FROM servicio_extras WHERE negocio_id = %s ORDER BY servicio_id, orden, nombre",
+            (user.id_negocio,))
+        return [{**e, "precio": float(e["precio"]), "activo": bool(e["activo"])} for e in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/servicios/{id_servicio}/extras")
+def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
+                         user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+                       (id_servicio, user.id_negocio))
+        servicio = cursor.fetchone()
+        if not servicio or servicio["padre_id"] is not None:
+            raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        cursor.execute(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min, activo) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (user.id_negocio, id_servicio, datos.nombre.strip(), datos.precio,
+             datos.duracion_min, datos.activo))
+        conexion.commit()
+        return {"mensaje": "Extra creado", "id": cursor.lastrowid}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/servicios/extras/{id_extra}")
+def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
+                               user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "UPDATE servicio_extras SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
+            "WHERE id = %s AND negocio_id = %s",
+            (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
+             id_extra, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Extra no encontrado")
+        conexion.commit()
+        return {"mensaje": "Extra actualizado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
 
 # ─── Prestadores ──────────────────────────────────────────────────────────────
 @router.get("/prestadores")
