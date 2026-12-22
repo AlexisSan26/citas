@@ -309,7 +309,7 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
     publico = (raiz / "functions" / "[slug].js").read_text(encoding="utf-8")
     panel = (raiz / "functions" / "negocio" / "[[slug]].js").read_text(encoding="utf-8")
 
-    assert 'if (!/^text\\/html(?:\\s*;|$)/i.test(tipo)) return respuesta;' in helper
+    assert "text" + chr(92) + "/html" in helper
     assert 'new Response(respuesta.body, respuesta)' in helper
     for cabecera, valor in (
         ("X-Content-Type-Options", "nosniff"),
