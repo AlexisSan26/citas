@@ -318,6 +318,29 @@ def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: in
                      extras_ids: list[int] | None = None, bloquear: bool = False) -> dict:
     """Valida servicio/variante y extras del mismo negocio; calcula precio y duración en servidor."""
     extras_ids = sorted(set(extras_ids or []))
+    if bloquear:
+        # Orden global de candados: prestador -> familia de servicios -> extras.
+        cursor.execute(
+            "SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s FOR UPDATE",
+            (prestador_id, id_negocio)
+        )
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+        cursor.execute(
+            "SELECT padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+            (servicio_id, id_negocio)
+        )
+        fila_servicio = cursor.fetchone()
+        if not fila_servicio:
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+        raiz_id_bloqueo = int(fila_servicio["padre_id"] or servicio_id)
+        cursor.execute(
+            "SELECT id FROM servicios WHERE negocio_id = %s AND (id = %s OR padre_id = %s) "
+            "ORDER BY id FOR UPDATE",
+            (id_negocio, raiz_id_bloqueo, raiz_id_bloqueo)
+        )
+        cursor.fetchall()
+
     sql = """
         SELECT s.id, s.negocio_id, s.padre_id, s.nombre, s.precio, s.duracion_min
         FROM servicios s
@@ -330,8 +353,6 @@ def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: in
               WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
           ))
     """
-    if bloquear:
-        sql += " FOR UPDATE OF p"
     cursor.execute(sql, (prestador_id, servicio_id, id_negocio))
     servicio = cursor.fetchone()
     if not servicio:
