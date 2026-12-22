@@ -19,6 +19,9 @@ document.addEventListener("click", event => {
         case "elegir-hora-cita":
             elegirHoraCita(boton.dataset.hora);
             break;
+        case "elegirDiaCita":
+            if (/^\d{4}-\d{2}-\d{2}$/.test(boton.dataset.fecha)) elegirDiaCita(boton.dataset.fecha);
+            break;
     }
 });
 
