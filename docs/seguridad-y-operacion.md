@@ -403,3 +403,12 @@ La versión fijada por el proyecto es `mysql-connector-python==9.6.0`. En esta v
 Esto representa un riesgo condicionado si el reset falla sin que el socket aparezca desconectado: no se puede asumir que toda sesión se haya limpiado correctamente. Mantener liberación explícita de bloqueos consultivos, evitar estado de sesión entre peticiones y registrar errores de limpieza. No parchear métodos privados ni sustituir el pool sin reproducir el escenario y probar una solución aislada.
 
 Un error durante `commit()` también puede dejar incierto el resultado: MySQL pudo confirmar aunque la aplicación perdiera la respuesta. No reintentar escrituras automáticamente. Antes se necesita idempotencia persistida o reconciliación del estado. No se han ejecutado pruebas de fallo real contra Aiven; las pruebas de reset, desconexión, deadlock y timeout deben limitarse a MySQL local/CI aislado.
+
+
+## Deadlocks y lock wait timeouts
+
+Los errores MySQL 1213 (deadlock) y 1205 (lock wait timeout) se clasifican como contención temporal en las rutas transaccionales públicas y del panel. La aplicación intenta rollback y responde HTTP 503 con `Retry-After: 2`. Otros errores mantienen su tratamiento habitual.
+
+No se reintentan automáticamente reservas, cancelaciones, reprogramaciones ni escrituras de catálogo. El cliente puede decidir repetir la solicitud después de recibir el 503. Si la conexión falla durante `commit()`, el resultado puede ser incierto y no debe tratarse como un deadlock confirmado.
+
+La clasificación cuenta con prueba unitaria; la inducción de deadlocks/timeout reales y las pruebas de extremo a extremo permanecen pendientes y deben hacerse en MySQL local o CI aislado, nunca contra Aiven compartido.
