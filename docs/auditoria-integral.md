@@ -1510,3 +1510,14 @@ La verificación de Google distingue ahora credenciales inválidas de una indisp
 Este cambio evita presentar una caída temporal de Google como credencial incorrecta o como error 500 no controlado. No se reintenta automáticamente la verificación ni se crea una cuenta cuando Google no pudo validar la credencial.
 
 **Pendientes del flujo de alta autónoma:** el checkbox de aviso de privacidad sigue siendo una validación exclusivamente de navegador y no se persiste evidencia/versión de aceptación en el servidor. La apertura pública del registro permanece bloqueada hasta que se publique el aviso definitivo, se decida qué evidencia conservar y se implemente su validación del lado servidor. No se inventó texto legal ni se agregó una migración sin esa decisión. La revisión de vinculación Google/correo y el registro autónomo continúa hasta completar la matriz de casos y las pruebas de concurrencia/duplicidad.
+
+
+## Vinculación inicial de Google: protección ante carreras concurrentes
+
+La vinculación por correo se realizaba mediante una lectura de usuario sin Google asociado seguida de un UPDATE por id. Aunque google_sub tiene índice único, este no evita que dos solicitudes con identidades distintas compitan por actualizar la misma fila; el segundo UPDATE podía reemplazar el primer identificador si ambas habían leído previamente la fila sin vínculo.
+
+La actualización ahora es condicional: solo modifica la fila si google_sub IS NULL, el usuario sigue activo y conserva el rol de dueño. Si no modifica exactamente una fila, la solicitud vuelve a consultar por el sub que acaba de verificar; únicamente puede continuar si esa misma identidad es la que quedó asociada. Así una solicitud perdedora no recibe un JWT ni puede sustituir el vínculo.
+
+Se agregó una prueba concurrente con dos credenciales verificadas para el mismo correo: exactamente una debe iniciar sesión (200), la otra debe ser rechazada (404), y la base debe conservar uno de los dos sub sin quedar sobrescrito por una segunda respuesta exitosa. La prueba usa el MySQL aislado de CI; no consulta ni modifica Aiven.
+
+Alcance: esta corrección cubre la carrera de la primera vinculación por correo. No resuelve el pendiente de evidencia de aceptación del aviso de privacidad para el registro autónomo, ni sustituye las pruebas de proveedor Google real y navegador.
