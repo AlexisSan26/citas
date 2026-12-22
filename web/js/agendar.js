@@ -23,7 +23,13 @@ function _prepararVentana(titulo, fecha) {
 async function abrirNuevaCita() {
     try {
         const [servicios, prestadores] = await Promise.all([api("/panel/servicios"), api("/panel/prestadores")]);
-        _srvCita = servicios.filter(s => s.activo);
+        // Si un servicio principal tiene variantes activas, solo se pueden
+        // seleccionar sus variantes; el servicio padre es una categoría.
+        const padresConVariantes = new Set(
+            servicios.filter(s => s.activo && s.padre_id !== null).map(s => s.padre_id)
+        );
+        _srvCita = servicios.filter(s => s.activo &&
+            !(s.padre_id === null && padresConVariantes.has(s.id)));
         _prestCita = prestadores.filter(p => p.activo);
     } catch (e) {
         mostrarToast(e.message, true);
@@ -65,7 +71,10 @@ function elegirServicioCita(id) {
 
 function llenarPrestadoresCita() {
     const servicio = Number(_campo("cit-servicio").value);
-    const quienes = _prestCita.filter(p => p.servicio_ids.includes(servicio));
+    const seleccionado = _srvCita.find(s => s.id === servicio);
+    const raiz = seleccionado?.padre_id || servicio;
+    const quienes = _prestCita.filter(p =>
+        p.servicio_ids.includes(servicio) || p.servicio_ids.includes(raiz));
     if (!quienes.some(p => String(p.id) === _campo("cit-prestador").value)) _campo("cit-prestador").value = quienes.length ? quienes[0].id : "";
     _pintarPrestadoresCita(quienes);
     cargarHorasCita();
