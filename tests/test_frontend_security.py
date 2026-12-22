@@ -269,3 +269,33 @@ def test_html_publico_no_contiene_estilos_inline():
 
     assert 'href="/css/landing.css"' in (web / "index.html").read_text(encoding="utf-8")
     assert 'href="/css/privacidad.css"' in (web / "privacidad.html").read_text(encoding="utf-8")
+
+
+def test_frontend_no_genera_atributos_style_en_html_dinamico():
+    raiz = Path(__file__).resolve().parents[1]
+    js = raiz / "web" / "js"
+    for archivo in js.glob("*.js"):
+        contenido = archivo.read_text(encoding="utf-8")
+        assert not re.search(r'\\bstyle\\s*=\\s*["\\']', contenido, flags=re.IGNORECASE), archivo.name
+
+    confirmar = (js / "cita-confirmar.js").read_text(encoding="utf-8")
+    cita_css = (raiz / "web" / "css" / "cita.css").read_text(encoding="utf-8")
+    assert 'class="error error-horas"' in confirmar
+    assert ".error-horas { grid-column: 1 / -1; }" in cita_css
+
+
+def test_modales_no_manipulan_el_atributo_style_desde_javascript():
+    raiz = Path(__file__).resolve().parents[1]
+    web = raiz / "web"
+    auth = (web / "js" / "auth.js").read_text(encoding="utf-8")
+    admin = (web / "js" / "admin.js").read_text(encoding="utf-8")
+    agenda = (web / "js" / "agenda.js").read_text(encoding="utf-8")
+    css = (web / "css" / "panel.css").read_text(encoding="utf-8")
+
+    assert 'classList.add("abierto")' in auth
+    assert 'classList.remove("abierto")' in auth
+    assert 'classList.add("abierto")' in admin
+    assert 'classList.remove("abierto")' in admin
+    assert 'classList.contains("abierto")' in agenda
+    assert ".modal-fondo.abierto { display: flex; }" in css
+    assert ".style.display" not in auth + admin + agenda
