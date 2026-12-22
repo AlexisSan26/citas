@@ -12,7 +12,7 @@ def admin(client, crear_usuario):
 
 def _alta(**cambios):
     i = next(_n)
-    datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": "2281234567",
+    datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
              "email": f"Lola{i}@Test.local", "password": "secreta123", "vence_el": None}
     return {**datos, **cambios}
 
@@ -62,6 +62,12 @@ def test_alta_repetida_no_deja_nada_a_medias(client, admin, sql):
 @pytest.mark.parametrize("cambios", [{"slug": "negocio"}, {"slug": "admin"}, {"slug": "el filo"},
                                      {"slug": "uñas"}, {"email": "sin-arroba"}, {"password": "123"},
                                      {"password": "1234567"}])
+
+def test_alta_repetida_no_permite_whatsapp(client, admin):
+    n = _crear(client, admin)
+    respuesta = client.post("/admin/negocios", json=_alta(whatsapp=n["whatsapp"]), headers=admin)
+    assert respuesta.status_code == 409, respuesta.text
+
 def test_alta_con_datos_invalidos(client, admin, cambios):
     assert client.post("/admin/negocios", json=_alta(**cambios), headers=admin).status_code == 422
 
