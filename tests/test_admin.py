@@ -122,6 +122,81 @@ def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql):
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,)) == []
 
 
+
+def test_restablecer_password_revierte_hash_sesion_y_push_si_falla_limpieza(
+        client, admin, sql, monkeypatch):
+    from routers import admin as admin_router
+
+    n = _crear(client, admin)
+    sesion = _sesion(client, n)
+    dueno = sql(
+        "SELECT id, password_hash, token_version FROM usuarios WHERE negocio_id = %s AND rol = 'dueno'",
+        (n["id"],), uno=True,
+    )
+    endpoint = f"https://fcm.googleapis.com/fcm/send/rollback-reset-{n['id']}"
+    sql(
+        """INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+           VALUES (%s, %s, %s, 'x', 'y')""",
+        (n["id"], dueno["id"], endpoint),
+    )
+
+    conectar_real = admin_router.conectar_bd
+    rollbacks = []
+
+    class CursorFallaLimpieza:
+        def __init__(self, cursor):
+            self.cursor_real = cursor
+
+        def execute(self, query, params=None):
+            if query.strip().upper().startswith("DELETE FROM PUSH_SUSCRIPCIONES"):
+                raise RuntimeError("fallo inducido al limpiar push")
+            return self.cursor_real.execute(query, params or ())
+
+        def __getattr__(self, nombre):
+            return getattr(self.cursor_real, nombre)
+
+    class ConexionFallaLimpieza:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return CursorFallaLimpieza(self.real.cursor(*args, **kwargs))
+
+        def commit(self):
+            return self.real.commit()
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(admin_router, "conectar_bd", ConexionFallaLimpieza)
+        respuesta = client.put(
+            f"/admin/negocios/{n['id']}/password",
+            json={"password": "nueva456"},
+            headers=admin,
+        )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    actual = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id"],), uno=True,
+    )
+    assert actual["password_hash"] == dueno["password_hash"]
+    assert actual["token_version"] == dueno["token_version"]
+    assert sql(
+        "SELECT id FROM push_suscripciones WHERE endpoint = %s",
+        (endpoint,), uno=True,
+    ) is not None
+    assert client.get("/panel/agenda", headers=sesion).status_code == 200
+    assert _login(client, n).status_code == 200
+    assert _login(client, n, "nueva456").status_code == 401
+
+
 def test_negocio_inexistente(client, admin):
     assert client.put("/admin/negocios/999999/activo", json={"activo": True}, headers=admin).status_code == 404
 
