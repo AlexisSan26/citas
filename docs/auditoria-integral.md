@@ -1254,3 +1254,15 @@ Persisten asignaciones de estilo para las variables CSS de la apariencia por neg
 6. Evaluar SRI para los recursos CDN versionados y confirmar que las versiones y hashes coincidan antes de añadir integrity.
 
 No se cambió `web/_headers`, CSP/HSTS, Cloudflare, Render, Aiven ni `main`. La matriz no debe copiarse a producción como política final sin completar estos bloqueadores.
+
+
+### Aplicación por ruta: reducir excepciones
+
+La política final debería ser específica por página, no una excepción global:
+
+- `/` y `/privacidad`: sin estilos inline ni `style-src-attr 'unsafe-inline'`; sus hojas CSS son locales y la portada carga Google Fonts.
+- `/admin`: sin `style-src-attr 'unsafe-inline'` una vez comprobado que el catálogo y horarios de superadmin no generan estilos inline; los modales ya usan clases.
+- `/negocio`: requiere todavía evaluar `style-src-attr` por Coloris y los controles de color.
+- `/<slug>` y `cita.html`: requieren todavía evaluar `style-src-attr` por las variables CSS de apariencia dinámica que aplica `cita.js`.
+
+Cloudflare Pages `_headers` permite asociar reglas a patrones de ruta, pero antes de escribirlas hay que confirmar cómo las Functions/rewrites resuelven las rutas limpias (`/negocio`, `/admin`, `/<slug>`) y que las reglas no colisionen. No se cambia el archivo `_headers` en esta etapa.
