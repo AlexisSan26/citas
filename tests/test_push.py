@@ -66,6 +66,19 @@ def test_un_dueno_no_quita_avisos_de_otro_negocio(client, dueno, crear_negocio, 
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
 
 
+def test_un_dueno_no_puede_reclamar_endpoint_push_de_otro_negocio(
+        client, negocio, dueno, crear_negocio, crear_usuario, sql):
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    otro_negocio = crear_negocio()
+    otro_dueno = crear_usuario(otro_negocio["id"])
+    respuesta = _suscribir(client, otro_dueno["headers"])
+    assert respuesta.status_code == 409
+    fila = sql("SELECT negocio_id, usuario_id FROM push_suscripciones WHERE endpoint = %s",
+               (ENDPOINT,), uno=True)
+    assert fila["negocio_id"] == negocio["id"]
+    assert fila["usuario_id"] == dueno["id_usuario"]
+
+
 def test_agendar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activo, sql):
     _suscribir(client, dueno["headers"])
     assert _cita_publica(client, negocio, fecha_futura).status_code == 200
