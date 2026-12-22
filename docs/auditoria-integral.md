@@ -1476,4 +1476,4 @@ Se añadió una prueba de regresión con dos usuarios dueños del mismo negocio:
 
 ### Alcance y validación
 
-Cambio aplicado únicamente en `routers/panel.py` y `tests/test_push.py`, en la rama de auditoría. Pendiente consultar CI de estos commits. No se tocó Aiven, Render, Cloudflare ni `main`. La prueba automatizada no sustituye la comprobación manual del ciclo activar/desactivar/cerrar sesión en navegadores reales.
+Cambio aplicado únicamente en `routers/panel.py` y `tests/test_push.py`, en la rama de auditoría. CI `51108153341` terminó `success`: validación JavaScript, pruebas Node, carga del esquema MySQL y `pytest` completados. No se tocó Aiven, Render, Cloudflare ni `main`. La prueba automatizada no sustituye la comprobación manual del ciclo activar/desactivar/cerrar sesión en navegadores reales.
