@@ -505,3 +505,18 @@ Commits:
 - `2f1c4bc`: prueba de rollback inducido al actualizar servicio.
 
 **Verificación pendiente:** no hay ejecución CI confirmada para el HEAD actual.
+
+## 23. Decimosexta iteración: límites de catálogo y capacidad del precio histórico
+
+La revisión de los tipos SQL frente a los modelos Pydantic encontró una diferencia: la API validaba precios y duraciones, pero MySQL no imponía los mismos límites para servicios y variantes. Además, citas.precio era nullable y DECIMAL(8,2), aunque un paquete puede contener un servicio y hasta 20 extras. Con el máximo permitido por los modelos, el total teórico es 2,099,979.00, superior a la capacidad de DECIMAL(8,2) (999,999.99). Una combinación válida podía fallar al guardar la cita.
+
+Cambios en la rama:
+- Se añadió 012_integridad_precios_y_duraciones.sql con prevalidaciones obligatorias.
+- Se agregan restricciones SQL para que servicios/variantes y extras respeten los mismos rangos de precio y duración que sus modelos.
+- citas.precio pasa a DECIMAL(10,2) NOT NULL y se protege contra importes negativos.
+- Los snapshots de extras conservan restricciones coherentes con los valores que acepta el catálogo.
+- Se añadieron pruebas que intentan escribir valores inválidos directamente en MySQL y comprueban que un precio de paquete superior a 999,999.99 se puede almacenar, mientras NULL y negativos se rechazan.
+
+**Migración 012:** todavía no se ha ejecutado en ninguna base del usuario. Antes de aplicarla, ejecutar todas las consultas de prevalidación del archivo y resolver manualmente cualquier fila conflictiva. Aplicarla primero en el MySQL local, cargar de nuevo el esquema de pruebas y ejecutar la suite. Solo después de validar el resultado local se podrá considerar su aplicación manual en Aiven. No se ha consultado ni modificado Aiven.
+
+**Verificación CI:** pendiente para el commit que incorpora migración y pruebas. La auditoría continúa abierta; esta corrección no demuestra por sí sola que no existan otros problemas de integridad o concurrencia.
