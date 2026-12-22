@@ -1265,4 +1265,27 @@ La política final debería ser específica por página, no una excepción globa
 - `/negocio`: requiere todavía evaluar `style-src-attr` por Coloris y los controles de color.
 - `/<slug>` y `cita.html`: requieren todavía evaluar `style-src-attr` por las variables CSS de apariencia dinámica que aplica `cita.js`.
 
-Cloudflare Pages `_headers` permite asociar reglas a patrones de ruta, pero antes de escribirlas hay que confirmar cómo las Functions/rewrites resuelven las rutas limpias (`/negocio`, `/admin`, `/<slug>`) y que las reglas no colisionen. No se cambia el archivo `_headers` en esta etapa.
+Aunque `_headers` admite patrones de ruta para assets estáticos, no aplica a respuestas generadas por Pages Functions. Las rutas `/negocio`, `/negocio/slug` y `/<slug>` requieren cabeceras añadidas desde sus Functions; no se cambia `_headers` en esta etapa.
+
+
+## 51. Punto de aplicación de cabeceras CSP en Cloudflare Pages Functions
+
+### Hallazgo de plataforma confirmado
+
+La documentación oficial de Cloudflare Pages indica que el archivo `_headers` solo aplica a respuestas de assets estáticos; no aplica a respuestas generadas por Pages Functions, incluso si la URL coincide con una regla. Las Functions deben adjuntar las cabeceras directamente a la respuesta que devuelven.
+
+Esto afecta rutas centrales de Agenda Ya:
+
+- `functions/[slug].js` genera la página pública `/slug` mediante `env.ASSETS.fetch`, y luego la transforma con `HTMLRewriter`.
+- `functions/negocio/[[slug]].js` genera `/negocio` y `/negocio/slug` mediante `env.ASSETS.fetch` y `HTMLRewriter`; también genera el manifiesto personalizado.
+- `web/_headers` sí cubre las respuestas de assets estáticos que sirve Pages, pero no debe considerarse suficiente para las páginas HTML transformadas por esas Functions.
+
+### Consecuencia de arquitectura
+
+La implementación futura debe centralizar la política de cabeceras en un helper reutilizable para Pages Functions, o aplicar un helper equivalente en cada Function que devuelve HTML. Debe clonar las cabeceras de la respuesta transformada y preservar status, statusText y body sin consumir el stream; añadir `Content-Security-Policy-Report-Only` solo cuando exista un endpoint de reportes real. El manifiesto JSON no necesita la misma política HTML.
+
+En paralelo, `web/_headers` podrá aplicar la política apropiada a los HTML estáticos (`/`, `/admin`, `/panel` o `/cita`, según la resolución final de assets) y a recursos estáticos cuando corresponda. Se deben probar las cabeceras reales de cada URL con `curl` o DevTools, incluyendo rutas limpias y assets, para evitar creer que una regla cubre una Function cuando no lo hace.
+
+### Estado
+
+Hallazgo documentado; no se implementó helper, no se modificaron las Functions ni `web/_headers`, y no se tocó Cloudflare. La fuente oficial consultada es Cloudflare Pages Docs, “Headers”, actualizada el 16-dic-2026: https://developers.cloudflare.com/pages/configuration/headers/.
