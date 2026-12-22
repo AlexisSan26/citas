@@ -296,3 +296,77 @@ def test_numero_bloqueado_por_el_dueno_no_agenda(client, negocio, fecha_futura, 
     sql("INSERT INTO telefonos_bloqueados (negocio_id, telefono) VALUES (%s, %s)", (negocio["id"], "2281112233"))
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono="228 111 2233").status_code == 403
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono="2285550000").status_code == 200
+
+
+def test_cotizacion_suma_precio_y_duracion_y_guarda_snapshot(client, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    extra_id = sql(
+        "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Cejas', 25, 15)",
+        (negocio["id"], negocio["corte"]))
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [extra_id]})
+    assert cotizada.status_code == 200, cotizada.text
+    assert cotizada.json()["precio"] == 175.0
+    assert cotizada.json()["duracion_min"] == 45
+
+    libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion": cotizada.json()["cotizacion_token"], "fecha": fecha_futura})
+    assert libres.status_code == 200, libres.text
+    assert libres.json()["duracion_min"] == 45
+
+    reserva = client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion_token": cotizada.json()["cotizacion_token"], "fecha": fecha_futura,
+        "hora": "10:00", "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 200, reserva.text
+    assert reserva.json()["precio"] == 175.0
+    cita = sql("SELECT id, precio, hora_fin FROM citas WHERE token = %s",
+               (reserva.json()["token"],), uno=True)
+    assert float(cita["precio"]) == 175.0
+    assert str(cita["hora_fin"]) == "10:45:00"
+    snapshot = sql("SELECT nombre, precio, duracion_min FROM cita_extras WHERE cita_id = %s",
+                   (cita["id"],), uno=True)
+    assert snapshot["nombre"] == "Cejas"
+    assert float(snapshot["precio"]) == 25.0
+    assert snapshot["duracion_min"] == 15
+
+
+def test_cotizacion_se_invalida_si_cambia_el_extra(client, negocio, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    extra_id = sql(
+        "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Barba', 50, 30)",
+        (negocio["id"], negocio["corte"]))
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [extra_id]})
+    assert cotizada.status_code == 200, cotizada.text
+    sql("UPDATE servicio_extras SET precio = 55 WHERE id = %s", (extra_id,))
+    reserva = client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion_token": cotizada.json()["cotizacion_token"], "fecha": "2099-01-01",
+        "hora": "10:00", "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 409
+    assert "cambió" in reserva.json()["detail"]
+
+
+def test_variante_hereda_asignacion_del_servicio_principal(client, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    variante = sql(
+        "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Corte degradado', 200, 45)",
+        (negocio["id"], negocio["corte"]))
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": variante, "extras_ids": []})
+    assert cotizada.status_code == 200, cotizada.text
+    assert cotizada.json()["precio"] == 200.0
+    assert cotizada.json()["duracion_min"] == 45
+    libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": variante,
+        "cotizacion": cotizada.json()["cotizacion_token"], "fecha": fecha_futura})
+    assert libres.status_code == 200, libres.text
+    assert libres.json()["duracion_min"] == 45
+    raiz = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
+    assert raiz.status_code == 422
