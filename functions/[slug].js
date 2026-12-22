@@ -1,3 +1,5 @@
+import { protegerRespuestaHtml } from "./_security-headers.js";
+
 // Cloudflare Pages Function: dirección corta por negocio.
 //   /elfilo  ->  sirve la página de citas (web/cita.html) sin cambiar la URL.
 // Todo lo demás (/panel, /cita, /index, /css, /js, archivos con punto) se sirve normal.
@@ -62,6 +64,9 @@ export async function onRequest(context) {
     if (respuesta.status >= 300 && respuesta.status < 400 && respuesta.headers.get("Location")) {
         respuesta = await env.ASSETS.fetch(new Request(new URL(respuesta.headers.get("Location"), url.origin), request));
     }
-    if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) return respuesta;
-    return conVistaPrevia(respuesta, env.API_URL || API_URL, slug, url.origin);
+    if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) {
+        return protegerRespuestaHtml(respuesta);
+    }
+    respuesta = await conVistaPrevia(respuesta, env.API_URL || API_URL, slug, url.origin);
+    return protegerRespuestaHtml(respuesta);
 }
