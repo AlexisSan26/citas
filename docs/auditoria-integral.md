@@ -961,7 +961,7 @@ Probar manualmente en Android/iOS y escritorio: notificación con la app cerrada
 Corrección del health check y prueba de regresión incorporadas en la rama. La revisión de cleanup de todas las rutas y las pruebas de desconexión/deadlock bajo carga continúan pendientes.
 
 
-## 40. Limpieza de cursores y devolución de conexiones
+## 41. Limpieza de cursores y devolución de conexiones
 
 La inspección de los bloques `finally` encontró un patrón repetido en endpoints
 públicos, panel, administración, registro y autenticación: se llamaba primero a
@@ -989,7 +989,7 @@ garantizar que el pool haya recuperado esa conexión. La auditoría del ciclo de
 del pool continúa abierta.
  
 
-## 41. Manejo de errores durante rollback
+## 42. Manejo de errores durante rollback
 
 Se detectó que las llamadas directas a `conexion.rollback()` dentro de manejadores
 de excepciones podían lanzar una segunda excepción y ocultar el error original.
@@ -1002,3 +1002,32 @@ No se implementan reintentos automáticos. Si se pierde la conexión durante
 `commit()`, el cliente puede no saber si MySQL confirmó la operación; reintentar
 sin una clave de idempotencia o consulta de reconciliación podría duplicar efectos.
 La política de recuperación de esos resultados inciertos permanece pendiente.
+
+
+## 43. Comportamiento del conector MySQL 9.6.0 al devolver conexiones
+
+### Evidencia de versión
+
+El proyecto fija `mysql-connector-python==9.6.0`. Se inspeccionó el código fuente publicado para esa versión, sin modificar ni parchear la dependencia:
+
+- `PooledMySQLConnection.close()` intenta ejecutar `reset_session()` cuando `pool_reset_session=True`.
+- La devolución al pool está dentro de un bloque `finally`: aunque `reset_session()` lance una excepción, el conector igualmente intenta agregar la conexión a la cola y desvincularla del wrapper.
+- Al pedir una conexión, `MySQLConnectionPool.get_connection()` comprueba `is_connected()` y la versión de configuración. Si la conexión aparece desconectada, intenta `reconnect()`; si el socket sigue conectado, no vuelve a ejecutar `reset_session()`.
+- Por tanto, un error al resetear una sesión no implica necesariamente que la conexión sea descartada. Si el reset falla mientras el socket permanece aparentemente conectado, el conector puede devolverla al pool sin una segunda limpieza. No se ha reproducido este escenario contra un servidor MySQL real.
+
+### Impacto y controles
+
+Un reset correcto limpia el estado de sesión al devolver la conexión. Si falla, existe un riesgo condicionado de que estado de sesión asociado a esa conexión sobreviva a su reutilización; entre los estados relevantes están variables de sesión, transacciones pendientes y bloqueos consultivos. Las rutas deben continuar liberando explícitamente los bloqueos que adquieren y evitando depender de estado persistente entre peticiones.
+
+No se debe llamar a métodos privados del conector ni cambiar la dependencia para descartar conexiones sin una prueba reproducible y un diseño compatible con el pool. La respuesta actual es registrar los fallos de devolución, mantener los cierres explícitos de bloqueos y realizar pruebas aisladas de fallos de reset antes de decidir una mitigación.
+
+### Transacciones y commits inciertos
+
+- Las rutas transaccionales usan commits explícitos; los errores previos a la confirmación intentan rollback mediante `revertir_transaccion`.
+- Un error de red durante `commit()` puede dejar un resultado incierto: el servidor puede haber confirmado la transacción aunque el cliente no haya recibido la confirmación.
+- No añadir reintentos automáticos de reservas, cancelaciones, reprogramaciones ni otras escrituras. Para resolver resultados inciertos se necesitaría una clave de idempotencia persistida y/o una consulta de reconciliación que permita determinar el estado final sin duplicar efectos.
+- No se realizaron pruebas de desconexión real, reset fallido ni deadlock contra Aiven. Cualquier prueba de ese tipo debe ejecutarse en una base local o de CI aislada.
+
+### Estado
+
+Análisis de código fuente de la versión fijada y documentación completados. La reproducción controlada del fallo de reset, la validación de comportamiento bajo deadlock/timeout y el diseño de reconciliación de commits inciertos permanecen pendientes. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
