@@ -9,7 +9,7 @@ async function cargarServicios() {
         [_servicios, _extras] = await Promise.all([api("/panel/servicios"), api("/panel/servicios/extras")]);
         lista.innerHTML = _htmlServicios();
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "cargarServicios()");
+        lista.innerHTML = htmlEstadoError(e.message, "servicios");
     }
 }
 
@@ -26,26 +26,26 @@ function _htmlServicios() {
             ? variantes.map(v => `
                 <div class="tarjeta-fila">
                     <div><strong>${esc(v.nombre)}</strong><div class="tarjeta-detalle">${dinero(v.precio)} · ${v.duracion_min} min ${v.activo ? "" : "· Inactiva"}</div></div>
-                    <button class="btn btn-outline-secondary btn-sm" onclick="abrirFormVariante(${s.id}, ${v.id})">Editar</button>
+                    <button class="btn btn-outline-secondary btn-sm" data-panel-action="servicio-editar-variante" data-servicio-id="${s.id}" data-id="${v.id}">Editar</button>
                 </div>`).join("")
             : `<div class="tarjeta-detalle">${s.duracion_min} min</div>`;
         const listaExtras = extras.map(e => `
             <div class="tarjeta-fila">
                 <div><strong>${esc(e.nombre)}</strong><div class="tarjeta-detalle">+${dinero(e.precio)} · +${e.duracion_min} min ${e.activo ? "" : "· Inactivo"}</div></div>
-                <button class="btn btn-outline-secondary btn-sm" onclick="abrirFormExtra(${s.id}, ${e.id})">Editar</button>
+                <button class="btn btn-outline-secondary btn-sm" data-panel-action="servicio-editar-extra" data-servicio-id="${s.id}" data-id="${e.id}">Editar</button>
             </div>`).join("");
         return `
         <div class="tarjeta ${s.activo ? "" : "inactiva"}">
             <div class="tarjeta-fila">
                 <div><div class="tarjeta-titulo">${esc(s.nombre)}</div><div class="tarjeta-detalle">${precio} ${s.activo ? "" : "· Inactivo"}</div></div>
-                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormServicio(${s.id})">Editar</button>
+                <button class="btn btn-outline-dark btn-sm" data-panel-action="servicio-editar" data-id="${s.id}">Editar</button>
             </div>
             ${variantes.length ? `<div class="mt-2"><strong class="small">Variantes</strong>${detalle}</div>` : detalle}
             ${extras.length ? `<div class="mt-2"><strong class="small">Extras</strong>${listaExtras}</div>` : ""}
             <div class="acciones mt-2">
-                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormVariante(${s.id})">+ Variante</button>
-                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormExtra(${s.id})">+ Extra</button>
-                <button class="btn btn-outline-secondary btn-sm" onclick="alternarServicio(${s.id})">${s.activo ? "Desactivar" : "Activar"}</button>
+                <button class="btn btn-outline-dark btn-sm" data-panel-action="servicio-nueva-variante" data-id="${s.id}">+ Variante</button>
+                <button class="btn btn-outline-dark btn-sm" data-panel-action="servicio-nuevo-extra" data-id="${s.id}">+ Extra</button>
+                <button class="btn btn-outline-secondary btn-sm" data-panel-action="servicio-alternar" data-id="${s.id}">${s.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`;
     }).join("");
@@ -135,7 +135,7 @@ function _pintarDuraciones() {
     const actual = Number(document.getElementById("srv-duracion").value);
     document.getElementById("srv-duraciones").innerHTML = DURACIONES.concat([["otra", "Otra"]]).map(([min, texto]) => {
         const activo = min === "otra" ? _otraDuracion : !_otraDuracion && min === actual;
-        return `<button type="button" class="ficha ${activo ? "activo" : ""}" aria-pressed="${activo}" onclick="elegirDuracion('${min}')">${texto}</button>`;
+        return `<button type="button" class="ficha ${activo ? "activo" : ""}" aria-pressed="${activo}" data-panel-action="servicio-elegir-duracion" data-duracion="${min}">${texto}</button>`;
     }).join("");
     document.getElementById("srv-caja-otra").classList.toggle("oculto", !_otraDuracion);
 }
