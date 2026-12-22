@@ -412,3 +412,12 @@ Los errores MySQL 1213 (deadlock) y 1205 (lock wait timeout) se clasifican como 
 No se reintentan automáticamente reservas, cancelaciones, reprogramaciones ni escrituras de catálogo. El cliente puede decidir repetir la solicitud después de recibir el 503. Si la conexión falla durante `commit()`, el resultado puede ser incierto y no debe tratarse como un deadlock confirmado.
 
 La clasificación cuenta con prueba unitaria y pruebas de integración que inducen ambos errores reales en el MySQL aislado de CI. También hay pruebas HTTP para subir y quitar imágenes del panel que verifican 503, `Retry-After: 2` y rollback ante 1213 durante commit. Las demás rutas se han revisado estáticamente, pero no se ha inducido el error de forma individual en cada endpoint. Nunca ejecutar estas pruebas contra Aiven compartido.
+
+
+## Política CSP y HSTS: estado del inventario
+
+No hay CSP ni HSTS configurados actualmente en `web/_headers`. Antes de imponerlos se debe completar el inventario de recursos y migrar los manejadores de eventos inline: se localizaron 72 atributos inline en el panel, 23 en superadmin y 9 en la página pública de cita. También hay scripts y estilos inline.
+
+Orígenes externos identificados: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), jsDelivr (`cdn.jsdelivr.net`), Google Identity Services (`accounts.google.com`) y cdnjs (`cdnjs.cloudflare.com`). La API de producción utiliza `agenda-ya-api-epsh.onrender.com`. No copiar automáticamente todos estos hosts a todas las directivas: cada recurso debe asignarse a script/style/font/connect/frame/img/worker según su uso real.
+
+La siguiente implementación debe comenzar en modo report-only, después de completar el inventario de imágenes y conexiones dinámicas y de contar con un procedimiento para revisar violaciones. HSTS requiere validar por separado el dominio de Pages y el host de API; la cabecera de Pages no protege el servicio de Render. No habilitar `includeSubDomains` ni `preload` sin comprobar todos los subdominios. No se ha cambiado configuración de producción.
