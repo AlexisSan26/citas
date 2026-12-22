@@ -220,6 +220,10 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
     except HTTPException:
         conexion.rollback()
         raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al cambiar el estado de la cita")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar la cita")
     finally:
         if cursor:
             cursor.close()
@@ -334,6 +338,10 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     except HTTPException:
         conexion.rollback()
         raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al agendar cita desde el panel")
+        raise HTTPException(status_code=500, detail="No se pudo agendar la cita")
     finally:
         if cursor:
             cursor.close()
@@ -376,6 +384,10 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     except HTTPException:
         conexion.rollback()
         raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al reprogramar cita desde el panel")
+        raise HTTPException(status_code=500, detail="No se pudo reprogramar la cita")
     finally:
         if cursor:
             cursor.close()
