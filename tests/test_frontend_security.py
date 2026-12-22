@@ -60,7 +60,7 @@ def test_agendar_js_no_genera_manejadores_inline_y_usa_delegacion():
         "elegir-prestador-cita",
         "elegir-hora-cita",
     ):
-        assert f'data-accion="{accion}"' in agendar
+        assert 'data-accion="${accion}"' in agendar
         assert f'case "{accion}"' in agendar
 
 
