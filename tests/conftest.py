@@ -162,9 +162,13 @@ def sql():
 def _crear_negocio(slug: str, activo: int = 1, vence_el=None) -> dict:
     """Negocio con 2 prestadores (Luis hace todo, Mario solo corte),
     servicios de 30 y 60 min, y horario de 09:00 a 21:00 los 7 días."""
+    # La migración 010 hace único el WhatsApp globalmente; cada tenant de prueba
+    # recibe un número determinista distinto para conservar el aislamiento entre tests.
+    sufijo = int(slug.rsplit("-", 1)[-1])
+    whatsapp = f"522281{sufijo:06d}"
     id_negocio = _sql(
         "INSERT INTO negocios (nombre, slug, whatsapp, activo, vence_el) VALUES (%s, %s, %s, %s, %s)",
-        (f"Negocio {slug}", slug, "522281234567", activo, vence_el)
+        (f"Negocio {slug}", slug, whatsapp, activo, vence_el)
     )
     luis = _sql("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, 'Luis')", (id_negocio,))
     mario = _sql("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, 'Mario')", (id_negocio,))
