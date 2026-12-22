@@ -974,7 +974,8 @@ terminar en respuestas 503 por agotamiento.
 Se centralizó la limpieza en `database.cerrar_recursos(cursor, conexion)`.
 El helper intenta ambas operaciones de forma independiente y registra los fallos.
 Se aplicó a los endpoints revisados de `routers/publico.py`, `routers/panel.py`,
-`routers/admin.py`, `routers/registro.py` y `auth.py`. La liberación del candado
+`routers/admin.py`, `routers/registro.py` y `auth.py`, además de las operaciones de
+suscripciones de `push.py` y el script `crear_admin.py`. La liberación del candado
 MySQL de límite de cliente conserva su manejo específico antes de llamar al helper.
 
 Se añadieron pruebas aisladas que simulan una excepción al cerrar el cursor y otra
