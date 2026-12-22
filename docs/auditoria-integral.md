@@ -568,3 +568,14 @@ Se añadieron dos pruebas que firman nuevamente un JWT válido después de manip
 **Verificación:** commit `1698bf6` (run `51064972018`) aprobó sintaxis JavaScript, carga del esquema MySQL y **149 pruebas aprobadas, 2 advertencias**. Las advertencias observadas incluyen deprecaciones de dependencias/acciones y avisos del contenedor de pruebas; no son fallos de las pruebas de aplicación. La documentación operativa de rate limiting y JWT quedó en `docs/seguridad-y-operacion.md`.
 
 Pendiente de decisión antes de escalar: almacenamiento compartido para rate limiting, definición de política de renovación de JWT/sesiones por dispositivo, y verificación de la IP real que Render entrega a ASGI mediante logs de una petición real. No confiar en encabezados proxy hasta confirmar la topología.
+
+
+## 28. Vigésima primera iteración: cabeceras de seguridad de API y CORS
+
+Se completó la verificación de las cabeceras defensivas incorporadas a las respuestas de FastAPI. El middleware agrega `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Una prueba comprueba su presencia tanto en una respuesta normal como en una respuesta 404.
+
+También se añadió una prueba de preflight CORS que comprueba dos escenarios: un origen expresamente permitido recibe respuesta satisfactoria y el encabezado `Access-Control-Allow-Origin` exacto; un origen ajeno recibe rechazo y no obtiene ese encabezado. Esto valida la allowlist configurada para la API, pero no sustituye la comprobación de todos los dominios reales ni la revisión de las respuestas de Cloudflare Pages Functions.
+
+**Verificación CI:** el commit `56e7f50e7256b1fb2401e1a6efa9a1073734a355`, run `51065466309`, completó instalación, validación de sintaxis JavaScript, carga del esquema MySQL y **151 pruebas aprobadas**, con 2 advertencias de dependencias/deprecaciones. También terminaron correctamente los runs `51065348471`, `51065373415` y `51065406652`, correspondientes a los cambios de middleware, prueba de cabeceras y documentación.
+
+**Alcance pendiente:** no se configuraron CSP ni HSTS; tampoco se verificó desde un navegador externo la política efectiva de todos los dominios, subdominios y Pages Functions. La matriz dinámica de autorización por endpoint y el aislamiento multi-tenant exhaustivo siguen abiertos. No se accedió a Aiven ni se modificó Render/Cloudflare.
