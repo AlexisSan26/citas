@@ -34,10 +34,19 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
+def _ruta_segura_para_log(path: str) -> str:
+    """Oculta credenciales bearer incluidas en las rutas públicas de citas."""
+    segmentos = path.split("/")
+    if len(segmentos) > 2 and segmentos[1] == "cita" and segmentos[2]:
+        segmentos[2] = "[TOKEN]"
+    return "/".join(segmentos)
+
+
 @app.exception_handler(PoolError)
 def manejar_pool_agotado(request: Request, exc: PoolError):
-    """Responde con indisponibilidad temporal cuando no hay conexiones libres."""
-    logging.getLogger("database").warning("Pool MySQL agotado al atender %s %s", request.method, request.url.path)
+    """Responde con indisponibilidad temporal sin registrar tokens de acceso."""
+    ruta = _ruta_segura_para_log(request.url.path)
+    logging.getLogger("database").warning("Pool MySQL agotado al atender %s %s", request.method, ruta)
     return JSONResponse(
         status_code=503,
         content={"detail": "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."},
