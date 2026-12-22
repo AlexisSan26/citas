@@ -93,50 +93,50 @@
             <div id="onboarding-lista" class="onboarding-lista" aria-live="polite"></div>
         </section>
         <div class="selector-dia">
-            <button class="btn btn-outline-dark" onclick="moverDiaAgenda(-1)" aria-label="Día anterior">‹</button>
-            <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" onchange="cargarAgenda()">
-            <button class="btn btn-outline-dark" onclick="moverDiaAgenda(1)" aria-label="Día siguiente">›</button>
-            <button class="btn btn-dark" onclick="hoyAgenda()">Hoy</button>
+            <button class="btn btn-outline-dark" data-panel-click="dia-anterior" aria-label="Día anterior">‹</button>
+            <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" data-panel-change="cargar-agenda">
+            <button class="btn btn-outline-dark" data-panel-click="dia-siguiente" aria-label="Día siguiente">›</button>
+            <button class="btn btn-dark" data-panel-click="hoy-agenda">Hoy</button>
         </div>
         <div id="agenda-dias" class="tira-dias mb-3"></div>
-        <select id="agenda-prestador" aria-label="Filtrar por persona" class="form-select mb-3" onchange="cargarAgenda()">
+        <select id="agenda-prestador" aria-label="Filtrar por persona" class="form-select mb-3" data-panel-change="cargar-agenda">
             <option value="">Todo el equipo</option>
         </select>
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirNuevaCita()">+ Nueva cita</button>
+        <button class="btn btn-dark w-100 mb-3" data-panel-click="nueva-cita">+ Nueva cita</button>
         <div id="agenda-lista"></div>
     </section>
 
     <!-- Recordatorios -->
     <section id="pantalla-recordatorios" class="pantalla">
         <div class="btn-group w-100 mb-3">
-            <button id="rec-btn-hoy" class="btn btn-dark" onclick="cargarRecordatorios(0)">Hoy</button>
-            <button id="rec-btn-manana" class="btn btn-outline-dark" onclick="cargarRecordatorios(1)">Mañana</button>
+            <button id="rec-btn-hoy" class="btn btn-dark" data-panel-click="recordatorios-hoy">Hoy</button>
+            <button id="rec-btn-manana" class="btn btn-outline-dark" data-panel-click="recordatorios-manana">Mañana</button>
         </div>
         <div id="rec-lista"></div>
     </section>
 
     <!-- Servicios -->
     <section id="pantalla-servicios" class="pantalla">
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormServicio()">+ Nuevo servicio</button>
+        <button class="btn btn-dark w-100 mb-3" data-panel-click="nuevo-servicio">+ Nuevo servicio</button>
         <div id="servicios-lista"></div>
     </section>
 
     <!-- Prestadores -->
     <section id="pantalla-prestadores" class="pantalla">
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormPrestador()">+ Agregar persona</button>
+        <button class="btn btn-dark w-100 mb-3" data-panel-click="nuevo-prestador">+ Agregar persona</button>
         <div id="prestadores-lista"></div>
     </section>
 
     <!-- Horarios -->
     <section id="pantalla-horarios" class="pantalla">
-        <select id="horarios-prestador" aria-label="¿De quién es el horario?" class="form-select mb-3" onchange="cargarHorarios()"></select>
+        <select id="horarios-prestador" aria-label="¿De quién es el horario?" class="form-select mb-3" data-panel-change="cargar-horarios"></select>
         <div id="horarios-semana"></div>
-        <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" onclick="guardarHorarios()">Guardar horario</button>
+        <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" data-panel-click="guardar-horarios">Guardar horario</button>
     </section>
 
     <!-- Bloqueos -->
     <section id="pantalla-bloqueos" class="pantalla">
-        <div class="card p-3 mb-3" oninput="pintarResumenBloqueo()">
+        <div class="card p-3 mb-3" data-panel-input="resumen-bloqueo">
             <p class="small text-muted mb-3">Usa esto cuando alguien no va a atender. En ese tiempo tus clientes no podrán agendar.</p>
 
             <label class="fw-bold mb-1" for="bloq-prestador">1. ¿Quién no va a estar?</label>
@@ -144,15 +144,15 @@
 
             <h6 class="fw-bold">2. ¿Cuánto tiempo?</h6>
             <div class="bloq-tipos mb-3">
-                <button type="button" class="bloq-tipo activo" data-tipo="horas" onclick="elegirTipoBloqueo('horas')"><i class="bi bi-clock" aria-hidden="true"></i><span>Unas horas</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="dia" onclick="elegirTipoBloqueo('dia')"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Todo un día</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="varios" onclick="elegirTipoBloqueo('varios')"><i class="bi bi-calendar-range" aria-hidden="true"></i><span>Varios días</span></button>
+                <button type="button" class="bloq-tipo activo" data-tipo="horas" data-panel-click="bloqueo-horas"><i class="bi bi-clock" aria-hidden="true"></i><span>Unas horas</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="dia" data-panel-click="bloqueo-dia"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Todo un día</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="varios" data-panel-click="bloqueo-varios"><i class="bi bi-calendar-range" aria-hidden="true"></i><span>Varios días</span></button>
             </div>
 
             <h6 class="fw-bold">3. ¿Cuándo?</h6>
             <div class="d-flex gap-2 mb-2">
-                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(0)">Hoy</button>
-                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(1)">Mañana</button>
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" data-panel-click="bloqueo-hoy">Hoy</button>
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" data-panel-click="bloqueo-manana">Mañana</button>
             </div>
             <label class="form-label small mb-1" for="bloq-dia" id="bloq-dia-etiqueta">Día</label>
             <input type="date" id="bloq-dia" class="form-control mb-2">
@@ -167,7 +167,7 @@
             <input type="text" id="bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional): vacaciones, comida…">
 
             <div id="bloq-resumen" class="alert alert-secondary" role="status"></div>
-            <button class="btn btn-dark w-100" onclick="crearBloqueo()">Guardar día libre</button>
+            <button class="btn btn-dark w-100" data-panel-click="crear-bloqueo">Guardar día libre</button>
         </div>
         <div id="bloq-aviso"></div>
         <h6 class="fw-bold">Días libres próximos</h6>
@@ -181,7 +181,7 @@
             <label class="fw-bold mb-1" for="tel-bloq-numero">Número de WhatsApp</label>
             <input type="tel" id="tel-bloq-numero" class="form-control mb-2" inputmode="tel" maxlength="20" placeholder="10 dígitos">
             <input type="text" id="tel-bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional)">
-            <button class="btn btn-dark w-100" onclick="bloquearDesdeFormulario()">Bloquear número</button>
+            <button class="btn btn-dark w-100" data-panel-click="bloquear-telefono">Bloquear número</button>
         </div>
         <h6 class="fw-bold">Números bloqueados</h6>
         <div id="telefonos-lista"></div>
