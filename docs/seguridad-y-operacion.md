@@ -376,7 +376,8 @@ No aumentar pool/workers ni introducir reintentos automáticos sin medir la conc
 Los endpoints de público, panel, administración, registro y autenticación utilizan
 el helper `cerrar_recursos(cursor, conexion)`. El cierre del cursor y la devolución
 de la conexión se intentan de forma independiente: una excepción de `cursor.close()`
-ya no omite la llamada a `conexion.close()`. Los errores de limpieza se registran
+ya no omite la llamada a `conexion.close()`. También se aplica a la lectura y limpieza
+de suscripciones Web Push y al script de creación del superadmin. Los errores de limpieza se registran
 sin sustituir la respuesta o excepción principal de la operación.
 
 Las pruebas de regresión simulan ambos fallos de limpieza. Esto no sustituye una
