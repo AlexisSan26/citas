@@ -191,11 +191,11 @@
     <section id="pantalla-enlace" class="pantalla">
         <div class="card p-3 text-center">
             <p class="mb-2">Tus clientes agendan aquí:</p>
-            <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly onclick="this.select()">
-            <button class="btn btn-dark w-100 mb-2" onclick="copiarEnlace()">Copiar enlace</button>
+            <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly data-panel-click="seleccionar-enlace">
+            <button class="btn btn-dark w-100 mb-2" data-panel-click="copiar-enlace">Copiar enlace</button>
             <a id="enlace-wa" class="btn btn-success w-100 mb-3" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Compartir por WhatsApp</a>
             <div id="enlace-qr" class="enlace-qr mb-3"></div>
-            <button class="btn btn-outline-dark w-100" onclick="descargarQR()">Descargar QR</button>
+            <button class="btn btn-outline-dark w-100" data-panel-click="descargar-qr">Descargar QR</button>
         </div>
     </section>
 
@@ -211,9 +211,9 @@
         </div>
         <div class="ap-forma">
         <div class="pestanas mb-3" role="tablist" aria-label="Secciones de apariencia">
-            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" onclick="verSeccionAp('datos')"><i class="bi bi-card-text" aria-hidden="true"></i> Tus datos</button>
-            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" onclick="verSeccionAp('diseno')"><i class="bi bi-palette" aria-hidden="true"></i> Diseño</button>
-            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" onclick="verSeccionAp('imagenes')"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
+            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" data-panel-click="apariencia-datos"><i class="bi bi-card-text" aria-hidden="true"></i> Tus datos</button>
+            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" data-panel-click="apariencia-diseno"><i class="bi bi-palette" aria-hidden="true"></i> Diseño</button>
+            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" data-panel-click="apariencia-imagenes"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
         </div>
         <div class="card p-3 ap-seccion" id="ap-sec-datos">
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
@@ -231,9 +231,9 @@
             <div class="form-label small mb-1">Plantilla</div>
             <input type="hidden" id="ap-plantilla" value="clasica">
             <div class="plantillas mb-3">
-                <button type="button" class="plantilla" data-plantilla="clasica" onclick="elegirPlantilla('clasica')"><i></i><i></i><span>Clásica</span></button>
-                <button type="button" class="plantilla" data-plantilla="moderna" onclick="elegirPlantilla('moderna')"><i></i><i></i><span>Moderna</span></button>
-                <button type="button" class="plantilla" data-plantilla="elegante" onclick="elegirPlantilla('elegante')"><i></i><i></i><span>Elegante</span></button>
+                <button type="button" class="plantilla" data-plantilla="clasica" data-panel-click="plantilla-clasica"><i></i><i></i><span>Clásica</span></button>
+                <button type="button" class="plantilla" data-plantilla="moderna" data-panel-click="plantilla-moderna"><i></i><i></i><span>Moderna</span></button>
+                <button type="button" class="plantilla" data-plantilla="elegante" data-panel-click="plantilla-elegante"><i></i><i></i><span>Elegante</span></button>
             </div>
             <div class="row g-2">
                 <div class="col-6">
@@ -249,15 +249,15 @@
         <div class="card p-3 ap-seccion oculto" id="ap-sec-imagenes">
             <h6 class="fw-bold">Logo</h6>
             <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
-            <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
-            <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('logo')">Quitar logo</button>
+            <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" data-panel-change="subir-logo">
+            <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" data-panel-click="quitar-logo">Quitar logo</button>
             <hr>
             <h6 class="fw-bold">Portada</h6>
             <img id="ap-portada-vista" class="ap-portada-vista mb-2 d-none" alt="Portada actual">
-            <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
-            <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
+            <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" data-panel-change="subir-portada">
+            <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" data-panel-click="quitar-portada">Quitar portada</button>
         </div>
-        <button id="btn-guardar-apariencia" class="btn btn-dark w-100 mt-3" onclick="guardarApariencia()">Guardar apariencia</button>
+        <button id="btn-guardar-apariencia" class="btn btn-dark w-100 mt-3" data-panel-click="guardar-apariencia">Guardar apariencia</button>
         </div>
         </div>
     </section>
@@ -283,8 +283,8 @@
             <label class="form-check-label" for="srv-activo">Activo (visible para los clientes)</label>
         </div>
         <div id="srv-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-servicio" class="btn btn-dark w-100 mb-2" onclick="guardarServicio()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-servicio')">Cancelar</button>
+        <button id="btn-guardar-servicio" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-servicio">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-servicio">Cancelar</button>
     </div>
 </div>
 
@@ -299,8 +299,8 @@
         <input type="number" id="var-duracion" class="form-control mb-3" min="5" max="480" step="5" value="30">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="var-activo" checked><label class="form-check-label" for="var-activo">Activa</label></div>
         <div id="var-msg" class="small text-danger mb-2"></div>
-        <button class="btn btn-dark w-100 mb-2" onclick="guardarVariante()">Guardar variante</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-variante')">Cancelar</button>
+        <button class="btn btn-dark w-100 mb-2" data-panel-click="guardar-variante">Guardar variante</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-variante">Cancelar</button>
     </div>
 </div>
 
@@ -315,8 +315,8 @@
         <input type="number" id="ext-duracion" class="form-control mb-3" min="0" max="480" step="5" value="0">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="ext-activo" checked><label class="form-check-label" for="ext-activo">Activo y visible al cliente</label></div>
         <div id="ext-msg" class="small text-danger mb-2"></div>
-        <button class="btn btn-dark w-100 mb-2" onclick="guardarExtra()">Guardar extra</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-extra')">Cancelar</button>
+        <button class="btn btn-dark w-100 mb-2" data-panel-click="guardar-extra">Guardar extra</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-extra">Cancelar</button>
     </div>
 </div>
 
@@ -332,8 +332,8 @@
             <label class="form-check-label" for="prest-activo">Activo (recibe citas)</label>
         </div>
         <div id="prest-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-prestador" class="btn btn-dark w-100 mb-2" onclick="guardarPrestador()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-prestador')">Cancelar</button>
+        <button id="btn-guardar-prestador" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-prestador">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-prestador">Cancelar</button>
     </div>
 </div>
 
@@ -353,13 +353,13 @@
         <div class="paso-titulo">¿Qué día?</div>
         <div id="cit-dias" class="tira-dias mb-2"></div>
         <label class="form-label small mb-1" for="cit-fecha">Otro día</label>
-        <input type="date" id="cit-fecha" class="form-control mb-3" onchange="elegirDiaCita(this.value)">
+        <input type="date" id="cit-fecha" class="form-control mb-3" data-panel-change="elegir-dia-cita">
         <div class="paso-titulo">¿A qué hora?</div>
         <input type="hidden" id="cit-hora">
         <div id="cit-horas" class="rejilla-horas mb-3"></div>
         <div id="cit-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" onclick="guardarCita()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-cita')">Cerrar</button>
+        <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-cita">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-cita">Cerrar</button>
     </div>
 </div>
 
@@ -368,8 +368,8 @@
         <h5 class="fw-bold mb-2" id="avi-titulo">Avisar al cliente</h5>
         <p class="small text-muted mb-3" id="avi-texto"></p>
         <a id="avi-enlace" class="btn btn-success w-100 mb-2" target="_blank" rel="noopener"
-           onclick="cerrarModal('modal-avisar')"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar por WhatsApp</a>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-avisar')">Ahora no</button>
+           data-panel-click="cerrar-avisar"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar por WhatsApp</a>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-avisar">Ahora no</button>
     </div>
 </div>
 
@@ -378,7 +378,7 @@
         <h5 class="fw-bold mb-2" id="afe-titulo">Citas afectadas</h5>
         <p class="small text-muted" id="afe-texto"></p>
         <div id="afe-lista" class="mb-3"></div>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-afectadas')">Cerrar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-afectadas">Cerrar</button>
     </div>
 </div>
 
@@ -389,8 +389,8 @@
         <input type="password" id="pwd-nueva" aria-label="Contraseña nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 8 caracteres)" autocomplete="new-password">
         <input type="password" id="pwd-repetir" aria-label="Repite la contraseña nueva" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
         <div id="pwd-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-pwd" class="btn btn-dark w-100 mb-2" onclick="guardarCambiarPassword()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-pwd')">Cancelar</button>
+        <button id="btn-guardar-pwd" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-password">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-password">Cancelar</button>
     </div>
 </div>
 
