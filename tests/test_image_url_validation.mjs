@@ -11,7 +11,7 @@ function extraerFuncion(origen, inicio, fin) {
     const b = fin ? origen.indexOf(fin, a) : origen.length;
     assert.notEqual(a, -1, `No se encontró ${inicio}`);
     if (fin) assert.notEqual(b, -1, `No se encontró ${fin}`);
-    return origen.slice(a, b).replace(/^export\\s+/, "");
+    return origen.slice(a, b).replace(/^export\s+/, "");
 }
 
 const api = "https://agenda-ya-api-epsh.onrender.com";
