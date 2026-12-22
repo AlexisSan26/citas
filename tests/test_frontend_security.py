@@ -98,3 +98,38 @@ def test_panel_delega_eventos_de_sesion_y_navegacion():
         "onclick=\"irA('agenda')\"",
     ):
         assert manejador not in panel
+
+
+
+def test_panel_delega_eventos_de_agenda_y_bloqueos():
+    raiz = Path(__file__).resolve().parents[1]
+    panel = (raiz / "web" / "panel.html").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
+
+    for atributo in (
+        'data-panel-click="dia-anterior"',
+        'data-panel-click="dia-siguiente"',
+        'data-panel-click="hoy-agenda"',
+        'data-panel-click="recordatorios-hoy"',
+        'data-panel-click="crear-bloqueo"',
+        'data-panel-change="cargar-agenda"',
+        'data-panel-change="cargar-horarios"',
+        'data-panel-input="resumen-bloqueo"',
+    ):
+        assert atributo in panel
+
+    assert 'document.addEventListener("change"' in eventos
+    assert 'document.addEventListener("input"' in eventos
+    assert 'case "dia-anterior": moverDiaAgenda(-1); break;' in eventos
+    assert 'case "bloqueo-varios": elegirTipoBloqueo("varios"); break;' in eventos
+    assert 'if (event.target.closest(\'[data-panel-input="resumen-bloqueo"]\'))' in eventos
+
+    for manejador in (
+        'onclick="moverDiaAgenda(-1)"',
+        'onclick="moverDiaAgenda(1)"',
+        'onchange="cargarAgenda()"',
+        'onchange="cargarHorarios()"',
+        'oninput="pintarResumenBloqueo()"',
+        'onclick="crearBloqueo()"',
+    ):
+        assert manejador not in panel
