@@ -384,3 +384,13 @@ Las pruebas de regresión simulan ambos fallos de limpieza. Esto no sustituye un
 prueba de estrés ni garantiza que el servidor MySQL acepte siempre el reset de sesión;
 si la devolución al pool también falla, queda registrado y debe vigilarse como señal
 de posible pérdida de capacidad del pool.
+
+
+## Rollback defensivo
+
+Las rutas transaccionales revisadas usan `revertir_transaccion`: si MySQL rechaza
+el rollback, el fallo se registra y no sustituye la excepción original que la ruta
+está procesando. Esto conserva la respuesta prevista y evita que el cleanup altere
+el diagnóstico. El helper no reintenta operaciones ni asume que un commit cuyo
+resultado se perdió haya sido revertido; esos casos requieren reconciliación del
+estado antes de cualquier repetición.
