@@ -86,6 +86,17 @@ def _test_schema_listo():
                 REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
         """)
         cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.prestador_servicios
+              ADD CONSTRAINT fk_test_ps_negocio_prestador
+                FOREIGN KEY (negocio_id, prestador_id)
+                REFERENCES `{TEST_SCHEMA}`.prestadores (negocio_id, id)
+                ON DELETE CASCADE,
+              ADD CONSTRAINT fk_test_ps_negocio_servicio
+                FOREIGN KEY (negocio_id, servicio_id)
+                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
+                ON DELETE CASCADE
+        """)
+        cur.execute(f"""
             ALTER TABLE `{TEST_SCHEMA}`.servicios
               ADD CONSTRAINT fk_test_servicios_padre
                 FOREIGN KEY (negocio_id, padre_id)
@@ -177,7 +188,7 @@ def _crear_negocio(slug: str, activo: int = 1, vence_el=None) -> dict:
     combo = _sql("INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Corte + barba', 220, 60)",
                  (id_negocio,))
     for p, s in ((luis, corte), (luis, combo), (mario, corte)):
-        _sql("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)", (p, s))
+        _sql("INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)", (id_negocio, p, s))
     for p in (luis, mario):
         for dia in range(7):
             _sql("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
