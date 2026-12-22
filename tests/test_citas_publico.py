@@ -581,7 +581,9 @@ def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
         cursor = conexion.cursor()
         try:
             conexion.start_transaction(isolation_level="READ COMMITTED")
+            cursor.execute("SET SESSION innodb_lock_wait_timeout = 5")
             cursor.execute("SELECT id FROM negocios WHERE id = %s FOR UPDATE", (id_bloqueado,))
+            cursor.fetchone()  # consumir SELECT antes de ejecutar el segundo bloqueo
             barrera.wait(timeout=5)
             cursor.execute("UPDATE negocios SET nombre = nombre WHERE id = %s", (id_solicitado,))
             conexion.commit()
