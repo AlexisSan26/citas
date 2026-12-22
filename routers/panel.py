@@ -1140,6 +1140,7 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
             existente = cursor.fetchone()
             if not existente or (existente["negocio_id"], existente["usuario_id"]) != (
                     user.id_negocio, user.id_usuario):
+                conexion.rollback()
                 raise HTTPException(status_code=409, detail="Ese dispositivo ya está vinculado a otra cuenta")
             cursor.execute(
                 "UPDATE push_suscripciones SET p256dh = %s, auth = %s WHERE endpoint = %s "
