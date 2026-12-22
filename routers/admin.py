@@ -155,6 +155,11 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
         conexion.commit()
         return {"mensaje": "Contraseña restablecida"}
+    except Exception:
+        # El hash, la revocación de sesiones y la limpieza de push son una sola operación.
+        # Si cualquiera falla, no debe quedar un cambio parcial.
+        conexion.rollback()
+        raise
     finally:
         if cursor:
             cursor.close()
