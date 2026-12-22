@@ -15,7 +15,7 @@ from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
-                    ServicioExtraDatos, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
+                    ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
