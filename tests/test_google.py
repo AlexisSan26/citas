@@ -68,3 +68,31 @@ def test_error_temporal_de_google_responde_503(client, monkeypatch):
     assert respuesta.status_code == 503
     assert respuesta.headers["retry-after"] == "5"
     assert respuesta.json()["detail"] == "Google no está disponible temporalmente. Intenta de nuevo."
+
+
+def test_dos_identidades_concurrentes_no_se_sobrescriben(client, negocio, sql, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    email = _usuario(sql, negocio)
+    barrera = Barrier(2)
+
+    def verificar(credential):
+        barrera.wait(timeout=10)
+        return {
+            "email": email,
+            "sub": "sub-concurrente-a" if credential.endswith("a") else "sub-concurrente-b",
+            "email_verified": True,
+        }
+
+    monkeypatch.setattr("auth._verificar_google", verificar)
+
+    def entrar(credential):
+        return client.post("/auth/google", json={"credential": "x" * 39 + credential})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        respuestas = list(pool.map(entrar, ("a", "b")))
+
+    assert sorted(r.status_code for r in respuestas) == [200, 404]
+    vinculado = sql("SELECT google_sub FROM usuarios WHERE email = %s", (email,), uno=True)
+    assert vinculado["google_sub"] in {"sub-concurrente-a", "sub-concurrente-b"}
