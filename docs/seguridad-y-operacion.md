@@ -353,3 +353,10 @@ No se encontraron manifiestos de Render/Cloudflare versionados en el repositorio
 Las Pages Functions esperan hasta 8 segundos por la API para crear metadatos sociales y manifiestos dinámicos. Si la API está dormida o no responde, entregan una respuesta genérica. Web Push es best-effort y no dispone de cola persistente; los recordatorios de WhatsApp al cliente requieren acción manual. No presentar estos canales como entrega garantizada o automatización completa.
 
 No hay métricas, tracing ni alertas integradas en el código versionado. Antes de escalar, instrumentar como mínimo disponibilidad, latencia, errores 5xx/429, agotamiento de pool y fallos push, priorizando opciones de bajo costo. Un monitor externo que haga ping periódico no sustituye estas alertas ni constituye un scheduler de recordatorios.
+
+
+## Entrega y apertura de notificaciones push
+
+Las notificaciones se programan con `BackgroundTasks` de FastAPI después de completar la operación principal. Esto evita que un error push revierta una cita confirmada, pero las tareas no son durables: un reinicio del proceso puede perder un aviso pendiente. Los envíos se realizan secuencialmente con timeout de hasta 10 segundos por dispositivo; no existe cola ni reintento persistente. Tratar Web Push como canal informativo de mejor esfuerzo, nunca como confirmación o recordatorio garantizado.
+
+Al abrir una notificación, el service worker navega la ventana existente a la ruta incluida en el payload y la enfoca; si no existe ventana, abre una nueva. Los destinos actuales son rutas internas fijas del panel. Si en el futuro se aceptan destinos dinámicos, validar origen y rutas permitidas antes de navegar para evitar redirecciones externas no deseadas.
