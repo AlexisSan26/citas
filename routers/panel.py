@@ -5,10 +5,12 @@ nunca ve ni toca datos de otro negocio, aunque adivine ids.
 import os
 import logging
 import secrets
+import io
 from urllib.parse import quote
 from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
@@ -715,11 +717,13 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
 
 
 # ─── Logo y portada ───────────────────────────────────────────────────────────
-MAX_IMAGEN = 1024 * 1024   # 1 MB (el navegador ya la manda reducida)
+MAX_IMAGEN = 1024 * 1024
+MAX_LADO_IMAGEN = 4096
+MAX_PIXELES_IMAGEN = 16_000_000
 
 
 def _tipo_mime(datos: bytes) -> str | None:
-    """Se revisa el contenido real, no el nombre del archivo. SVG no se acepta."""
+    """Identifica el formato declarado por la firma binaria; SVG no se acepta."""
     if datos.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if datos.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -727,6 +731,44 @@ def _tipo_mime(datos: bytes) -> str | None:
     if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
         return "image/webp"
     return None
+
+
+def _normalizar_imagen(datos: bytes, mime_declarado: str) -> tuple[bytes, str]:
+    """Decodifica y vuelve a codificar la imagen para descartar archivos falsos,
+    metadatos y contenido adicional. Impone límites antes de cargar todos los píxeles."""
+    formatos = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+    formato_esperado = formatos.get(mime_declarado)
+    try:
+        with Image.open(io.BytesIO(datos)) as original:
+            if original.format != formato_esperado:
+                raise ValueError("El formato de la imagen no coincide con su contenido")
+            if getattr(original, "n_frames", 1) != 1:
+                raise ValueError("No se aceptan imágenes animadas")
+            ancho, alto = original.size
+            if (ancho < 1 or alto < 1 or ancho > MAX_LADO_IMAGEN or alto > MAX_LADO_IMAGEN
+                    or ancho * alto > MAX_PIXELES_IMAGEN):
+                raise ValueError("La imagen supera las dimensiones permitidas")
+            original.load()
+            imagen = ImageOps.exif_transpose(original)
+            if formato_esperado == "JPEG":
+                imagen = imagen.convert("RGB")
+            elif formato_esperado == "PNG" and imagen.mode not in ("1", "L", "LA", "P", "RGB", "RGBA"):
+                imagen = imagen.convert("RGBA")
+            elif formato_esperado == "WEBP" and imagen.mode not in ("RGB", "RGBA"):
+                imagen = imagen.convert("RGBA")
+            salida = io.BytesIO()
+            if formato_esperado == "JPEG":
+                imagen.save(salida, format="JPEG", quality=90, optimize=True)
+            elif formato_esperado == "PNG":
+                imagen.save(salida, format="PNG", optimize=True)
+            else:
+                imagen.save(salida, format="WEBP", quality=90, method=4)
+            normalizada = salida.getvalue()
+            if not normalizada or len(normalizada) > MAX_IMAGEN:
+                raise ValueError("La imagen procesada supera el tamaño permitido")
+            return normalizada, mime_declarado
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("El archivo no contiene una imagen válida") from exc
 
 
 @router.put("/imagen/{tipo}")
@@ -739,6 +781,10 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
     mime = _tipo_mime(datos)
     if not mime:
         raise HTTPException(status_code=400, detail="Solo se aceptan imágenes JPG, PNG o WEBP")
+    try:
+        datos, mime = _normalizar_imagen(datos, mime)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     conexion = conectar_bd()
     cursor = None
     try:
@@ -746,9 +792,7 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         cursor.execute("REPLACE INTO imagenes (negocio_id, tipo, mime, datos) VALUES (%s, %s, %s, %s)",
                        (user.id_negocio, tipo, mime, datos))
         cursor.execute("SELECT slug FROM negocios WHERE id = %s", (user.id_negocio,))
-        # ?v= cambia en cada subida para que el navegador no muestre la imagen vieja
         url = f"/publico/{cursor.fetchone()['slug']}/imagen/{tipo}?v={secrets.token_hex(4)}"
-        # `tipo` solo puede ser "logo" o "portada" (lo valida FastAPI)
         cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}
