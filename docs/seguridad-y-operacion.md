@@ -485,3 +485,8 @@ No se habilita todavía una política: las URLs de imágenes HTTPS se aceptan ac
 ### CSP específica por ruta
 
 La política debería evitar una excepción global de estilos: portada y privacidad pueden bloquear atributos inline; superadmin también puede hacerlo tras validar sus componentes; panel y cita pública mantienen una excepción temporal mientras dependan de Coloris y variables CSS dinámicas. Antes de codificar reglas por ruta en Cloudflare Pages se debe confirmar la resolución real de rutas limpias y Pages Functions.
+
+
+## Cabeceras CSP: Pages Functions frente a assets
+
+Cloudflare confirma que `web/_headers` solo afecta respuestas de assets estáticos y no respuestas generadas por Pages Functions. En Agenda Ya, `functions/[slug].js` sirve/transforma la página pública `/slug` y `functions/negocio/[[slug]].js` sirve/transforma `/negocio` y `/negocio/slug`; por ello CSP deberá adjuntarse directamente a esas respuestas de Function, además de definir la política de assets estáticos en `_headers`. No se modificaron las Functions ni la configuración. Fuente oficial: https://developers.cloudflare.com/pages/configuration/headers/.
