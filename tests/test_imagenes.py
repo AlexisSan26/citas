@@ -127,3 +127,54 @@ def test_subir_y_quitar_imagen_revierten_si_falla_commit(
         "SELECT logo_url FROM negocios WHERE id = %s",
         (negocio["id"],), uno=True,
     )["logo_url"] == url_anterior
+
+def test_bloqueos_mysql_al_subir_y_quitar_imagen_responden_503(
+        client, dueno, monkeypatch):
+    import mysql.connector
+    import routers.panel as panel
+
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionDeadlockCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def commit(self):
+            raise mysql.connector.Error(errno=1213, msg="Deadlock found")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionDeadlockCommit)
+        subida = client.put(
+            "/panel/imagen/logo",
+            headers=dueno["headers"],
+            files={"archivo": ("logo.png", PNG)},
+        )
+    assert subida.status_code == 503
+    assert subida.headers.get("retry-after") == "2"
+    assert rollbacks
+
+    subida_real = client.put(
+        "/panel/imagen/logo",
+        headers=dueno["headers"],
+        files={"archivo": ("logo.png", PNG)},
+    )
+    assert subida_real.status_code == 200, subida_real.text
+
+    rollbacks.clear()
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionDeadlockCommit)
+        borrado = client.delete("/panel/imagen/logo", headers=dueno["headers"])
+    assert borrado.status_code == 503
+    assert borrado.headers.get("retry-after") == "2"
+    assert rollbacks
