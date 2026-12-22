@@ -985,6 +985,13 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
         )
         conexion.commit()
         return {"mensaje": "Apariencia guardada"}
+    except IntegrityError:
+        conexion.rollback()
+        raise HTTPException(status_code=409, detail="Ese WhatsApp ya está registrado en otro negocio")
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al guardar apariencia")
+        raise HTTPException(status_code=500, detail="No se pudo guardar la apariencia")
     finally:
         if cursor:
             cursor.close()
