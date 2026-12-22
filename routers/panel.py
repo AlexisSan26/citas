@@ -1124,7 +1124,7 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
         # Un endpoint es globalmente único. Nunca transferir su propiedad a otro tenant
         # por un INSERT duplicado; solo el usuario propietario puede renovar sus llaves.
         try:
