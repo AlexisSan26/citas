@@ -421,3 +421,10 @@ No hay CSP ni HSTS configurados actualmente en `web/_headers`. Antes de imponerl
 Orígenes externos identificados: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), jsDelivr (`cdn.jsdelivr.net`), Google Identity Services (`accounts.google.com`) y cdnjs (`cdnjs.cloudflare.com`). La API de producción utiliza `agenda-ya-api-epsh.onrender.com`. No copiar automáticamente todos estos hosts a todas las directivas: cada recurso debe asignarse a script/style/font/connect/frame/img/worker según su uso real.
 
 La siguiente implementación debe comenzar en modo report-only, después de completar el inventario de imágenes y conexiones dinámicas y de contar con un procedimiento para revisar violaciones. HSTS requiere validar por separado el dominio de Pages y el host de API; la cabecera de Pages no protege el servicio de Render. No habilitar `includeSubDomains` ni `preload` sin comprobar todos los subdominios. No se ha cambiado configuración de producción.
+
+
+### Extracción inicial de scripts inline
+
+En la rama de auditoría, la portada y el panel ya no dependen de bloques JavaScript inline para configurar WhatsApp, aplicar el tema inicial, registrar el service worker o inicializar Google Identity Services. Estas tareas se trasladaron a archivos JavaScript del mismo origen. El atributo inline `onload` de Google también se retiró.
+
+Persisten atributos inline de evento en las páginas de panel, superadmin y cita, además de estilos inline. Por ello todavía no se debe aplicar una CSP que dependa de eliminar `'unsafe-inline'`. La política permanece pendiente hasta migrar y probar esos handlers. No se cambió ninguna cabecera ni configuración de alojamiento.
