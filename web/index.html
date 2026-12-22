@@ -236,19 +236,6 @@ details{border-color:var(--linea)}
     </div>
 </footer>
 
-<script>
-    // Número de WhatsApp para recibir informes: 52 + 10 dígitos, sin espacios (ejemplo: 522281234567).
-    // Mientras esté vacío, los botones de WhatsApp quedan ocultos.
-    const WHATSAPP = "522283176091";
-    const MENSAJE = "Hola, quiero informes de Agenda Ya para mi negocio.";
-    document.querySelectorAll("[data-wa]").forEach(a => {
-        if (/^52\d{10}$/.test(WHATSAPP)) {
-            a.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(MENSAJE)}`;
-            a.target = "_blank";
-            a.rel = "noopener";
-            a.hidden = false;
-        }
-    });
-</script>
+<script src="js/landing.js"></script>
 </body>
 </html>
