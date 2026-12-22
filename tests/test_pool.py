@@ -49,3 +49,28 @@ def test_api_entrega_cabeceras_de_seguridad_en_respuestas_normales_y_errores(cli
         assert respuesta.headers["referrer-policy"] == "strict-origin-when-cross-origin"
         assert respuesta.headers["x-frame-options"] == "DENY"
         assert respuesta.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+
+
+
+def test_cors_solo_permite_origenes_configurados(client):
+    permitido = client.options(
+        "/login",
+        headers={
+            "Origin": "http://localhost:63342",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert permitido.status_code == 200
+    assert permitido.headers["access-control-allow-origin"] == "http://localhost:63342"
+
+    rechazado = client.options(
+        "/login",
+        headers={
+            "Origin": "https://sitio-malicioso.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert rechazado.status_code == 400
+    assert "access-control-allow-origin" not in rechazado.headers
