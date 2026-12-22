@@ -247,3 +247,15 @@ def test_revertir_transaccion_devuelve_true_si_funciona():
     conexion = Conexion()
     assert database.revertir_transaccion(conexion, "prueba") is True
     assert conexion.revertida is True
+
+
+
+def test_es_error_bloqueo_mysql_identifica_deadlock_y_timeout():
+    class ErrorMySQL:
+        def __init__(self, errno):
+            self.errno = errno
+
+    assert database.es_error_bloqueo_mysql(ErrorMySQL(1213)) is True
+    assert database.es_error_bloqueo_mysql(ErrorMySQL(1205)) is True
+    assert database.es_error_bloqueo_mysql(ErrorMySQL(1062)) is False
+    assert database.es_error_bloqueo_mysql(RuntimeError("otro error")) is False
