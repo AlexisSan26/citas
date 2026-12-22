@@ -11,6 +11,7 @@ Anti-citas dobles (dos capas):
 """
 import io
 import os
+import hashlib
 import re
 import secrets
 import logging
@@ -142,6 +143,21 @@ def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
     """, (id_negocio, telefono, ahora_mx()))
     if cursor.fetchone()['total'] >= MAX_CITAS_POR_CLIENTE:
         raise HTTPException(status_code=409, detail=LIMITE_ALCANZADO)
+
+
+def _bloquear_limite_cliente(cursor, id_negocio: int, telefono: str) -> str:
+    """Serializa solo las reservas del mismo WhatsApp dentro del mismo negocio.
+
+    GET_LOCK es de ámbito de conexión (no de transacción), por eso debe liberarse
+    explícitamente en el finally del endpoint, incluso después de commit/rollback.
+    """
+    huella = hashlib.sha256(telefono.encode("utf-8")).hexdigest()[:32]
+    nombre = f"agenda_cliente:{id_negocio}:{huella}"
+    cursor.execute("SELECT GET_LOCK(%s, 5) AS adquirido", (nombre,))
+    fila = cursor.fetchone()
+    if not fila or fila["adquirido"] != 1:
+        raise HTTPException(status_code=503, detail="No se pudo validar el límite de reservas. Inténtalo de nuevo.")
+    return nombre
 
 
 def _respuesta_cita(cita: dict, token: str) -> dict:
@@ -475,6 +491,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
     conexion = conectar_bd()
     cursor = None
+    bloqueo_cliente = None
     try:
         cursor = conexion.cursor(dictionary=True)
         # READ COMMITTED: después de esperar el candado, la consulta de horas libres
@@ -508,6 +525,9 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
                                        datos.servicio_id, bloquear=True)
             duracion = paquete["duracion_min"]
             precio_total = paquete["precio_total"]
+        # El candado es por negocio + teléfono: impide que dos prestadores
+        # acepten simultáneamente una tercera cita para el mismo cliente.
+        bloqueo_cliente = _bloquear_limite_cliente(cursor, negocio["id"], datos.cliente_telefono)
         _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
@@ -545,6 +565,11 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         raise HTTPException(status_code=500, detail="Error al agendar la cita")
     finally:
         if cursor:
+            if bloqueo_cliente:
+                try:
+                    cursor.execute("SELECT RELEASE_LOCK(%s)", (bloqueo_cliente,))
+                except Exception:
+                    logger.exception("No se pudo liberar el candado del límite de cliente")
             cursor.close()
         conexion.close()
 
