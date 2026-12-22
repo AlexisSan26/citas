@@ -640,3 +640,19 @@ PoolError de la aplicación. No demuestra que los logs de acceso de Uvicorn,
 Render, proxies o plataformas externas omitan la URL completa. Es necesario
 revisar su configuración antes de considerar resuelta la exposición de tokens
 en observabilidad. No se modificó infraestructura.
+
+
+## 31. Vigésima cuarta iteración: límites de longitud en teléfonos de entrada
+
+Los modelos públicos normalizaban el teléfono con una expresión regular, pero el
+campo no imponía longitud máxima antes de ejecutar esa normalización. Se agregó
+`max_length=32` a los teléfonos de reserva pública, citas creadas desde el panel
+y listas de bloqueo. El margen conserva números mexicanos habituales con lada,
+prefijo +52, espacios, paréntesis y guiones, sin aceptar cadenas arbitrariamente
+largas.
+
+Se amplió `test_telefono_invalido` con una entrada de 100 caracteres, que debe
+ser rechazada por validación Pydantic (422) antes de ejecutar la lógica de negocio.
+
+**Verificación pendiente:** commits `35dcce1` y `4160542`; la suite de CI para
+la rama todavía no ha concluido. No se declara aprobado hasta revisar Actions.
