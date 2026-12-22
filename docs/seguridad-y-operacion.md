@@ -407,8 +407,8 @@ Un error durante `commit()` también puede dejar incierto el resultado: MySQL pu
 
 ## Deadlocks y lock wait timeouts
 
-Los errores MySQL 1213 (deadlock) y 1205 (lock wait timeout) se clasifican como contención temporal en las rutas transaccionales públicas y del panel. La aplicación intenta rollback y responde HTTP 503 con `Retry-After: 2`. Otros errores mantienen su tratamiento habitual.
+Los errores MySQL 1213 (deadlock) y 1205 (lock wait timeout) se clasifican como contención temporal en las operaciones transaccionales revisadas de público, panel, administración, registro y cambio de contraseña. La aplicación intenta rollback y responde HTTP 503 con `Retry-After: 2`. Otros errores mantienen su tratamiento habitual.
 
 No se reintentan automáticamente reservas, cancelaciones, reprogramaciones ni escrituras de catálogo. El cliente puede decidir repetir la solicitud después de recibir el 503. Si la conexión falla durante `commit()`, el resultado puede ser incierto y no debe tratarse como un deadlock confirmado.
 
-La clasificación cuenta con prueba unitaria; la inducción de deadlocks/timeout reales y las pruebas de extremo a extremo permanecen pendientes y deben hacerse en MySQL local o CI aislado, nunca contra Aiven compartido.
+La clasificación cuenta con prueba unitaria y pruebas de integración que inducen ambos errores reales en el MySQL aislado de CI. También hay pruebas HTTP para subir y quitar imágenes del panel que verifican 503, `Retry-After: 2` y rollback ante 1213 durante commit. Las demás rutas se han revisado estáticamente, pero no se ha inducido el error de forma individual en cada endpoint. Nunca ejecutar estas pruebas contra Aiven compartido.
