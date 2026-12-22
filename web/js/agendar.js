@@ -69,12 +69,16 @@ function elegirServicioCita(id) {
     llenarPrestadoresCita();
 }
 
-function llenarPrestadoresCita() {
+function _prestadoresDelServicioCita() {
     const servicio = Number(_campo("cit-servicio").value);
     const seleccionado = _srvCita.find(s => s.id === servicio);
     const raiz = seleccionado?.padre_id || servicio;
-    const quienes = _prestCita.filter(p =>
+    return _prestCita.filter(p =>
         p.servicio_ids.includes(servicio) || p.servicio_ids.includes(raiz));
+}
+
+function llenarPrestadoresCita() {
+    const quienes = _prestadoresDelServicioCita();
     if (!quienes.some(p => String(p.id) === _campo("cit-prestador").value)) _campo("cit-prestador").value = quienes.length ? quienes[0].id : "";
     _pintarPrestadoresCita(quienes);
     cargarHorasCita();
@@ -88,7 +92,7 @@ function _pintarPrestadoresCita(quienes) {
 
 function elegirPrestadorCita(id) {
     _campo("cit-prestador").value = id;
-    _pintarPrestadoresCita(_prestCita.filter(p => p.servicio_ids.includes(Number(_campo("cit-servicio").value))));
+    _pintarPrestadoresCita(_prestadoresDelServicioCita());
     cargarHorasCita();
 }
 
