@@ -1,4 +1,4 @@
-// Delegación de eventos para los controles estáticos de la página pública de citas.
+// Delegación de eventos para la página pública de citas.
 // Las acciones están declaradas explícitamente: no se evalúan cadenas recibidas del DOM.
 const ACCIONES_CITA = {
     "reintentar": () => window.location.reload(),
@@ -10,6 +10,17 @@ const ACCIONES_CITA = {
     "abrir-reprogramar": () => abrirReprogramar(),
     "cancelar-cita": () => cancelarMiCita(),
     "confirmar-reprogramar": () => confirmarReprogramar(),
+    "continuar-servicio": () => _continuarServicio(),
+    "volver-servicios": () => _pintarServicios(),
+};
+
+const ACCIONES_CITA_CON_PARAMETROS = {
+    "elegir-servicio": (control) => elegirServicio(Number(control.dataset.id), control, Number(control.dataset.raiz)),
+    "elegir-prestador": (control) => elegirPrestador(Number(control.dataset.id), control),
+    "elegirDia": (control) => elegirDia(control.dataset.fecha, control),
+    "elegirHora": (control) => elegirHora(control.dataset.hora, control),
+    "elegirDiaRep": (control) => elegirDiaRep(control.dataset.fecha, control),
+    "elegirHoraRep": (control) => elegirHoraRep(control.dataset.hora, control),
 };
 
 document.addEventListener("click", event => {
@@ -19,7 +30,11 @@ document.addEventListener("click", event => {
 
     const accion = control.dataset.accion;
     const ejecutar = ACCIONES_CITA[accion];
-    if (typeof ejecutar !== "function") return;
+    if (typeof ejecutar === "function") {
+        ejecutar();
+        return;
+    }
 
-    ejecutar();
+    const ejecutarConParametros = ACCIONES_CITA_CON_PARAMETROS[accion];
+    if (typeof ejecutarConParametros === "function") ejecutarConParametros(control);
 });
