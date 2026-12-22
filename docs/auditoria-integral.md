@@ -319,13 +319,32 @@ Cambios en la rama:
   intenta insertar una asignación cruzada directamente en MySQL y espera que la base
   la rechace.
 
-**Estado de la migración 011:** creada en esta rama, todavía no aplicada en Aiven.
-Antes de ejecutarla, correr la prevalidación incluida en el archivo y resolver
-manualmente cualquier fila conflictiva. No ejecutar desde CI ni sobre producción
-automáticamente.
+**Estado de la migración 011 (22-dic-2026):** el usuario confirmó que ya fue
+aplicada manualmente en Aiven. No volver a ejecutarla. CI no ejecuta migraciones
+contra la base productiva.
 
 **Verificación:** GitHub Actions aprobó el commit de código 0ef30101 en el run
 51053509663: sintaxis JavaScript, carga del esquema MySQL (incluida la migración
 011) y pytest tests/ -q finalizaron correctamente. La unión tenant-aware de las
 consultas públicas se añadió en un commit posterior y queda pendiente de una nueva
 ejecución CI. La auditoría sigue abierta.
+
+
+## 16. Novena iteración: propiedad de suscripciones push
+
+La revisión de aislamiento detectó que `POST /panel/push/suscribir` usaba
+`ON DUPLICATE KEY UPDATE` para cambiar también `negocio_id` y `usuario_id`.
+Como el endpoint de push es único, una solicitud con un endpoint ya registrado
+podía transferir su propiedad a otro usuario/negocio.
+
+Corrección en la rama:
+- El alta intenta insertar sin reasignar propietarios.
+- Si el endpoint ya existe, bloquea y consulta su propietario.
+- Solo el mismo negocio y usuario pueden renovar las llaves `p256dh` y `auth`.
+- Si pertenece a otra cuenta, devuelve 409 y revierte la transacción.
+- Se añadió una prueba para verificar que un segundo negocio no pueda reclamar
+  el endpoint ni cambiar su propietario.
+
+**CI:** la suite que aprobó en el run 51053509663 corresponde a un commit anterior
+a esta corrección. Los commits actuales de push y su prueba todavía necesitan una
+ejecución CI; no declarar validada esta iteración hasta que pase la suite completa.
