@@ -417,3 +417,33 @@ Riesgos/decisiones aún abiertos:
 No se identificó en esta lectura una ruta del panel que omita `_require_dueno`, ni
 una ruta administrativa que omita `_require_admin`. Esta conclusión corresponde a
 la revisión estática de la rama y no sustituye pruebas dinámicas endpoint por endpoint.
+
+
+## 20. Decimotercera iteración: rollback explícito en operaciones de citas del panel
+
+La revisión transaccional detectó que tres operaciones del panel —cambiar el estado,
+crear una cita y reprogramarla— capturaban errores HTTP y de integridad, pero no
+tenían un manejador general para excepciones inesperadas. El cierre de la conexión
+normalmente revierte una transacción no confirmada, pero no dejaba explícito el
+rollback ni registraba el error de forma uniforme.
+
+Cambios en la rama:
+- Las tres operaciones ejecutan ahora `rollback()` ante excepciones inesperadas,
+  registran el error y responden con HTTP 500 sin exponer detalles internos.
+- Se añadió una prueba que induce un fallo al confirmar el cambio de estado y
+  comprueba que la transacción se revierte y la cita sigue activa.
+
+Commits:
+- `432a008`: rollback explícito en las tres operaciones.
+- `2027756`: prueba de rollback inducido.
+
+**Verificación pendiente:** ejecutar y revisar GitHub Actions para el HEAD actual.
+La prueba nueva no debe considerarse aprobada hasta que pase la suite completa.
+
+**Revisión de snapshots:** las nuevas reservas guardan el precio en `citas.precio`,
+la duración efectiva en `hora_inicio/hora_fin` y cada extra contratado en
+`cita_extras` con nombre, precio y minutos. La lectura de extras usa esos datos
+históricos. Las consultas de agenda todavía usan `COALESCE(c.precio, s.precio)`;
+por tanto, citas antiguas cuyo `precio` sea NULL mostrarían el precio actual del
+catálogo. Se debe cuantificar cuántas filas históricas están en ese estado antes
+de decidir si se requiere una corrección de datos o un fallback visual explícito.
