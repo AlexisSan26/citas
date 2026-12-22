@@ -1227,7 +1227,7 @@ La siguiente matriz es una propuesta de trabajo, no una política aplicada. Se b
 | style-src | CSS local; Bootstrap, Bootstrap Icons y Coloris en jsDelivr; Google Fonts CSS | 'self' + https://cdn.jsdelivr.net + https://fonts.googleapis.com. No se observó necesidad de bloques inline tras extraer landing y privacidad. |
 | style-src-attr | Coloris, muestras de color y variables CSS de apariencia se manipulan mediante propiedades style/CSSOM | unsafe-inline sigue siendo una excepción temporal para atributos de estilo; eliminarla requiere rediseñar Coloris y el tema dinámico. |
 | font-src | Google Fonts y fuentes de Bootstrap Icons | 'self' + https://fonts.gstatic.com + https://cdn.jsdelivr.net. |
-| img-src | Imágenes locales, imágenes servidas por API, URLs HTTPS aceptadas por la vista pública y previsualización de carga | No cerrar todavía: el código admite cualquier URL https para logo/portada. blob: se necesita para previsualización local; definir allowlist o normalizar las URLs antes de restringir a API. |
+| img-src | Imágenes locales, imágenes de API y previsualizaciones blob: | Candidata: 'self' + https://agenda-ya-api-epsh.onrender.com + blob:. El frontend y la vista previa Open Graph ya validan origen, protocolo y ruta exactos para logo/portada. Falta prueba real en navegador/preview. |
 | connect-src | fetch de la aplicación a la API Render; Google Identity Services puede requerir su origen | 'self' + https://agenda-ya-api-epsh.onrender.com + https://accounts.google.com, sujeto a prueba real de Google. |
 | frame-src | iframe de vista previa local y flujo de Google Identity Services | 'self' + https://accounts.google.com; validar el origen exacto del iframe GIS en navegador. |
 | worker-src | Service worker local sw.js | 'self'. |
@@ -1252,10 +1252,10 @@ Persisten asignaciones de estilo para las variables CSS de la apariencia por neg
 
 ### Bloqueadores antes de desplegar CSP
 
-1. Restringir/normalizar las URLs HTTPS de logos y portadas: `cita.js` acepta cualquier URL `https:` recibida en la ficha pública.
+1. **Completado en código:** `cita.js` y la Function Open Graph aceptan solo el origen/protocolo de API_URL y rutas públicas de imagen logo/portada. Cubierto por pruebas Node y CI; falta validación manual en navegador/preview y revisar si existen registros históricos externos.
 2. Probar el flujo Google Identity Services en navegador y registrar los orígenes reales de scripts, frames y conexiones.
 3. Probar imágenes subidas, cambio de apariencia, previsualización, iconos, fuentes y QR en navegador móvil y escritorio.
-4. Definir un endpoint de reporte CSP propio y verificable antes de usar `Content-Security-Policy-Report-Only`; no inventar un destino de reporte.
+4. Definir un receptor CSP verificable antes de usar `Content-Security-Policy-Report-Only`; no se ha creado endpoint. Debe tener límites de tamaño/frecuencia, validación de Content-Type y esquema, retención mínima, redacción de URLs/datos y protección contra abuso. No debe guardar reportes crudos en la BD transaccional de Aiven.
 5. Activar primero Report-Only en un entorno de prueba, revisar reportes, corregir violaciones y solo después pasar a enforcement.
 6. Evaluar SRI para los recursos CDN versionados y confirmar que las versiones y hashes coincidan antes de añadir integrity.
 
@@ -1288,13 +1288,13 @@ Esto afecta rutas centrales de Agenda Ya:
 
 ### Consecuencia de arquitectura
 
-La implementación futura debe centralizar la política de cabeceras en un helper reutilizable para Pages Functions, o aplicar un helper equivalente en cada Function que devuelve HTML. Debe clonar las cabeceras de la respuesta transformada y preservar status, statusText y body sin consumir el stream; añadir `Content-Security-Policy-Report-Only` solo cuando exista un endpoint de reportes real. El manifiesto JSON no necesita la misma política HTML.
+La implementación debe centralizar la política de cabeceras en un helper reutilizable para Pages Functions. El helper `functions/_security-headers.js` ya está implementado y probado: clona la respuesta transformada y preserva status, statusText y body sin consumir el stream. Solo se añadirá `Content-Security-Policy-Report-Only` cuando exista un receptor de reportes real y probado. El manifiesto JSON no necesita la misma política HTML.
 
 En paralelo, `web/_headers` podrá aplicar la política apropiada a los HTML estáticos (`/`, `/admin`, `/panel` o `/cita`, según la resolución final de assets) y a recursos estáticos cuando corresponda. Se deben probar las cabeceras reales de cada URL con `curl` o DevTools, incluyendo rutas limpias y assets, para evitar creer que una regla cubre una Function cuando no lo hace.
 
 ### Estado
 
-Hallazgo documentado; no se implementó helper, no se modificaron las Functions ni `web/_headers`, y no se tocó Cloudflare. La fuente oficial consultada es Cloudflare Pages Docs, “Headers”, actualizada el 16-dic-2026: https://developers.cloudflare.com/pages/configuration/headers/.
+Hallazgo documentado. El helper `functions/_security-headers.js` ya está implementado en la rama y lo invocan ambas Functions HTML; no se modificaron `web/_headers` ni la configuración de Cloudflare. La fuente oficial consultada es Cloudflare Pages Docs, “Headers”, actualizada el 16-dic-2026: https://developers.cloudflare.com/pages/configuration/headers/.
 
 
 ## 52. Validación de cambios de estilo y modales para CSP
@@ -1343,3 +1343,30 @@ Para la futura CSP de producción, la directiva de imágenes puede limitarse al 
 ### Estado
 
 La CI de cabeceras base corregida terminó `success` (run `51102386322`). La normalización de imágenes y el helper de cabeceras se encuentran validados por CI, pero no se han desplegado ni probado en navegador/preview. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`.
+
+
+## 54. Receptor de informes CSP: requisitos y decisión de seguridad
+
+### Decisión actual
+
+No se crea todavía un endpoint de informes ni se activa `Content-Security-Policy-Report-Only`. Un receptor anónimo es una superficie pública: cualquier visitante podría enviar cuerpos grandes, informes falsos o volúmenes elevados. Además, los navegadores pueden incluir URLs completas, rutas con identificadores y parámetros que no deben terminar indiscriminadamente en logs o en la base transaccional.
+
+### Requisitos mínimos antes de implementarlo
+
+1. Aceptar solo los formatos de reporte que realmente se vayan a emitir (`application/csp-report` para el formato heredado y/o `application/reports+json` para Reporting API); rechazar tipos desconocidos.
+2. Limitar el cuerpo por bytes antes de parsearlo, rechazar JSON malformado y limitar cantidad/profundidad de entradas.
+3. Aplicar rate limiting en el borde y una segunda protección en el receptor. No confiar en una limitación en memoria de un solo proceso.
+4. No guardar cuerpos crudos. Extraer únicamente campos útiles, truncar valores y eliminar query strings, fragmentos, identificadores de cita, teléfonos y cualquier dato personal antes de registrar.
+5. Definir retención corta, acceso restringido y procedimiento de borrado; los reportes no deben almacenarse en tablas de negocio ni en la BD Aiven compartida.
+6. Responder rápido con un código sin contenido y no realizar consultas a MySQL ni operaciones de negocio.
+7. Probar límites, payloads malformados, floods y comportamiento ante caída del receptor antes de publicar el URI en una cabecera.
+
+### Alternativas que deben evaluarse
+
+- Servicio de recolección de reportes con controles de privacidad, retención y límites verificables.
+- Worker/servicio separado con rate limiting del proveedor y almacenamiento efímero o agregado.
+- En entorno de prueba, inspección de violaciones mediante DevTools puede servir para validar la política, pero no sustituye un receptor si se desea recopilar reportes de usuarios reales.
+
+### Estado
+
+Requisitos documentados; no se creó endpoint, Worker, tabla, almacenamiento ni regla de Cloudflare. No se activó Report-Only ni enforcement. La próxima tarea técnica segura es inventariar SRI de CDN y preparar un plan de prueba de navegador/preview; la selección del receptor queda bloqueada hasta contar con un destino y una política de retención aprobados.
