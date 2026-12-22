@@ -15,9 +15,9 @@ function mostrarRegistro(credential) {
         <label class="small mb-2"><input type="checkbox" required> Acepto las <a href="/privacidad" target="_blank">condiciones y el aviso de privacidad</a></label>
         <div data-msg class="small text-danger mb-2"></div>
         <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
-        <button type="button" class="btn btn-link btn-sm" onclick="location.reload()">Cancelar</button>`;
-    f.slug.oninput = () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); };
-    f.onsubmit = async e => {
+        <button type="button" class="btn btn-link btn-sm" data-accion="cancelar-registro">Cancelar</button>`;
+    f.slug.addEventListener("input", () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); });
+    f.addEventListener("submit", async e => {
         e.preventDefault();
         const msg = f.querySelector("[data-msg]");
         const boton = f.querySelector("button");
@@ -42,7 +42,8 @@ function mostrarRegistro(credential) {
         } finally {
             boton.disabled = false;
         }
-    };
+    });
+    f.querySelector("[data-accion='cancelar-registro']").addEventListener("click", () => location.reload());
     login.classList.add("d-none");
     login.after(f);
 }
