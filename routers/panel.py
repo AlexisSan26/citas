@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
-from database import conectar_bd, cerrar_recursos
+from database import conectar_bd, cerrar_recursos, revertir_transaccion
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
@@ -216,10 +216,10 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
         conexion.commit()
         return {"mensaje": "Cita actualizada", "estado": datos.estado}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al cambiar el estado de la cita")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la cita")
     finally:
@@ -337,13 +337,13 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         conexion.commit()
         return {"mensaje": "Cita agendada", "id": id_cita}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al agendar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo agendar la cita")
     finally:
@@ -381,13 +381,13 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         conexion.commit()
         return {"mensaje": "Cita reprogramada"}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al reprogramar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo reprogramar la cita")
     finally:
@@ -496,10 +496,10 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
         conexion.commit()
         return {"mensaje": "Servicio actualizado"}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al actualizar servicio")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
@@ -539,10 +539,10 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
         conexion.commit()
         return {"mensaje": "Variante creada", "id": cursor.lastrowid}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al crear variante")
         raise HTTPException(status_code=500, detail="No se pudo crear la variante")
     finally:
@@ -571,10 +571,10 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
         conexion.commit()
         return {"mensaje": "Variante actualizada"}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al actualizar variante")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la variante")
     finally:
@@ -628,10 +628,10 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
         conexion.commit()
         return {"mensaje": "Extra creado", "id": cursor.lastrowid}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al crear extra")
         raise HTTPException(status_code=500, detail="No se pudo crear el extra")
     finally:
@@ -661,10 +661,10 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
         conexion.commit()
         return {"mensaje": "Extra actualizado"}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al actualizar extra")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el extra")
     finally:
@@ -711,10 +711,10 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
         conexion.commit()
         return {"mensaje": "Prestador creado", "id": prestador_id}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al crear prestador")
         raise HTTPException(status_code=500, detail="Error al crear prestador")
     finally:
@@ -743,10 +743,10 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         conexion.commit()
         return {"mensaje": "Prestador actualizado", "citas_en_conflicto": afectadas}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al actualizar prestador")
         raise HTTPException(status_code=500, detail="Error al actualizar prestador")
     finally:
@@ -810,10 +810,10 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
         conexion.commit()
         return {"mensaje": "Horario guardado", "citas_en_conflicto": afectadas}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al guardar horarios")
         raise HTTPException(status_code=500, detail="Error al guardar horarios")
     finally:
@@ -868,10 +868,10 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
         conexion.commit()
         return {"mensaje": "Bloqueo creado", "id": id_bloqueo, "citas_en_conflicto": choques}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al crear bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo crear el bloqueo")
     finally:
@@ -903,10 +903,10 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
         conexion.commit()
         return {"mensaje": "Bloqueo eliminado"}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al eliminar bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo eliminar el bloqueo")
     finally:
@@ -1008,10 +1008,10 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
         conexion.commit()
         return {"mensaje": "Apariencia guardada"}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail="Ese WhatsApp ya está registrado en otro negocio")
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al guardar apariencia")
         raise HTTPException(status_code=500, detail="No se pudo guardar la apariencia")
     finally:
@@ -1100,7 +1100,7 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}
     except Exception as exc:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al guardar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo guardar la imagen") from exc
     finally:
@@ -1119,7 +1119,7 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         conexion.commit()
         return {"mensaje": "Imagen eliminada"}
     except Exception as exc:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         logger.exception("Error al eliminar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo eliminar la imagen") from exc
     finally:
@@ -1159,7 +1159,7 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
             existente = cursor.fetchone()
             if not existente or (existente["negocio_id"], existente["usuario_id"]) != (
                     user.id_negocio, user.id_usuario):
-                conexion.rollback()
+                revertir_transaccion(conexion, "routers/panel.py")
                 raise HTTPException(status_code=409, detail="Ese dispositivo ya está vinculado a otra cuenta")
             cursor.execute(
                 "UPDATE push_suscripciones SET p256dh = %s, auth = %s WHERE endpoint = %s "
