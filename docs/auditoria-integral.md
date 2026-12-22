@@ -313,7 +313,8 @@ Cambios en la rama:
   completa desde el prestador y crea dos claves foráneas compuestas hacia prestadores
   y servicios.
 - El panel y el registro público ahora escriben el tenant explícitamente.
-- Las consultas de asignaciones filtran y unen por tenant.
+- Las consultas de asignaciones del panel y los flujos públicos de validación de
+  servicio ahora unen la relación por negocio, prestador y servicio.
 - El esquema aislado de pruebas recrea las FK compuestas y se añadió una prueba que
   intenta insertar una asignación cruzada directamente en MySQL y espera que la base
   la rechace.
@@ -323,6 +324,8 @@ Antes de ejecutarla, correr la prevalidación incluida en el archivo y resolver
 manualmente cualquier fila conflictiva. No ejecutar desde CI ni sobre producción
 automáticamente.
 
-**Verificación de código:** pendiente de que GitHub Actions valide el commit más
-reciente, incluida la carga del esquema MySQL y la suite completa. La auditoría sigue
-abierta.
+**Verificación:** GitHub Actions aprobó el commit de código 0ef30101 en el run
+51053509663: sintaxis JavaScript, carga del esquema MySQL (incluida la migración
+011) y pytest tests/ -q finalizaron correctamente. La unión tenant-aware de las
+consultas públicas se añadió en un commit posterior y queda pendiente de una nueva
+ejecución CI. La auditoría sigue abierta.
