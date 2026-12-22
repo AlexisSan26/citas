@@ -151,4 +151,4 @@ def test_salud_devuelve_503_si_mysql_no_responde(client, monkeypatch):
     respuesta = client.get("/salud")
 
     assert respuesta.status_code == 503
-    assert respuesta.json()["detail"] == "Servicio temporal no disponible"
+    assert respuesta.json()["detail"] == "Servicio temporalmente no disponible"
