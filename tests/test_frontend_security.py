@@ -73,3 +73,28 @@ def test_registro_js_no_asigna_manejadores_de_evento_como_propiedades():
     assert 'addEventListener("input"' in registro
     assert 'addEventListener("submit"' in registro
     assert 'data-accion="cancelar-registro"' in registro
+
+
+
+def test_panel_delega_eventos_de_sesion_y_navegacion():
+    raiz = Path(__file__).resolve().parents[1]
+    panel = (raiz / "web" / "panel.html").read_text(encoding="utf-8")
+    eventos = (raiz / "web" / "js" / "panel-eventos.js").read_text(encoding="utf-8")
+
+    assert 'data-panel-submit="login"' in panel
+    assert 'data-panel-click="ir-agenda"' in panel
+    assert 'data-panel-click="cerrar-sesion"' in panel
+    assert 'data-panel-click="toggle-menu"' in panel
+    assert 'js/panel-eventos.js' in panel
+    assert 'document.addEventListener("click"' in eventos
+    assert 'document.addEventListener("submit"' in eventos
+    assert 'case "ir-agenda": irA("agenda"); break;' in eventos
+    assert 'case "nueva-cita-nav":' in eventos
+    assert 'iniciarSesion(event);' in eventos
+    for manejador in (
+        'onsubmit="iniciarSesion(event)"',
+        'onclick="cerrarSesion()"',
+        'onclick="toggleMenu()"',
+        "onclick=\"irA('agenda')\"",
+    ):
+        assert manejador not in panel
