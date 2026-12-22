@@ -459,3 +459,10 @@ La revisión estática de los ocho módulos anteriores no encontró atributos `o
 Se añadieron pruebas de regresión en `tests/test_frontend_security.py`. La ejecución CI `51094981979` fue exitosa antes de estos últimos cambios; no hay una ejecución CI asociada al commit actual. No marcar las pruebas nuevas como aprobadas hasta obtener una ejecución satisfactoria.
 
 Esto no habilita todavía una CSP estricta: quedan por resolver scripts/estilos inline, inventario de recursos externos y conexiones dinámicas. No se cambió ninguna cabecera ni configuración de Cloudflare/Render.
+
+
+## Extracción de estilos inline
+
+Los estilos inline de las páginas HTML auditadas se trasladaron a web/css/landing.css y web/css/privacidad.css. La portada ya no utiliza el atributo style para separar el encabezado de preguntas frecuentes; usa .preguntas-titulo. Se verificaron estáticamente las cinco páginas HTML principales: sin bloques style, atributos style, scripts inline ni atributos de evento HTML.
+
+Se añadió una prueba para impedir regresiones. Aún no hay ejecución CI asociada a los cambios recientes, por lo que la prueba está pendiente. No se habilitó CSP/HSTS ni se modificaron cabeceras de alojamiento. La política debe esperar al inventario completo de orígenes y a pruebas funcionales de todos los flujos.
