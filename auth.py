@@ -10,7 +10,7 @@ from google.auth.transport import requests as google_requests
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -88,9 +88,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         token_data = TokenData(id_negocio=u['negocio_id'], id_usuario=id_usuario, rol=u['rol'])
         return token_data
     finally:
-        if cursor is not None:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Auth Endpoint ────────────────────────────────────────────────────────────
@@ -129,9 +127,7 @@ def register_auth_routes(app):
             token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
             return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
         finally:
-            if cursor is not None:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
 
 def _verificar_google(credential: str) -> dict:
@@ -173,9 +169,7 @@ def register_google_route(app):
             token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
             return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
         finally:
-            if cursor is not None:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
 
 def register_yo_route(app):
@@ -200,9 +194,7 @@ def register_yo_route(app):
                 "rol": user.rol,
             }
         finally:
-            if cursor:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
     @app.put("/yo/password")
     @limiter.limit("5/minute")
@@ -240,6 +232,4 @@ def register_yo_route(app):
             logging.getLogger("auth").exception("Error al cambiar contraseña del usuario %s", user.id_usuario)
             raise HTTPException(status_code=500, detail="No se pudo actualizar la contraseña") from exc
         finally:
-            if cursor:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
