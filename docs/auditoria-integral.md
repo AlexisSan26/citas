@@ -504,7 +504,7 @@ Commits:
 - `361bd3c`: rollback explícito en operaciones del catálogo.
 - `2f1c4bc`: prueba de rollback inducido al actualizar servicio.
 
-**Verificación pendiente:** no hay ejecución CI confirmada para el HEAD actual.
+**Verificación:** la suite CI posterior aprobó las pruebas de rollback del catálogo, junto con el resto de la suite (`51060826561`, 142 pruebas aprobadas).
 
 ## 23. Decimosexta iteración: límites de catálogo y capacidad del precio histórico
 
@@ -519,7 +519,7 @@ Cambios en la rama:
 
 **Migración 012:** el usuario confirmó que la aplicó manualmente en Aiven sin errores. No fue ejecutada por esta auditoría ni se accedió a la base de producción.
 
-**Verificación CI:** pendiente para el commit que incorpora migración y pruebas. La auditoría continúa abierta; esta corrección no demuestra por sí sola que no existan otros problemas de integridad o concurrencia.
+**Verificación CI:** GitHub Actions aprobó el commit `7391ae2` (run `51060826561`): sintaxis JavaScript, carga del esquema completo y `142 passed`, 2 advertencias no bloqueantes. El HEAD actual añade después solo documentación.
 
 ## 24. Decimoséptima iteración: protección de citas históricas frente a borrados
 
@@ -531,4 +531,4 @@ Hallazgo adicional: el esquema base permite cascada al borrar negocio sobre tabl
 
 La protección de históricos estática y por FK es positiva, pero falta probar el ciclo completo de baja/retención de negocio y definir una política formal de conservación/exportación antes de ofrecer borrado de cuentas a clientes.
 
-**Verificación:** la prueba nueva está pendiente de CI en el HEAD actualizado. No se ha hecho merge ni despliegue.
+**Verificación:** la prueba de borrado histórico quedó incluida en la suite aprobada del run `51060826561` (142 pruebas aprobadas). No se ha hecho merge ni despliegue.
