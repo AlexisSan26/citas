@@ -437,3 +437,14 @@ Una segunda revisión estática detectó 71 atributos de evento entrecomillados 
 También se localizaron atributos `on*` en plantillas dinámicas de cinco módulos: `admin.js` (4), `cita.js` (7), `agenda.js` (13), `agendar.js` (2) y `servicios.js` (7). El total de 33 es un mínimo de la muestra inspeccionada, no un inventario completo del frontend ni un recuento de controles únicos.
 
 La migración segura requiere listeners delegados y atributos de datos, sin evaluar cadenas como código. Debe conservarse la validación/codificación de parámetros y cubrirse cada flujo con pruebas. No se aplicó CSP ni se cambiaron cabeceras; los atributos inline siguen siendo incompatibles con una política estricta que no permita `unsafe-inline`.
+
+
+## Migración inicial de eventos de la reserva pública
+
+Se retiraron los 9 atributos de evento inline de `web/cita.html` y los 7 manejadores `onclick` que generaba `web/js/cita.js`. Las acciones estáticas y dinámicas ahora se resuelven mediante delegación explícita en `web/js/cita-eventos.js`; los identificadores y parámetros viajan en atributos `data-*`. No se ejecutan cadenas como código ni se usa `eval`/ `new Function`.
+
+Se agregaron pruebas estáticas en `tests/test_frontend_security.py`. La CI más reciente de esta migración debe verificarse antes de marcarla como aprobada.
+
+El inventario ampliado encontró más handlers generados en `admin-catalogo.js`, `admin.js`, `agenda.js`, `agendar.js`, `auth.js`, `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`. Se localizaron además asignaciones de propiedades `onload`, `onerror`, `onsubmit` y `oninput` que deben evaluarse separadamente. El escaneo estático de 29 módulos JavaScript no equivale a una validación dinámica exhaustiva.
+
+No se ha activado CSP ni se han modificado cabeceras de seguridad.
