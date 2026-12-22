@@ -517,3 +517,8 @@ Google Identity Services se mantiene como integración administrada por Google, 
 ### Alta autónoma: aceptación del aviso de privacidad
 
 El checkbox de aceptación de condiciones/aviso en `web/js/registro.js` es obligatorio solo en el navegador y no se incluye en `FormData` porque carece de `name`. El modelo `Registro` y `POST /auth/google/registro` tampoco reciben ni persisten versión del aviso o evidencia de aceptación. Por tanto, no debe afirmarse que el sistema conserva constancia de aceptación. Antes de abrir el alta autónoma al público, publicar el aviso definitivo, definir la evidencia mínima y su retención, enviar el campo desde el cliente y validarlo en el servidor. No se ha añadido migración ni se ha cambiado el endpoint en esta revisión.
+
+
+### Navegación desde notificaciones push
+
+El service worker valida ahora el destino incluido en el payload antes de navegar: acepta únicamente el origen actual y las rutas `/negocio` o `/negocio/{slug}`; ante un valor externo, esquema no permitido o ruta ajena, vuelve a `/negocio`. El parámetro query y el fragmento no se propagan. La prueba unitaria de esta normalización se ejecuta en CI mediante `tests/test_service_worker.mjs`; aún falta validar notificaciones reales en navegadores/dispositivos.
