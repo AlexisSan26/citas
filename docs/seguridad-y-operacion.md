@@ -108,3 +108,8 @@ La API responde HTTP 503 y `Retry-After: 2` cuando `mysql.connector` informa `Po
 El rate limiting de SlowAPI usa almacenamiento en memoria por proceso: no coordina contadores entre instancias y se reinicia al reiniciar el proceso. Mantenerlo como limitación conocida para la topología actual; antes de escalar horizontalmente, definir almacenamiento compartido y proxy/IP de confianza. No introducir Redis ni cambiar infraestructura sin decisión operativa.
 
 La autenticación consulta MySQL para comprobar usuario, negocio y `token_version` en cada petición autenticada. Esto permite revocación inmediata entre instancias, pero añade una lectura por petición. Los JWT de negocio duran 30 días y los de admin 2 días; antes de comercialización debe definirse política de renovación, sesiones por dispositivo y cierre remoto. La longitud de `SECRET_KEY` inferior a 32 caracteres actualmente genera advertencia; verificar la configuración real y planear rotación antes de convertirlo en bloqueo de arranque.
+
+
+## Cabeceras HTTP y endurecimiento del navegador
+
+`web/_headers` ya aplica a las páginas estáticas `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy` que deshabilita cámara, micrófono y geolocalización. La revisión no encontró CSP ni HSTS configurados. No imponer CSP hasta inventariar orígenes externos e inline scripts/styles de Bootstrap, Google Identity, Google Fonts y Cloudflare Pages Functions, y probar el flujo completo. Añadir HSTS solo tras confirmar HTTPS forzado en todos los dominios públicos y evaluar `includeSubDomains`. Comprobar también cabeceras en respuestas de Pages Functions y en la API alojada en Render.
