@@ -548,3 +548,97 @@ def test_extra_de_otro_negocio_no_se_acepta_en_cotizacion(
         "extras_ids": [extra_otro],
     })
     assert respuesta.status_code == 422
+
+
+# ─── Contención real en MySQL (solo schema aislado de pruebas) ─────────────────
+def _conexion_mysql_test():
+    import database
+    return mysql.connector.connect(**database.db_config)
+
+
+def test_mysql_deadlock_real_devuelve_codigo_1213(negocio):
+    """Provoca un ciclo real de locks entre dos transacciones InnoDB."""
+    from concurrent.futures import ThreadPoolExecutor
+    barrera = threading.Barrier(2)
+    primero, segundo = negocio["id"], negocio["id"] + 1
+
+    # El segundo registro se crea solo en el schema citas_test.
+    sql = __import__("conftest")._sql
+    otro = sql(
+        "INSERT INTO negocios (nombre, slug, whatsapp, activo) VALUES (%s, %s, %s, 1)",
+        ("Negocio deadlock", f"deadlock-{primero}", f"52999{primero:06d}")
+    )
+
+    def transaccion(id_bloqueado, id_solicitado):
+        conexion = _conexion_mysql_test()
+        cursor = conexion.cursor()
+        try:
+            conexion.start_transaction(isolation_level="READ COMMITTED")
+            cursor.execute("SELECT id FROM negocios WHERE id = %s FOR UPDATE", (id_bloqueado,))
+            barrera.wait(timeout=5)
+            cursor.execute("UPDATE negocios SET nombre = nombre WHERE id = %s", (id_solicitado,))
+            conexion.commit()
+            return None
+        except mysql.connector.Error as exc:
+            conexion.rollback()
+            return exc.errno
+        finally:
+            cursor.close()
+            conexion.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        a = executor.submit(transaccion, primero, otro)
+        b = executor.submit(transaccion, otro, primero)
+        resultados = [a.result(timeout=10), b.result(timeout=10)]
+
+    assert resultados.count(1213) == 1, resultados
+    assert resultados.count(None) == 1, resultados
+
+
+def test_mysql_lock_wait_timeout_real_devuelve_codigo_1205(negocio):
+    """Una segunda transacción espera un lock retenido hasta agotar su timeout."""
+    import time
+
+    conexion_bloqueadora = _conexion_mysql_test()
+    cursor_bloqueadora = conexion_bloqueadora.cursor()
+    conexion_espera = _conexion_mysql_test()
+    cursor_espera = conexion_espera.cursor()
+    iniciado = threading.Event()
+    resultado = []
+
+    try:
+        conexion_bloqueadora.start_transaction(isolation_level="READ COMMITTED")
+        cursor_bloqueadora.execute(
+            "SELECT id FROM negocios WHERE id = %s FOR UPDATE", (negocio["id"],)
+        )
+        cursor_espera.execute("SET SESSION innodb_lock_wait_timeout = 2")
+        conexion_espera.start_transaction(isolation_level="READ COMMITTED")
+
+        def esperar_lock():
+            try:
+                iniciado.set()
+                cursor_espera.execute(
+                    "SELECT id FROM negocios WHERE id = %s FOR UPDATE", (negocio["id"],)
+                )
+                resultado.append(None)
+            except mysql.connector.Error as exc:
+                resultado.append(exc.errno)
+            finally:
+                conexion_espera.rollback()
+
+        hilo = threading.Thread(target=esperar_lock)
+        hilo.start()
+        assert iniciado.wait(timeout=3)
+        time.sleep(2.5)
+        conexion_bloqueadora.rollback()
+        hilo.join(timeout=5)
+
+        assert not hilo.is_alive(), "La espera de lock no terminó dentro del límite"
+        assert resultado == [1205], resultado
+    finally:
+        conexion_bloqueadora.rollback()
+        conexion_espera.rollback()
+        cursor_bloqueadora.close()
+        cursor_espera.close()
+        conexion_bloqueadora.close()
+        conexion_espera.close()
