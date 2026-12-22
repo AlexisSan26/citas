@@ -20,7 +20,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
 from PIL import Image
-from database import conectar_bd, cerrar_recursos, revertir_transaccion
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
@@ -571,8 +571,15 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/publico.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al agendar cita")
         raise HTTPException(status_code=500, detail="Error al agendar la cita")
     finally:
@@ -641,8 +648,15 @@ def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: st
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/publico.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al cancelar cita")
         raise HTTPException(status_code=500, detail="Error al cancelar la cita")
     finally:
@@ -692,8 +706,15 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/publico.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al reprogramar cita")
         raise HTTPException(status_code=500, detail="Error al reprogramar la cita")
     finally:
