@@ -1125,13 +1125,27 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
     cursor = None
     try:
         cursor = conexion.cursor()
-        # Si el dispositivo ya estaba (mismo endpoint) solo se actualiza, no se duplica
-        cursor.execute("""
-            INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
-            VALUES (%s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE negocio_id = VALUES(negocio_id), usuario_id = VALUES(usuario_id),
-                                    p256dh = VALUES(p256dh), auth = VALUES(auth)
-        """, (user.id_negocio, user.id_usuario, datos.endpoint, datos.keys.p256dh, datos.keys.auth))
+        # Un endpoint es globalmente único. Nunca transferir su propiedad a otro tenant
+        # por un INSERT duplicado; solo el usuario propietario puede renovar sus llaves.
+        try:
+            cursor.execute("""
+                INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (user.id_negocio, user.id_usuario, datos.endpoint, datos.keys.p256dh, datos.keys.auth))
+        except IntegrityError:
+            cursor.execute(
+                "SELECT negocio_id, usuario_id FROM push_suscripciones WHERE endpoint = %s FOR UPDATE",
+                (datos.endpoint,)
+            )
+            existente = cursor.fetchone()
+            if not existente or (existente["negocio_id"], existente["usuario_id"]) != (
+                    user.id_negocio, user.id_usuario):
+                raise HTTPException(status_code=409, detail="Ese dispositivo ya está vinculado a otra cuenta")
+            cursor.execute(
+                "UPDATE push_suscripciones SET p256dh = %s, auth = %s WHERE endpoint = %s "
+                "AND negocio_id = %s AND usuario_id = %s",
+                (datos.keys.p256dh, datos.keys.auth, datos.endpoint, user.id_negocio, user.id_usuario)
+            )
         conexion.commit()
         return {"mensaje": "Avisos activados"}
     finally:
