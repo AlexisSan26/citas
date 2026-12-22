@@ -451,3 +451,31 @@ de esas filas sin consultar la base del usuario; Aiven no fue consultado.
 Se amplió la prueba de snapshots para cambiar posteriormente el precio/nombre/
 duración del servicio extra y comprobar que la cita conserva su importe, hora final
 y extra contratado originales.
+
+
+## 21. Decimocuarta iteración: rollback explícito en bloqueos de agenda
+
+La revisión de las operaciones que modifican disponibilidad confirmó que guardar
+horarios ya ejecuta rollback explícito ante excepciones inesperadas. En cambio,
+crear y eliminar bloqueos dependían del cierre de conexión para revertir fallos
+no controlados.
+
+Cambios en la rama:
+- Crear bloqueo ahora captura errores HTTP, revierte la transacción y registra
+  excepciones inesperadas con respuesta 500 genérica.
+- Eliminar bloqueo aplica el mismo patrón.
+- Se añadió una prueba de fallo inducido al confirmar la creación de un bloqueo;
+  debe verificar que la fila no quede persistida y que se haya llamado rollback.
+
+La serialización por prestador se conserva: guardar horarios, crear/eliminar
+bloqueos y reservar/reprogramar comparten el candado de la fila del prestador.
+Guardar horarios sigue reportando las citas activas que quedan fuera del nuevo
+horario, sin cancelarlas automáticamente. Crear bloqueos también reporta
+conflictos sin cancelar citas.
+
+Commits:
+- `46a57b4`: rollback explícito en creación y eliminación de bloqueos.
+- `73e2230`: prueba de rollback inducido al crear bloqueo.
+
+**Verificación pendiente:** ejecutar CI sobre el HEAD actualizado. No hay evidencia
+de ejecución satisfactoria para estos commits; no declarar la suite aprobada.
