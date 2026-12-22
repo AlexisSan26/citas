@@ -539,3 +539,8 @@ Los modelos de login, cambio de contraseña, alta de negocio y administración d
 ## Fallos temporales al verificar credenciales de Google
 
 Los endpoints POST /auth/google y POST /auth/google/registro diferencian una credencial inválida (ValueError, HTTP 401) de errores de transporte/proveedor reconocidos por google-auth (GoogleAuthError, HTTP 503 y Retry-After: 5). El mensaje HTTP no incluye detalles internos. No hay reintentos automáticos ni creación de cuenta cuando el proveedor no pudo verificar la identidad. Las pruebas automatizadas cubren ambos endpoints simulando la indisponibilidad.
+
+
+## Vinculación inicial de Google bajo concurrencia
+
+La asociación de una cuenta existente con Google se realiza con un UPDATE condicional (google_sub IS NULL, usuario activo y rol dueño). Si otra solicitud gana la carrera, la solicitud actual solo continúa si el sub que verificó es el mismo que quedó asociado. La prueba concurrente garantiza que dos identidades distintas no puedan obtener ambas una sesión ni sobrescribir el vínculo.
