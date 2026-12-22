@@ -1126,3 +1126,16 @@ Los archivos externos se sirven desde el mismo origen. No se modificó la lógic
 Esto no equivale a una CSP lista para producción. Continúan los atributos de evento inline en las páginas del panel, superadmin y cita; también hay estilos inline en la portada y en el aviso de privacidad. Se requiere migrar esos manejadores a listeners externos con pruebas de regresión por flujo antes de poder retirar `'unsafe-inline'` de una política estricta.
 
 No se activó CSP, no se cambió HSTS, no se modificó `web/_headers` y no se tocó configuración de Cloudflare o Render. El siguiente bloque es migrar de forma incremental los manejadores inline del panel y cubrir las acciones más delicadas (login, navegación, agenda, reserva manual, imágenes y modales) con validación automatizada. El bloque de respaldos y recuperación continúa reservado para el final.
+
+
+### Recuento ampliado de manejadores inline (revisión estática)
+
+Se hizo una segunda pasada sobre los HTML y seis módulos JavaScript de interacción para no limitar el inventario a atributos escritos directamente en HTML.
+
+En los HTML de la rama, la búsqueda de atributos de evento entre comillas encontró 71 en `web/panel.html`, 23 en `web/admin.html` y 9 en `web/cita.html` (103 en total). La cifra anterior del inventario para el panel era 72; queda registrada la discrepancia de una ocurrencia y no se debe tratar el recuento como una medición definitiva hasta normalizarlo con un parser HTML.
+
+Además, los módulos inspeccionados generan controles con atributos `on*` dentro de plantillas HTML: `web/js/admin.js` (4), `web/js/cita.js` (7), `web/js/agenda.js` (13), `web/js/agendar.js` (2) y `web/js/servicios.js` (7). Son al menos 33 ocurrencias adicionales en esos cinco archivos; no se suman como controles únicos porque algunas plantillas pueden ejecutarse varias veces. La búsqueda fue parcial, no un barrido exhaustivo de todos los módulos.
+
+La extracción no debe limitarse a reemplazar texto: para plantillas dinámicas hay que introducir delegación de eventos con atributos `data-action` y parámetros `data-*`, cuidando la codificación de valores y la compatibilidad de los flujos. No usar `eval`, `new Function` ni construir código ejecutable desde datos.
+
+La pasada confirma que retirar los bloques `<script>` inline fue solo el primer paso. No se modificó código funcional en esta iteración; el siguiente cambio debe hacerse por pantalla y con pruebas específicas, empezando por un flujo acotado y verificable. CSP continúa sin activarse.
