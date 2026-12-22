@@ -383,3 +383,37 @@ La prueba existente `test_restablecer_password_cierra_sesiones` cubre revocació
 JWT; `test_restablecer_password_borra_los_avisos_del_dueno` cubre limpieza push.
 Pendiente: ejecutar CI en el HEAD actual y añadir una prueba de fallo inducido que
 compruebe rollback explícito de esta operación.
+
+## 19. Duodécima iteración: revisión de autenticación y permisos
+
+Se revisaron `auth.py`, `helpers.py`, `routers/admin.py`, las rutas del panel,
+los modelos Pydantic y las pruebas administrativas.
+
+Controles confirmados en el código:
+- JWT HS256 con expiración; 30 días para cuentas de negocio y 2 días para admin.
+- `get_current_user` valida firma/expiración, usuario activo, `token_version`,
+  pertenencia al negocio y estado/vencimiento del negocio consultando MySQL.
+- El rol efectivo procede de la base, no del claim del token.
+- El panel exige `dueno`; las rutas de superadmin exigen `admin`.
+- Google ID token valida firma, audiencia, vencimiento y correo verificado; el
+  acceso Google de usuario existente se limita a rol `dueno`.
+- Cambio de contraseña y restablecimiento administrativo incrementan
+  `token_version` y eliminan las suscripciones push del usuario.
+- Contraseñas tienen mínimo de 8 y máximo de 72 caracteres en los modelos revisados.
+
+Riesgos/decisiones aún abiertos:
+1. Los JWT de negocio duran 30 días y no hay flujo de refresh token/sesiones por
+   dispositivo. La revocación por `token_version` reduce el riesgo, pero debe
+   definirse una política de duración y renovación antes de escalar el producto.
+2. Una `SECRET_KEY` menor a 32 caracteres solo genera advertencia; conviene definir
+   una política de rotación y fortalecer la validación sin bloquear producción
+   hasta comprobar la longitud de la clave configurada.
+3. SlowAPI usa almacenamiento en memoria por proceso; los límites actuales no son
+   globales entre varias instancias y se reinician al reiniciar el proceso.
+4. Añadir pruebas de fallo inducido/rollback para cambio de contraseña y
+   restablecimiento administrativo, además de matriz de permisos por rol para cada
+   ruta protegida.
+
+No se identificó en esta lectura una ruta del panel que omita `_require_dueno`, ni
+una ruta administrativa que omita `_require_admin`. Esta conclusión corresponde a
+la revisión estática de la rama y no sustituye pruebas dinámicas endpoint por endpoint.
