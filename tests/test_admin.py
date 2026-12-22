@@ -47,7 +47,7 @@ def test_alta_crea_negocio_y_dueno(client, admin):
     assert client.get("/yo", headers=_sesion(client, n)).json()["slug"] == n["slug"]
     assert client.get(f"/publico/{n['slug']}").status_code == 200
     fila = next(x for x in client.get("/admin/negocios", headers=admin).json() if x["id"] == n["id"])
-    assert fila["email"] == n["email"].lower() and fila["whatsapp"] == "522281234567"
+    assert fila["email"] == n["email"].lower() and fila["whatsapp"] == "52" + n["whatsapp"]
     assert fila["activo"] is True and fila["vencido"] is False
 
 
