@@ -7,7 +7,7 @@ import logging
 import secrets
 import io
 from urllib.parse import quote
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -21,8 +21,9 @@ from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
 from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
-                          duracion_servicio, hhmm, ya_empezo)
-from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
+                          duracion_servicio, hhmm, intervalo_cita,
+                          paquete_con_cotizacion, ya_empezo)
+from cotizaciones import crear_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel", dependencies=[Depends(_require_dueno)])
@@ -240,16 +241,18 @@ ANTELACION_PANEL = 1 - PASO_MIN
 
 @router.get("/horas_libres")
 def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id: int | None = None,
-                       user: TokenData = Depends(get_current_user)):
+                       cotizacion: str | None = None, user: TokenData = Depends(get_current_user)):
     """Con cita_id (al reprogramar), esa cita no cuenta como ocupada."""
     _require_dueno(user)
     conexion = conectar_bd()
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        if cita_id:   # al mover se respeta la duración histórica de esa cita
+        if cita_id is not None:  # al mover se respeta la duración histórica de esa cita
+            if cotizacion is not None:
+                raise HTTPException(status_code=422, detail="Una cita existente conserva su duración original")
             cursor.execute(
-                "SELECT prestador_id, servicio_id, hora_inicio, hora_fin FROM citas "
+                "SELECT prestador_id, servicio_id, estado, hora_inicio, hora_fin FROM citas "
                 "WHERE id = %s AND negocio_id = %s",
                 (cita_id, user.id_negocio),
             )
@@ -258,10 +261,15 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
                 raise HTTPException(status_code=404, detail="Cita no encontrada")
             if cita["prestador_id"] != prestador_id or cita["servicio_id"] != servicio_id:
                 raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
+            if cita["estado"] != "activa":
+                raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
             # Una cita histórica del servicio padre sigue siendo movible aunque
             # después se hayan agregado variantes al catálogo.
             duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
             duracion = duracion_cita(cita)
+        elif cotizacion is not None:
+            paquete = paquete_con_cotizacion(cursor, user.id_negocio, prestador_id, servicio_id, cotizacion)
+            duracion = paquete["duracion_min"]
         else:
             # Para una cita nueva, el servicio padre no es seleccionable si tiene variantes.
             paquete = detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
@@ -300,41 +308,26 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        extras = []
         if datos.cotizacion_token:
-            try:
-                cotizacion = leer_cotizacion(datos.cotizacion_token)
-            except CotizacionInvalida:
-                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
-            if (cotizacion.get("negocio_id") != int(user.id_negocio)
-                    or cotizacion.get("prestador_id") != datos.prestador_id
-                    or cotizacion.get("servicio_id") != datos.servicio_id):
-                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
-            paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
-                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
-                                       bloquear=True)
-            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
-                if paquete[campo] != cotizacion.get(campo):
-                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+            paquete = paquete_con_cotizacion(cursor, user.id_negocio, datos.prestador_id,
+                                              datos.servicio_id, datos.cotizacion_token, bloquear=True)
         else:
             paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
-                                       datos.servicio_id, bloquear=True)
-        extras = paquete["extras"]
+                                      datos.servicio_id, bloquear=True)
         duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
                                           antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16),
+              datos.cliente_telefono, datos.fecha, inicio, fin, secrets.token_hex(16),
               paquete["precio_total"]))
         id_cita = cursor.lastrowid
-        for extra in extras:
+        for extra in paquete["extras"]:
             cursor.execute("""
                 INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
                 VALUES (%s, %s, %s, %s, %s, %s)
@@ -380,17 +373,19 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         # Mismo orden de candados que la página pública: primero prestador, luego cita
         duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
-        duracion = duracion_cita(cita)
         cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
-        if cursor.fetchone()['estado'] != 'activa':
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+        duracion = duracion_cita(cita)
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                                           excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0 "
-                       "WHERE id = %s", (datos.fecha, inicio.time(), fin.time(), id_cita))
+                       "WHERE id = %s", (datos.fecha, inicio, fin, id_cita))
         conexion.commit()
         return {"mensaje": "Cita reprogramada"}
     except IntegrityError:

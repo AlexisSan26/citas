@@ -53,14 +53,13 @@ class _RedactarTokenAccessLog(logging.Filter):
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             ruta = args[2]
             ruta = re.sub(r"(/cita/)[^/?#\s]+", r"\1[TOKEN]", ruta)
-            ruta = re.sub(r"([?&]t=)[^&\s]+", r"\1[TOKEN]", ruta)
+            ruta = re.sub(r"([?&](?:t|cotizacion)=)[^&\s]+", r"\1[TOKEN]", ruta)
             record.args = (*args[:2], ruta, *args[3:])
         return True
 
 
 # Uvicorn registra método y URL mediante este logger antes de que Render
-# recoja la salida estándar. Se redactan tanto tokens de API como el query ?t=
-# usado por la página pública de gestión de citas.
+# recoja la salida estándar. Se redactan tokens de cita y de cotización.
 logging.getLogger("uvicorn.access").addFilter(_RedactarTokenAccessLog())
 
 

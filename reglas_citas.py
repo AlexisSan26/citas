@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 
+from cotizaciones import CotizacionInvalida, leer_cotizacion
 from disponibilidad import ahora_mx
 
 NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
@@ -13,6 +14,13 @@ NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
 def hhmm(td: timedelta) -> str:
     minutos = int(td.total_seconds() // 60)
     return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def intervalo_cita(hora: str, duracion_min: int) -> tuple[timedelta, timedelta]:
+    """Valores TIME de MySQL relativos al día de la cita, incluido un fin a las 24:00."""
+    horas, minutos = map(int, hora.split(":"))
+    inicio = timedelta(hours=horas, minutes=minutos)
+    return inicio, inicio + timedelta(minutes=duracion_min)
 
 
 def duracion_cita(cita: dict) -> int:
@@ -125,3 +133,25 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
                     "precio": f"{Decimal(str(e['precio'])):.2f}",
                     "duracion_min": int(e["duracion_min"])} for e in extras],
     }
+
+
+def paquete_con_cotizacion(cursor, negocio_id: int, prestador_id: int, servicio_id: int | None,
+                           token: str, bloquear: bool = False) -> dict:
+    """Revalida la cotización con el catálogo para consultar horarios o reservar."""
+    try:
+        cotizacion = leer_cotizacion(token)
+    except CotizacionInvalida as exc:
+        raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció") from exc
+
+    servicio_cotizado = cotizacion.get("servicio_id")
+    if (cotizacion.get("negocio_id") != negocio_id or cotizacion.get("prestador_id") != prestador_id
+            or (servicio_id is not None and servicio_cotizado != servicio_id)):
+        contexto = "reserva" if bloquear else "selección"
+        raise HTTPException(status_code=422, detail=f"La cotización no corresponde a esta {contexto}")
+
+    paquete = detalle_paquete(cursor, negocio_id, prestador_id, servicio_cotizado,
+                              [e["id"] for e in cotizacion.get("extras", [])], bloquear=bloquear)
+    campos = ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras")
+    if any(paquete[campo] != cotizacion.get(campo) for campo in campos):
+        raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+    return paquete

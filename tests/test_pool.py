@@ -132,6 +132,14 @@ def test_filtro_access_log_redacta_token_de_cita_y_query():
     assert "/cita/[TOKEN]/cancelar" in registro_api.getMessage()
     assert "/cita.html?t=[TOKEN]" in registro_web.getMessage()
 
+    registro_cotizacion = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1", "GET", f"/panel/horas_libres?cotizacion={token}&prestador_id=1", "1.1", 200), None
+    )
+    assert filtro.filter(registro_cotizacion)
+    assert token not in registro_cotizacion.getMessage()
+    assert "?cotizacion=[TOKEN]&prestador_id=1" in registro_cotizacion.getMessage()
+
 
 
 def test_salud_confirma_conectividad_mysql(client):

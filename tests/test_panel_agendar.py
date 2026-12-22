@@ -224,3 +224,30 @@ def test_disponibilidad_panel_no_usa_cita_ajena_a_la_seleccion(
         "fecha": fecha_futura, "cita_id": id_cita,
     }, headers=headers)
     assert respuesta.status_code == 422
+
+
+def test_horas_panel_respetan_la_cotizacion_y_rechazan_la_cita_inactiva(
+        client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    headers = dueno["headers"]
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-pruebas-de-cotizacion-distinta-del-jwt")
+    extra = sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+                "VALUES (%s, %s, 'Extra', 25, 30)", (negocio["id"], negocio["combo"]))
+    seleccion = {"prestador_id": negocio["luis"], "servicio_id": negocio["combo"]}
+    cotizada = client.post("/panel/cotizar", headers=headers, json={**seleccion, "extras_ids": [extra]})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+    params = {**seleccion, "fecha": fecha_futura}
+    base = client.get("/panel/horas_libres", params=params, headers=headers)
+    completa = client.get("/panel/horas_libres", params={**params, "cotizacion": token}, headers=headers)
+    assert "20:00" in base.json()["horas"]
+    assert completa.status_code == 200, completa.text
+    assert "20:00" not in completa.json()["horas"]
+    r = client.post("/panel/citas", headers=headers, json=_cita(
+        negocio, fecha_futura, "19:30", cotizacion_token=token))
+    assert r.status_code == 200, r.text
+    cita_id = r.json()["id"]
+    assert sql("SELECT hora_fin FROM citas WHERE id = %s", (cita_id,), uno=True)["hora_fin"].total_seconds() == 21 * 3600
+    cancelada = client.put(f"/panel/citas/{cita_id}/estado", headers=headers, json={"estado": "cancelada"})
+    assert cancelada.status_code == 200, cancelada.text
+    horas = client.get("/panel/horas_libres", params={**params, "cita_id": cita_id}, headers=headers)
+    assert horas.status_code == 409

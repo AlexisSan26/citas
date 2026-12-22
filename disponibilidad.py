@@ -10,10 +10,6 @@ def ahora_mx() -> datetime:
     return datetime.now(TZ_MX).replace(tzinfo=None)
 
 
-def _minutos(td: timedelta) -> int:
-    return int(td.total_seconds() // 60)
-
-
 def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
                  excluir_cita_id: int | None = None,
                  antelacion_min: int = ANTELACION_MIN,
@@ -32,11 +28,11 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
         "SELECT hora_inicio, hora_fin FROM horarios WHERE prestador_id = %s AND dia_semana = %s",
         (prestador_id, fecha.weekday())
     )
-    rangos = [(_minutos(r['hora_inicio']), _minutos(r['hora_fin'])) for r in cursor.fetchall()]
+    rangos = sorted((r['hora_inicio'], r['hora_fin']) for r in cursor.fetchall())
     if not rangos:
         return []  # día de descanso
 
-    ocupado = []  # intervalos (inicio_min, fin_min) del día
+    ocupado = []  # intervalos relativos a la medianoche
 
     cursor.execute(
         "SELECT hora_inicio, hora_fin FROM citas "
@@ -44,7 +40,7 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
         (prestador_id, fecha, excluir_cita_id or 0)
     )
     for c in cursor.fetchall():
-        ocupado.append((_minutos(c['hora_inicio']), _minutos(c['hora_fin'])))
+        ocupado.append((c['hora_inicio'], c['hora_fin']))
 
     inicio_dia = datetime.combine(fecha, time.min)
     fin_dia = inicio_dia + timedelta(days=1)
@@ -55,20 +51,27 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
     for b in cursor.fetchall():
         ini = max(b['inicio'], inicio_dia)
         fin = min(b['fin'], fin_dia)
-        ocupado.append((_minutos(ini - inicio_dia), _minutos(fin - inicio_dia)))
+        ocupado.append((ini - inicio_dia, fin - inicio_dia))
 
-    minimo = ahora.hour * 60 + ahora.minute + antelacion_min if fecha == hoy else None
-
+    # El panel conserva el margen para anotar el turno que acaba de empezar.
+    if antelacion_min < 0:
+        ahora = ahora.replace(second=0, microsecond=0)
+    minimo = ahora + timedelta(minutes=antelacion_min) - inicio_dia if fecha == hoy else timedelta()
+    duracion = timedelta(minutes=duracion_min)
+    paso = timedelta(minutes=PASO_MIN)
+    minuto = timedelta(minutes=1)
     libres = []
     for ini_rango, fin_rango in rangos:
-        t = ini_rango
-        while t + duracion_min <= fin_rango:
-            sin_choque = all(t + duracion_min <= o_ini or t >= o_fin for o_ini, o_fin in ocupado)
-            if minimo is None or t >= minimo:
-                hora = f"{t // 60:02d}:{t % 60:02d}"
-                if sin_choque:
+        # Los inicios enviados por la API tienen precisión de minutos.
+        t = -(-ini_rango // minuto) * minuto
+        while t + duracion <= fin_rango:
+            fin = t + duracion
+            if t >= minimo:
+                minutos = t // minuto
+                hora = f"{minutos // 60:02d}:{minutos % 60:02d}"
+                if all(fin <= o_ini or t >= o_fin for o_ini, o_fin in ocupado):
                     libres.append(hora)
                 elif ocupadas is not None:
-                    ocupadas.append(hora)   # para mostrarla tachada en la página
-            t += PASO_MIN
+                    ocupadas.append(hora)
+            t += paso
     return libres

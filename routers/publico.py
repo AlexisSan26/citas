@@ -15,7 +15,7 @@ import hashlib
 import re
 import secrets
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date
 from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
@@ -23,9 +23,10 @@ from PIL import Image
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
-from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
+from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
-                          duracion_servicio, hhmm, ya_empezo)
+                          duracion_servicio, hhmm, intervalo_cita,
+                          paquete_con_cotizacion, ya_empezo)
 from disponibilidad import horas_libres, ahora_mx
 import push
 
@@ -334,31 +335,14 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date
         cursor = conexion.cursor(dictionary=True)
         negocio = _negocio_activo(cursor, slug)
         if cotizacion:
-            try:
-                datos_cotizacion = leer_cotizacion(cotizacion)
-            except CotizacionInvalida:
-                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
-            if (datos_cotizacion.get("negocio_id") != int(negocio["id"])
-                    or datos_cotizacion.get("prestador_id") != prestador_id
-                    or (servicio_id is not None and datos_cotizacion.get("servicio_id") != servicio_id)):
-                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta selección")
-            # La firma protege el contenido, pero no congela el catálogo. Revalidamos
-            # prestador, servicio, variante y extras contra el estado actual.
-            paquete = detalle_paquete(
-                cursor, negocio["id"], prestador_id, datos_cotizacion["servicio_id"],
-                [e["id"] for e in datos_cotizacion.get("extras", [])],
-            )
-            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
-                if paquete[campo] != datos_cotizacion.get(campo):
-                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
-            duracion = paquete["duracion_min"]
+            paquete = paquete_con_cotizacion(cursor, negocio["id"], prestador_id, servicio_id, cotizacion)
         else:
             if servicio_id is None:
                 raise HTTPException(status_code=422, detail="Selecciona un servicio")
             # Usar la misma validación de paquetes que al cotizar/agendar evita
             # mostrar horarios para un servicio padre que exige elegir variante.
             paquete = detalle_paquete(cursor, negocio["id"], prestador_id, servicio_id)
-            duracion = paquete["duracion_min"]
+        duracion = paquete["duracion_min"]
         ocupadas = []
         horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas)
         return {
@@ -401,30 +385,13 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         negocio = _negocio_activo(cursor, slug)
         if _telefono_bloqueado_en_negocio(cursor, negocio['id'], datos.cliente_telefono):
             raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
-        extras = []
         if datos.cotizacion_token:
-            try:
-                cotizacion = leer_cotizacion(datos.cotizacion_token)
-            except CotizacionInvalida:
-                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
-            if (cotizacion.get("negocio_id") != int(negocio["id"])
-                    or cotizacion.get("prestador_id") != datos.prestador_id
-                    or cotizacion.get("servicio_id") != datos.servicio_id):
-                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
-            paquete = detalle_paquete(cursor, negocio["id"], datos.prestador_id,
-                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
-                                       bloquear=True)
-            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
-                if paquete[campo] != cotizacion.get(campo):
-                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
-            extras = paquete["extras"]
-            duracion = paquete["duracion_min"]
-            precio_total = paquete["precio_total"]
+            paquete = paquete_con_cotizacion(cursor, negocio["id"], datos.prestador_id,
+                                              datos.servicio_id, datos.cotizacion_token, bloquear=True)
         else:
             paquete = detalle_paquete(cursor, negocio["id"], datos.prestador_id,
-                                       datos.servicio_id, bloquear=True)
-            duracion = paquete["duracion_min"]
-            precio_total = paquete["precio_total"]
+                                      datos.servicio_id, bloquear=True)
+        duracion = paquete["duracion_min"]
         # El candado es por negocio + teléfono: impide que dos prestadores
         # acepten simultáneamente una tercera cita para el mismo cliente.
         bloqueo_cliente = _bloquear_limite_cliente(cursor, negocio["id"], datos.cliente_telefono)
@@ -432,17 +399,16 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
 
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         token = secrets.token_hex(16)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (negocio['id'], datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token, precio_total))
+              datos.cliente_telefono, datos.fecha, inicio, fin, token, paquete["precio_total"]))
         id_cita = cursor.lastrowid
-        for extra in extras:
+        for extra in paquete["extras"]:
             cursor.execute("""
                 INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
                 VALUES (%s, %s, %s, %s, %s, %s)
@@ -577,12 +543,11 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         if datos.hora not in libres:
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
 
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
             UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0
             WHERE id = %s
-        """, (datos.fecha, inicio.time(), fin.time(), cita['id']))
+        """, (datos.fecha, inicio, fin, cita['id']))
 
         cita = _cita_por_token(cursor, token)
         conexion.commit()

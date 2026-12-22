@@ -656,3 +656,21 @@ def test_mysql_lock_wait_timeout_real_devuelve_codigo_1205(negocio):
         cursor_espera.close()
         conexion_bloqueadora.close()
         conexion_espera.close()
+
+
+def test_reserva_y_reprogramacion_publicas_con_fin_a_medianoche(
+        client, negocio, fecha_futura, sql):
+    from datetime import timedelta
+
+    fecha = date.fromisoformat(fecha_futura)
+    siguiente = fecha + timedelta(days=1)
+    sql("UPDATE horarios SET hora_fin = '24:00:00' WHERE prestador_id = %s", (negocio["luis"],))
+    r = _agendar(client, negocio, fecha_futura, "23:30")
+    assert r.status_code == 200, r.text
+    assert r.json()["hora_fin"] == "24:00"
+    token = r.json()["token"]
+    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": siguiente.isoformat(), "hora": "23:30"})
+    assert r.status_code == 200, r.text
+    assert sql("SELECT fecha, hora_fin FROM citas WHERE token = %s", (token,), uno=True) == {
+        "fecha": siguiente, "hora_fin": timedelta(days=1),
+    }
