@@ -416,18 +416,18 @@ La clasificación cuenta con prueba unitaria y pruebas de integración que induc
 
 ## Política CSP y HSTS: estado del inventario
 
-No hay CSP ni HSTS configurados actualmente en `web/_headers`. Antes de imponerlos se debe completar el inventario de recursos y migrar los manejadores de eventos inline: se localizaron 72 atributos inline en el panel, 23 en superadmin y 9 en la página pública de cita. También hay scripts y estilos inline.
+No hay CSP ni HSTS configurados actualmente en `web/_headers`. Los recuentos históricos de 72/23/9 atributos inline quedaron superados: las cinco páginas HTML principales ya no contienen manejadores de evento, atributos `style` ni bloques `<script>` inline. Los listeners asignados desde JavaScript no equivalen a atributos inline.
 
-Orígenes externos identificados: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), jsDelivr (`cdn.jsdelivr.net`), Google Identity Services (`accounts.google.com`) y cdnjs (`cdnjs.cloudflare.com`). La API de producción utiliza `agenda-ya-api-epsh.onrender.com`. No copiar automáticamente todos estos hosts a todas las directivas: cada recurso debe asignarse a script/style/font/connect/frame/img/worker según su uso real.
+Orígenes externos identificados: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), jsDelivr (`cdn.jsdelivr.net`), Google Identity Services (`accounts.google.com`) y cdnjs (`cdnjs.cloudflare.com`). La API de producción utiliza `agenda-ya-api-epsh.onrender.com`. La futura `img-src` puede limitarse a `'self'`, `blob:` y el origen exacto de la API; logos/portadas ya validan host, protocolo y ruta permitida. No copiar automáticamente todos los hosts a todas las directivas: cada recurso debe asignarse a script/style/font/connect/frame/img/worker según su uso real.
 
-La siguiente implementación debe comenzar en modo report-only, después de completar el inventario de imágenes y conexiones dinámicas y de contar con un procedimiento para revisar violaciones. HSTS requiere validar por separado el dominio de Pages y el host de API; la cabecera de Pages no protege el servicio de Render. No habilitar `includeSubDomains` ni `preload` sin comprobar todos los subdominios. No se ha cambiado configuración de producción.
+Los bloqueadores actuales son la validación en navegador/preview de Google Identity Services, Coloris, QRCode.js, fuentes, carga de imágenes y PWA; la excepción temporal `style-src-attr 'unsafe-inline'` en rutas con Coloris/variables CSS; y la falta de un receptor/procedimiento de informes CSP con límites y retención definidos. HSTS requiere validar por separado el dominio de Pages y el host de API; la cabecera de Pages no protege el servicio de Render. No habilitar `includeSubDomains` ni `preload` sin comprobar todos los subdominios. No se ha cambiado configuración de producción.
 
 
 ### Extracción inicial de scripts inline
 
 En la rama de auditoría, la portada y el panel ya no dependen de bloques JavaScript inline para configurar WhatsApp, aplicar el tema inicial, registrar el service worker o inicializar Google Identity Services. Estas tareas se trasladaron a archivos JavaScript del mismo origen. El atributo inline `onload` de Google también se retiró.
 
-Persisten atributos inline de evento en las páginas de panel, superadmin y cita, además de estilos inline. Por ello todavía no se debe aplicar una CSP que dependa de eliminar `'unsafe-inline'`. La política permanece pendiente hasta migrar y probar esos handlers. No se cambió ninguna cabecera ni configuración de alojamiento.
+Este bloque describe el estado inmediatamente posterior a extraer los primeros scripts inline. Los handlers y estilos inline restantes se migraron en secciones posteriores; la ausencia actual está cubierta por pruebas estáticas. CSP continúa pendiente por validación de dependencias, estilos dinámicos y reportes, no por aquellos atributos ya retirados.
 
 
 ## Recuento ampliado de eventos inline y controles generados
@@ -436,7 +436,7 @@ Una segunda revisión estática detectó 71 atributos de evento entrecomillados 
 
 También se localizaron atributos `on*` en plantillas dinámicas de cinco módulos: `admin.js` (4), `cita.js` (7), `agenda.js` (13), `agendar.js` (2) y `servicios.js` (7). El total de 33 es un mínimo de la muestra inspeccionada, no un inventario completo del frontend ni un recuento de controles únicos.
 
-La migración segura requiere listeners delegados y atributos de datos, sin evaluar cadenas como código. Debe conservarse la validación/codificación de parámetros y cubrirse cada flujo con pruebas. No se aplicó CSP ni se cambiaron cabeceras; los atributos inline siguen siendo incompatibles con una política estricta que no permita `unsafe-inline`.
+La migración segura se completó posteriormente mediante listeners delegados y atributos de datos, sin evaluar cadenas como código. Las pruebas actuales comprueban ausencia de atributos inline en las páginas principales. No se aplicó CSP ni se cambiaron cabeceras; los bloqueadores restantes están descritos en el estado vigente de esta sección.
 
 
 ## Migración inicial de eventos de la reserva pública
