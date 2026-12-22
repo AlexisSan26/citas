@@ -160,3 +160,16 @@ política no-referrer no elimina el token de la URL ni de los registros de acces
 Antes de comercializar, definir retención posterior a la cita, revocación/rotación y
 minimización o saneamiento de URLs en logs. No se debe inventar un plazo de expiración
 sin definir primero el comportamiento esperado para clientes y negocios.
+
+
+## Redacción de tokens en logs de aplicación
+
+El manejador global de agotamiento del pool MySQL no debe registrar literalmente
+la ruta de una petición a `/cita/{token}`, porque el token es una credencial bearer.
+La aplicación sustituye ahora ese segmento por `[TOKEN]` en el warning de PoolError.
+La prueba `test_logs_de_pool_no_exponen_tokens_de_cita` comprueba que el secreto
+no aparezca en el log.
+
+Este control solo cubre ese mensaje explícito de la aplicación. Deben verificarse
+por separado los access logs de Uvicorn, Render, proxies y cualquier sistema externo
+de observabilidad. No asumir que la URL está saneada en esas capas.
