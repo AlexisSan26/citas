@@ -442,8 +442,12 @@ La prueba nueva no debe considerarse aprobada hasta que pase la suite completa.
 
 **Revisión de snapshots:** las nuevas reservas guardan el precio en `citas.precio`,
 la duración efectiva en `hora_inicio/hora_fin` y cada extra contratado en
-`cita_extras` con nombre, precio y minutos. La lectura de extras usa esos datos
-históricos. Las consultas de agenda todavía usan `COALESCE(c.precio, s.precio)`;
-por tanto, citas antiguas cuyo `precio` sea NULL mostrarían el precio actual del
-catálogo. Se debe cuantificar cuántas filas históricas están en ese estado antes
-de decidir si se requiere una corrección de datos o un fallback visual explícito.
+`cita_extras` con nombre, precio y minutos. La migración 005 agrega la columna
+`precio` y rellena las citas existentes con el precio del servicio al momento de
+aplicar esa migración; la columna permanece nullable. Las consultas usan
+`COALESCE(c.precio, s.precio)`, así que una fila que llegue a quedar con precio
+NULL mostraría el precio actual del catálogo. No se puede conocer el número real
+de esas filas sin consultar la base del usuario; Aiven no fue consultado.
+Se amplió la prueba de snapshots para cambiar posteriormente el precio/nombre/
+duración del servicio extra y comprobar que la cita conserva su importe, hora final
+y extra contratado originales.
