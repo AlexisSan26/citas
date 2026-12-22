@@ -62,6 +62,28 @@ def _a_minutos(hhmm: str) -> int:
     return int(h) * 60 + int(m)
 
 
+def _adjuntar_extras(cursor, id_negocio: int, citas: list[dict]) -> list[dict]:
+    """Carga en una sola consulta los extras históricos de las citas del panel."""
+    ids = [int(c["id"]) for c in citas]
+    if not ids:
+        return citas
+    placeholders = ",".join(["%s"] * len(ids))
+    cursor.execute(
+        f"SELECT cita_id, nombre, precio, duracion_min FROM cita_extras "
+        f"WHERE negocio_id = %s AND cita_id IN ({placeholders}) ORDER BY id",
+        [id_negocio, *ids]
+    )
+    por_cita = {}
+    for extra in cursor.fetchall():
+        por_cita.setdefault(extra["cita_id"], []).append({
+            "nombre": extra["nombre"], "precio": float(extra["precio"]),
+            "duracion_min": int(extra["duracion_min"]),
+        })
+    for cita in citas:
+        cita["extras"] = por_cita.get(cita["id"], [])
+    return citas
+
+
 def _fila_cita(c: dict) -> dict:
     return {
         "id": c['id'],
@@ -76,6 +98,7 @@ def _fila_cita(c: dict) -> dict:
         "prestador": c['prestador'],
         "servicio": c['servicio'],
         "precio": float(c['precio']),
+        "extras": c.get("extras", []),
         "recordatorio_enviado": bool(c['recordatorio_enviado']),
         "token": c['token'],
     }
@@ -115,7 +138,8 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
             sql += " AND c.prestador_id = %s"
             params.append(prestador_id)
         cursor.execute(sql + " ORDER BY c.fecha, c.hora_inicio, p.nombre", params)
-        return [_fila_cita(c) for c in cursor.fetchall()]
+        citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
+        return [_fila_cita(c) for c in citas]
     finally:
         if cursor:
             cursor.close()

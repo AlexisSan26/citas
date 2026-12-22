@@ -141,6 +141,7 @@ function _htmlAgenda(fecha, citas) {
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
+                    ${c.extras && c.extras.length ? `<div class="tarjeta-detalle">Extras: ${c.extras.map(e => esc(e.nombre)).join(", ")}</div>` : ""}
                     ${tel ? `<div class="tarjeta-detalle"><i class="bi bi-telephone" aria-hidden="true"></i> <a href="tel:+52${tel}">${telVisible}</a></div>` : ""}
                 </div>
                 <span class="chip chip-${esc(c.estado)}">${esc(etiquetaEstado)}</span>
