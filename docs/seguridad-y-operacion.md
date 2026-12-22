@@ -230,3 +230,23 @@ El código está en el commit `c855ca6` y las pruebas agregadas en `c984361`.
 El run CI `51074017701` corresponde al SHA anterior a las pruebas nuevas y no
 debe tomarse como validación de estas. Esperar un run que incluya el commit
 `c984361` o uno posterior antes de declarar aprobada esta iteración.
+
+
+
+## Consistencia de variantes y aislamiento en disponibilidad del panel
+
+La ruta `GET /panel/horas_libres` valida ahora las selecciones nuevas mediante
+`_detalle_paquete`, igual que el flujo de cotización y reserva. No muestra horas
+para el servicio padre cuando existen variantes activas; la interfaz presenta las
+variantes y reconoce que un prestador asignado al padre puede atenderlas. Las
+variantes de un padre inactivo se excluyen del selector.
+
+Al consultar disponibilidad para reprogramar (`cita_id`), el backend comprueba
+que la cita exista en el tenant autenticado y corresponda al prestador y servicio
+solicitados. La duración se conserva desde el registro histórico, incluso si
+posteriormente se agregaron variantes al catálogo.
+
+Pruebas añadidas en `tests/test_panel_agendar.py`. Los runs
+`51074399407`, `51074419705`, `51074440983` y `51074488664` terminaron en
+success. El commit `3f76677` añade el filtro de variantes cuyo padre está
+inactivo; el run `51074728166` seguía ejecutando pytest al registrar esta nota.
