@@ -509,6 +509,14 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
         if not padre or padre["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
         _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
+        # La lectura inicial pudo ocurrir antes de esperar por el candado. Revalidar
+        # el estado actual del padre después de adquirir los locks.
+        cursor.execute(
+            "SELECT activo FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NULL FOR UPDATE",
+            (id_servicio, user.id_negocio))
+        padre_actual = cursor.fetchone()
+        if not padre_actual or not padre_actual["activo"]:
+            raise HTTPException(status_code=409, detail="Activa el servicio principal antes de agregar variantes")
         cursor.execute(
             "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -582,6 +590,14 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
         if not servicio or servicio["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
         _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
+        # Revalidar después de esperar por los locks: no crear extras bajo un padre
+        # que fue desactivado concurrentemente.
+        cursor.execute(
+            "SELECT activo FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NULL FOR UPDATE",
+            (id_servicio, user.id_negocio))
+        servicio_actual = cursor.fetchone()
+        if not servicio_actual or not servicio_actual["activo"]:
+            raise HTTPException(status_code=409, detail="Activa el servicio principal antes de agregar extras")
         cursor.execute(
             "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
