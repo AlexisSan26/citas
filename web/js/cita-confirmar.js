@@ -23,7 +23,8 @@ function prepararDatos() {
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
         servicio: servicio.nombre, prestador: prestador.nombre, fecha: _sel.fecha,
-        hora_inicio: _sel.hora, precio: servicio.precio, duracion_min: servicio.duracion_min,
+        hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,
+        duracion_min: _sel.duracionTotal ?? servicio.duracion_min,
     });
     const aviso = $("resumen-aviso"); if (aviso) aviso.textContent = "Revisa el servicio, la fecha y la hora antes de confirmar.";
     $("msg-error").textContent = "";
@@ -66,6 +67,7 @@ async function confirmar() {
     try {
         const cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", {
             prestador_id: _sel.prestador, servicio_id: _sel.servicio,
+            cotizacion_token: _sel.cotizacionToken,
             fecha: _sel.fecha, hora: _sel.hora,
             cliente_nombre: nombre, cliente_telefono: telefono,
             campo_extra: $("cli-extra").value,
