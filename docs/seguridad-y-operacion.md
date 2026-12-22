@@ -369,3 +369,17 @@ El pool tiene 8 conexiones por proceso, resetea sesión al devolver conexiones y
 El health check `/salud` intenta cerrar cursor y devolver la conexión al pool de manera independiente. Un error al cerrar el cursor se registra y no impide intentar devolver la conexión. Esta protección se probó con un fallo simulado. No asumir que todos los `finally` de las rutas tienen la misma protección: queda revisar los cierres de recursos de forma sistemática, especialmente en operaciones transaccionales.
 
 No aumentar pool/workers ni introducir reintentos automáticos sin medir la concurrencia, calcular conexiones totales y diseñar idempotencia. Las pruebas de desconexión y agotamiento deben ejecutarse en local o CI aislado, nunca contra la base Aiven compartida de producción.
+
+
+## Limpieza defensiva de conexiones MySQL
+
+Los endpoints de público, panel, administración, registro y autenticación utilizan
+el helper `cerrar_recursos(cursor, conexion)`. El cierre del cursor y la devolución
+de la conexión se intentan de forma independiente: una excepción de `cursor.close()`
+ya no omite la llamada a `conexion.close()`. Los errores de limpieza se registran
+sin sustituir la respuesta o excepción principal de la operación.
+
+Las pruebas de regresión simulan ambos fallos de limpieza. Esto no sustituye una
+prueba de estrés ni garantiza que el servidor MySQL acepte siempre el reset de sesión;
+si la devolución al pool también falla, queda registrado y debe vigilarse como señal
+de posible pérdida de capacidad del pool.
