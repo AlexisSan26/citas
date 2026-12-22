@@ -19,7 +19,7 @@ async function cargarRecordatorios(offset, silencioso = false) {
         lista.innerHTML = _htmlRecordatorios(fecha, citas);
     } catch (e) {
         if (offset !== _recOffset) return;
-        lista.innerHTML = htmlEstadoError(e.message, "cargarRecordatorios(_recOffset)");
+        lista.innerHTML = htmlEstadoError(e.message, "recordatorios");
     }
 }
 
@@ -42,7 +42,7 @@ function _htmlRecordatorios(fecha, citas) {
             <div class="acciones">
                 <a class="btn ${c.recordatorio_enviado ? "btn-outline-success" : "btn-success"}"
                    href="${esc(c.whatsapp_url)}" target="_blank" rel="noopener"
-                   onclick="marcarEnviado(${c.id})">${c.recordatorio_enviado ? "Enviar de nuevo" : '<i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar recordatorio'}</a>
+                   data-panel-action="recordatorio-marcar-enviado" data-id="${c.id}">${c.recordatorio_enviado ? "Enviar de nuevo" : '<i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar recordatorio'}</a>
             </div>
         </div>`).join("");
 }
