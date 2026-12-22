@@ -72,6 +72,13 @@ async def agregar_cabeceras_seguridad(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    # Los enlaces /cita/{token} son credenciales de acceso tipo bearer.
+    # Evitar que el navegador/intermediarios almacenen respuestas con datos de cita.
+    if request.url.path.startswith("/cita/"):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     return response
 
 # ─── Registro de rutas ────────────────────────────────────────────────────────
