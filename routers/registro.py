@@ -80,7 +80,7 @@ def registrar(request: Request, datos: Registro):
         return {"access_token": auth._crear_token(negocio, usuario, "dueno", 0), "token_type": "bearer"}
     except IntegrityError:
         conexion.rollback()
-        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
+        raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
     except Exception:
         conexion.rollback()
         raise
