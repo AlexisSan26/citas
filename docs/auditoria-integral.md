@@ -1139,3 +1139,14 @@ Además, los módulos inspeccionados generan controles con atributos `on*` dentr
 La extracción no debe limitarse a reemplazar texto: para plantillas dinámicas hay que introducir delegación de eventos con atributos `data-action` y parámetros `data-*`, cuidando la codificación de valores y la compatibilidad de los flujos. No usar `eval`, `new Function` ni construir código ejecutable desde datos.
 
 La pasada confirma que retirar los bloques `<script>` inline fue solo el primer paso. No se modificó código funcional en esta iteración; el siguiente cambio debe hacerse por pantalla y con pruebas específicas, empezando por un flujo acotado y verificable. CSP continúa sin activarse.
+
+
+### Primera migración funcional de eventos inline
+
+Se retiraron los 9 manejadores inline estáticos de `web/cita.html` y los 7 manejadores `onclick` generados por plantillas en `web/js/cita.js`. Las acciones se conectan ahora mediante `web/js/cita-eventos.js`, delegación de eventos y un registro explícito de acciones con parámetros `data-*`. No se evalúan nombres de funciones ni código suministrado por el DOM.
+
+La cobertura de regresión se amplió en `tests/test_frontend_security.py` para comprobar la ausencia de manejadores inline en esos dos archivos y la presencia de las acciones delegadas. La validación CI de esta iteración está en ejecución; no se considera aprobada hasta que finalice.
+
+Una pasada estática ampliada de los módulos JavaScript encontró más plantillas con manejadores inline en `admin-catalogo.js`, `admin.js`, `agenda.js`, `agendar.js`, `auth.js`, `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`. También hay asignaciones de propiedades de evento como `img.onload`, `img.onerror`, `form.onsubmit` y `slug.oninput`; estas no son atributos HTML, pero deberán revisarse por separado para decidir si requieren migración.
+
+La búsqueda cubrió los 29 archivos JavaScript listados en `web/js`, pero es una búsqueda estática de patrones y no sustituye una auditoría de ejecución ni una inspección exhaustiva de todos los HTML. No se activa CSP todavía.
