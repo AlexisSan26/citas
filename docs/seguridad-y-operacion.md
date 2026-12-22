@@ -250,3 +250,32 @@ Pruebas añadidas en `tests/test_panel_agendar.py`. Los runs
 `51074399407`, `51074419705`, `51074440983` y `51074488664` terminaron en
 success. El commit `3f76677` añade el filtro de variantes cuyo padre está
 inactivo; el run `51074728166` seguía ejecutando pytest al registrar esta nota.
+
+
+
+## Ciclo de vida de JWT y sesiones
+
+El API valida firma HS256, expiración, usuario activo, negocio activo, vigencia de
+suscripción, `token_version` y coincidencia de tenant en cada petición privada.
+El rol efectivo se consulta en MySQL; el claim `rol` del JWT es solo una pista
+para el frontend y nunca autoriza una operación.
+
+Los JWT actuales expiran a los 30 días para usuarios de negocio y a los 2 días
+para admin. No existe refresh token ni renovación silenciosa. El cambio de
+contraseña incrementa `token_version`, revocando globalmente los tokens previos,
+y devuelve un token nuevo al dispositivo actual. El cierre de sesión del
+frontend elimina el JWT del almacenamiento local, pero no invalida el token
+en servidor.
+
+**Riesgos pendientes:** un JWT copiado puede seguir utilizándose hasta expirar
+si el usuario solo cierra sesión localmente. No hay sesiones identificadas por
+dispositivo ni revocación individual. La revocación por `token_version` afecta
+a todos los dispositivos del usuario. La clave `SECRET_KEY` menor de 32
+caracteres genera warning, no bloqueo de arranque.
+
+No se incorporó una tabla de sesiones ni refresh tokens en esta iteración:
+antes se debe acordar la duración de acceso, rotación de refresh, detección de
+reutilización, cierre por dispositivo y recuperación de cuenta. Tampoco se
+acortó la vigencia actual para evitar invalidar inesperadamente sesiones de
+producción. Diseñar y probar la migración en entorno aislado antes de cualquier
+cambio operativo en Aiven.
