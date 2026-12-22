@@ -22,9 +22,12 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
     event.notification.close();
     const destino = new URL((event.notification.data || {}).url || "/negocio", self.location.origin).href;
-    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(ventanas => {
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async ventanas => {
         for (const v of ventanas) {
-            if ("focus" in v) return v.focus();
+            if ("navigate" in v && "focus" in v) {
+                const actualizada = await v.navigate(destino);
+                return (actualizada || v).focus();
+            }
         }
         return self.clients.openWindow(destino);
     }));
