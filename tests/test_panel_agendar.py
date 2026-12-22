@@ -109,3 +109,44 @@ def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
         cursor.close()
         conexion.close()
         executor.shutdown(wait=True)
+
+
+def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, dueno):
+    """Desactivar o cambiar servicios del prestador debe serializarse con una reserva."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        datos = {"nombre": "Luis", "activo": False, "servicio_ids": [negocio["combo"]]}
+
+        def actualizar():
+            iniciado.set()
+            return client.put(
+                f"/panel/prestadores/{negocio['luis']}",
+                json=datos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(actualizar)
+        assert iniciado.wait(timeout=2)
+        time.sleep(0.2)
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
