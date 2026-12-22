@@ -184,3 +184,16 @@ para administrar variantes y extras, y el flujo público permite seleccionarlos.
 Pendiente antes de desplegar: aplicar migración 009 manualmente, configurar
 `COTIZACION_SECRET` en Render, completar pruebas manuales en móvil y validar el flujo
 completo en un entorno de staging. No se ha modificado `main` ni Aiven.
+
+
+## 10. Tercera iteración: serialización de cambios de disponibilidad
+
+La revisión de los flujos de reservas y configuración encontró una condición de carrera: las reservas y reprogramaciones bloqueaban la fila del prestador, pero los cambios de horario y altas/bajas de bloqueos no siempre adquirían ese mismo bloqueo. Una reserva concurrente podía validar la disponibilidad contra el horario o los bloqueos anteriores mientras el propietario los estaba modificando.
+
+Cambios en la rama:
+- Se añadió _bloquear_prestador, que obtiene SELECT ... FOR UPDATE sobre el prestador y valida que pertenezca al negocio autenticado.
+- Guardar horarios, crear bloqueos y eliminar bloqueos adquieren ese bloqueo dentro de una transacción.
+- Se conserva el orden de serialización de las operaciones de reserva: primero prestador, después recursos dependientes.
+- Se añadió una prueba de integración que mantiene el bloqueo SQL del prestador y comprueba que guardar horarios no termina hasta liberar el bloqueo.
+
+**Verificación:** pendiente de completar GitHub Actions para el SHA actual de esta iteración. No se ejecutaron pruebas contra Aiven ni se modificó infraestructura.
