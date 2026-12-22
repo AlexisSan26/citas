@@ -244,13 +244,25 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        duracion = _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
-        if cita_id:   # al mover se respeta la duración de la cita
-            cursor.execute("SELECT hora_inicio, hora_fin FROM citas WHERE id = %s AND negocio_id = %s",
-                           (cita_id, user.id_negocio))
+        if cita_id:   # al mover se respeta la duración histórica de esa cita
+            cursor.execute(
+                "SELECT prestador_id, servicio_id, hora_inicio, hora_fin FROM citas "
+                "WHERE id = %s AND negocio_id = %s",
+                (cita_id, user.id_negocio),
+            )
             cita = cursor.fetchone()
-            if cita:
-                duracion = _duracion_cita(cita)
+            if not cita:
+                raise HTTPException(status_code=404, detail="Cita no encontrada")
+            if cita["prestador_id"] != prestador_id or cita["servicio_id"] != servicio_id:
+                raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
+            # Una cita histórica del servicio padre sigue siendo movible aunque
+            # después se hayan agregado variantes al catálogo.
+            _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+            duracion = _duracion_cita(cita)
+        else:
+            # Para una cita nueva, el servicio padre no es seleccionable si tiene variantes.
+            paquete = _detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
+            duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_PANEL)}
     finally:
