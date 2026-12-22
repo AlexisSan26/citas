@@ -512,3 +512,8 @@ Los logos y portadas ordinarios se cargan mediante archivos validados y almacena
 Las dependencias externas versionadas candidatas a SRI son Bootstrap CSS 5.3.0, Bootstrap Icons 1.11.3, Coloris CSS/UMD 0.25.0 y QRCode.js 1.0.0. Actualmente se cargan desde jsDelivr o cdnjs sin `integrity`/ `crossorigin`. No se deben inventar hashes: hay que calcular SHA-384 sobre los bytes exactos descargados de cada URL, verificar CORS y probar en preview antes de modificar HTML.
 
 Google Identity Services se mantiene como integración administrada por Google, sin hash estático no documentado. Google Fonts usa CSS dinámico según navegador; SRI directo no resulta estable, por lo que podría evaluarse autoalojar las fuentes con revisión de licencias. No se cambió ninguna URL CDN ni se añadieron atributos SRI.
+
+
+### Alta autónoma: aceptación del aviso de privacidad
+
+El checkbox de aceptación de condiciones/aviso en `web/js/registro.js` es obligatorio solo en el navegador y no se incluye en `FormData` porque carece de `name`. El modelo `Registro` y `POST /auth/google/registro` tampoco reciben ni persisten versión del aviso o evidencia de aceptación. Por tanto, no debe afirmarse que el sistema conserva constancia de aceptación. Antes de abrir el alta autónoma al público, publicar el aviso definitivo, definir la evidencia mínima y su retención, enviar el campo desde el cliente y validarlo en el servidor. No se ha añadido migración ni se ha cambiado el endpoint en esta revisión.
