@@ -26,3 +26,17 @@ def test_conectar_bd_se_rinde_si_nunca_se_libera(client, monkeypatch):
     finally:
         for c in ocupadas:
             c.close()
+
+
+def test_pool_agotado_responde_503_con_retry_after(client, dueno, monkeypatch):
+    import auth
+
+    def pool_agotado():
+        raise PoolError("pool de conexiones agotado")
+
+    monkeypatch.setattr(auth, "conectar_bd", pool_agotado)
+    respuesta = client.get("/yo", headers=dueno["headers"])
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["detail"] == "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."
+    assert respuesta.headers["retry-after"] == "2"
