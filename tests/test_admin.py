@@ -263,3 +263,19 @@ def test_esquema_impone_whatsapp_unico_en_mysql(sql):
           AND index_name = 'uq_negocios_whatsapp'
     """)
     assert indices == [{"NON_UNIQUE": 0, "COLUMN_NAME": "whatsapp"}]
+
+
+
+def test_dueno_no_accede_a_ninguna_consulta_del_superadmin(client, admin):
+    """Todas las rutas GET del router admin deben rechazar a un dueño autenticado."""
+    n = _crear(client, admin)
+    headers_dueno = _sesion(client, n)
+    rutas = [
+        "/admin/negocios",
+        f"/admin/negocios/{n['id']}/catalogo",
+        f"/admin/negocios/{n['id']}/prestadores/{n['id']}/horarios",
+    ]
+
+    for ruta in rutas:
+        respuesta = client.get(ruta, headers=headers_dueno)
+        assert respuesta.status_code == 403, f"{ruta}: {respuesta.status_code} {respuesta.text}"
