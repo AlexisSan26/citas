@@ -1,0 +1,48 @@
+// Eventos del superadmin: delegación explícita, sin handlers ejecutables en HTML.
+document.addEventListener("click", event => {
+    const control = event.target.closest("[data-admin-click]");
+    if (!control) return;
+    switch (control.dataset.adminClick) {
+        case "cerrar-sesion": cerrarSesion(); break;
+        case "abrir-alta": abrirAlta(); break;
+        case "cerrar-alta": cerrarModal("modal-alta"); break;
+        case "copiar-datos": copiarDatos(); break;
+        case "cerrar-listo": cerrarListo(); break;
+        case "sumar-mes": sumarUnMes(); break;
+        case "guardar-vencimiento": guardarVence(); break;
+        case "cerrar-vence": cerrarModal("modal-vence"); break;
+        case "cerrar-password": cerrarModal("modal-pwd"); break;
+        case "catalogo-servicios": verSeccionCat("servicios"); break;
+        case "catalogo-equipo": verSeccionCat("equipo"); break;
+        case "limpiar-servicio": limpiarServicio(); break;
+        case "limpiar-prestador": limpiarPrestador(); break;
+        case "cerrar-catalogo": cerrarModal("modal-catalogo"); break;
+        case "guardar-horario": guardarHorario(); break;
+        case "cerrar-horario": cerrarModal("modal-horario"); break;
+        default: console.warn("Acción de superadmin no reconocida.");
+    }
+});
+
+document.addEventListener("submit", event => {
+    const formulario = event.target.closest("[data-admin-submit]");
+    if (!formulario) return;
+    switch (formulario.dataset.adminSubmit) {
+        case "login": iniciarSesion(event); break;
+        case "guardar-alta": guardarAlta(event); break;
+        case "guardar-password": guardarPassword(event); break;
+        case "guardar-servicio": guardarServicio(event); break;
+        case "guardar-prestador": guardarPrestador(event); break;
+    }
+});
+
+document.addEventListener("input", event => {
+    const control = event.target.closest("[data-admin-input]");
+    if (!control) return;
+    switch (control.dataset.adminInput) {
+        case "sugerir-slug": sugerirSlug(); break;
+        case "slug-editado":
+            _slugEditado = true;
+            verSlug();
+            break;
+    }
+});
