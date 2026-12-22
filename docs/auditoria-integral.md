@@ -1459,4 +1459,21 @@ Se añadió `destinoNotificacion()` en `web/sw.js`: solo permite rutas del mismo
 
 Se añadió `tests/test_service_worker.mjs` para probar rutas válidas, orígenes externos, esquemas peligrosos y rutas fuera del panel. La CI ahora ejecuta esa prueba además de la validación de sintaxis JavaScript. La prueba cubre la función pura de normalización; no simula el ciclo real de notificaciones de Chrome/Safari ni sustituye la prueba en dispositivos.
 
-Estado: cambio en la rama `evolucion-profesional-agenda-ya`; CI del último commit aún debe consultarse. No se modificó el backend push, el esquema de datos, las suscripciones ni producción. Sigue pendiente la prueba manual de instalación y notificaciones en Android/iPhone.
+Estado: cambio en la rama `evolucion-profesional-agenda-ya`; los runs `51107577743` (código) y `51107619227` (documentación) terminaron en `success`. No se modificó el esquema de datos ni producción. Sigue pendiente la prueba manual de instalación y notificaciones en Android/iPhone.
+
+
+## 59. Propiedad de las suscripciones push al desactivar un dispositivo
+
+### Hallazgo
+
+El endpoint autenticado `POST /panel/push/desuscribir` eliminaba una suscripción por `endpoint` y `negocio_id`, sin incluir `usuario_id` en el filtro. La tabla ya asocia cada endpoint a un usuario y la operación de alta impide transferirlo a otro usuario. Por tanto, un dueño del mismo negocio que conociera el endpoint de otro dueño podía eliminar la suscripción ajena.
+
+### Corrección
+
+La eliminación ahora exige coincidencia simultánea de endpoint, negocio y usuario autenticado. La operación sigue respondiendo correctamente cuando no encuentra filas, para que el cliente pueda repetir la desactivación sin revelar si existe una suscripción ajena. No requiere migración ni cambia el envío de avisos a los dispositivos restantes.
+
+Se añadió una prueba de regresión con dos usuarios dueños del mismo negocio: el segundo intenta desactivar el endpoint del primero y la prueba comprueba que la fila original permanece asociada al propietario correcto.
+
+### Alcance y validación
+
+Cambio aplicado únicamente en `routers/panel.py` y `tests/test_push.py`, en la rama de auditoría. Pendiente consultar CI de estos commits. No se tocó Aiven, Render, Cloudflare ni `main`. La prueba automatizada no sustituye la comprobación manual del ciclo activar/desactivar/cerrar sesión en navegadores reales.
