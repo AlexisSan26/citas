@@ -166,8 +166,21 @@ def register_google_route(app):
                 cursor.execute(columnas + "google_sub IS NULL AND email = %s", (email,))
                 user = cursor.fetchone()
                 if user:
-                    cursor.execute("UPDATE usuarios SET google_sub = %s WHERE id = %s", (sub, user["id"]))
-                    conexion.commit()
+                    # Vinculación atómica: solo la primera identidad puede reclamar una cuenta
+                    # que todavía no tiene Google asociado. Evita que dos logins concurrentes
+                    # con distintos sub se sobrescriban mutuamente.
+                    cursor.execute(
+                        "UPDATE usuarios SET google_sub = %s "
+                        "WHERE id = %s AND google_sub IS NULL AND activo = 1 AND rol = 'dueno'",
+                        (sub, user["id"])
+                    )
+                    if cursor.rowcount == 1:
+                        conexion.commit()
+                    else:
+                        # Otra solicitud pudo ganar la carrera. Solo se permite continuar
+                        # si la identidad que acaba de verificarse es la que quedó vinculada.
+                        cursor.execute(columnas + "google_sub = %s", (sub,))
+                        user = cursor.fetchone()
             if not user:
                 raise HTTPException(status_code=404, detail="Ese correo de Google no tiene un negocio registrado")
 
