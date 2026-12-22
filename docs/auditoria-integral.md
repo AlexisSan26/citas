@@ -1477,3 +1477,22 @@ Se añadió una prueba de regresión con dos usuarios dueños del mismo negocio:
 ### Alcance y validación
 
 Cambio aplicado únicamente en `routers/panel.py` y `tests/test_push.py`, en la rama de auditoría. CI `51108153341` terminó `success`: validación JavaScript, pruebas Node, carga del esquema MySQL y `pytest` completados. No se tocó Aiven, Render, Cloudflare ni `main`. La prueba automatizada no sustituye la comprobación manual del ciclo activar/desactivar/cerrar sesión en navegadores reales.
+
+
+## 60. Revocación local de notificaciones al cerrar sesión
+
+### Hallazgo
+
+La rutina de cierre de sesión intentaba borrar la suscripción push remota con el JWT actual, pero conservaba la suscripción del navegador. Si la petición fallaba por falta de red, expiración/revocación del JWT o indisponibilidad de la API, el endpoint podía seguir activo en el navegador y continuar recibiendo avisos de la cuenta anterior. En un dispositivo compartido, esto podía exponer notificaciones a la siguiente persona que utilizara el navegador.
+
+### Corrección
+
+`quitarAvisosDeEsteDispositivo` ahora obtiene la suscripción y ejecuta primero `PushSubscription.unsubscribe()` localmente. Después intenta eliminar la fila remota con el JWT disponible y `keepalive`. La baja remota sigue siendo secundaria: un error de red o un token ausente no impide revocar el endpoint local. La operación de desactivar avisos desde el menú conserva su flujo autenticado normal.
+
+Se añadió `tests/test_push_logout.mjs` para comprobar: token ausente, fallo de red, orden de revocación local antes de la petición remota, y navegador sin soporte push. CI ejecuta esta prueba.
+
+### Límites
+
+La prueba usa un entorno simulado de navegador; no reemplaza la validación manual en Android/iOS y escritorio. Si la baja remota falla, la fila antigua puede permanecer en MySQL hasta que el proveedor push la marque como caducada (404/410) en un envío posterior; sin embargo, el endpoint ya fue revocado localmente y no debe recibir avisos en ese dispositivo.
+
+Cambio en `evolucion-profesional-agenda-ya`; CI pendiente de validar. No requiere migración ni cambios en Aiven, Render o Cloudflare.
