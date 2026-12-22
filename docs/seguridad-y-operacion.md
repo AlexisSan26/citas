@@ -99,3 +99,12 @@ Los endpoints de suscripción push son únicos. El endpoint existente solo puede
 renovado por el mismo `negocio_id` y `usuario_id`; una cuenta diferente recibe 409.
 La ruta no debe reasignar el endpoint ni actualizar llaves de una suscripción ajena.
 La prueba automatizada de intento de apropiación debe permanecer en la suite.
+
+
+## Resiliencia del pool MySQL y errores temporales
+
+La API responde HTTP 503 y `Retry-After: 2` cuando `mysql.connector` informa `PoolError` por agotamiento del pool. La aplicación espera hasta ocho segundos por una conexión antes de rendirse; el pool tiene ocho conexiones por proceso. Antes de aumentar workers o instancias, calcular el total máximo de conexiones y contrastarlo con el límite contratado de Aiven. No interpretar el 503 como fallo de credenciales ni reintentar indefinidamente.
+
+El rate limiting de SlowAPI usa almacenamiento en memoria por proceso: no coordina contadores entre instancias y se reinicia al reiniciar el proceso. Mantenerlo como limitación conocida para la topología actual; antes de escalar horizontalmente, definir almacenamiento compartido y proxy/IP de confianza. No introducir Redis ni cambiar infraestructura sin decisión operativa.
+
+La autenticación consulta MySQL para comprobar usuario, negocio y `token_version` en cada petición autenticada. Esto permite revocación inmediata entre instancias, pero añade una lectura por petición. Los JWT de negocio duran 30 días y los de admin 2 días; antes de comercialización debe definirse política de renovación, sesiones por dispositivo y cierre remoto. La longitud de `SECRET_KEY` inferior a 32 caracteres actualmente genera advertencia; verificar la configuración real y planear rotación antes de convertirlo en bloqueo de arranque.
