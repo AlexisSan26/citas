@@ -84,6 +84,7 @@ def test_vencimiento(client, admin):
     assert client.get("/panel/agenda", headers=h).status_code == 200
     url = f"/admin/negocios/{n['id']}/vence"
     assert client.put(url, json={"vence_el": "2020-01-01"}, headers=admin).status_code == 200
+    assert sql("SELECT plan FROM negocios WHERE id = %s", (n["id"],), uno=True)["plan"] == "pagado"
     assert client.get("/panel/agenda", headers=h).status_code == 402
     assert client.get(f"/publico/{n['slug']}").status_code == 404
     assert client.put(url, json={"vence_el": None}, headers=admin).status_code == 200
