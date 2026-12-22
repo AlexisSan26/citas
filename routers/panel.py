@@ -1199,6 +1199,9 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         return {"mensaje": "Imagen guardada", "url": url}
     except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al guardar imagen del negocio %s", user.id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         logger.exception("Error al guardar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo guardar la imagen") from exc
     finally:
@@ -1218,6 +1221,9 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         return {"mensaje": "Imagen eliminada"}
     except Exception as exc:
         revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al eliminar imagen del negocio %s", user.id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         logger.exception("Error al eliminar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo eliminar la imagen") from exc
     finally:
