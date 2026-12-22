@@ -7,7 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
-from database import conectar_bd, cerrar_recursos, revertir_transaccion
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
                     ServicioDatos, PrestadorDatos, RangoHorario)
@@ -34,8 +34,10 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
         _existe_negocio(cursor, id_negocio)
         cursor.execute(f"UPDATE negocios SET {columna} = %s WHERE id = %s", (valor, id_negocio))
         conexion.commit()
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
         cerrar_recursos(cursor, conexion)
@@ -96,8 +98,10 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
     except IntegrityError:   # dos altas iguales al mismo tiempo
         revertir_transaccion(conexion, "routers/admin.py")
         raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
         cerrar_recursos(cursor, conexion)
@@ -125,8 +129,10 @@ def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = 
         )
         conexion.commit()
         return {"mensaje": "Vencimiento actualizado"}
-    except Exception:
+    except Exception as exc:
         revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
         cerrar_recursos(cursor, conexion)
@@ -157,6 +163,9 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         # El hash, la revocación de sesiones y la limpieza de push son una sola operación.
         # Si cualquiera falla, no debe quedar un cambio parcial.
         revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al restablecer contraseña del negocio %s", id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         logger.exception("Error al restablecer contraseña del negocio %s", id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo restablecer la contraseña") from exc
     finally:
