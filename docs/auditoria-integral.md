@@ -127,7 +127,7 @@ Las claves foráneas principales enlazan por IDs; no todas las relaciones incorp
 | Prioridad | Hallazgo | Consecuencia / trabajo requerido |
 |---|---|---|
 | Alta | Rate limiting en memoria | Los contadores se reinician y no se comparten entre procesos/instancias. Definir estrategia distribuida solo cuando la topología lo requiera. |
-| Alta | Integridad tenant parcialmente en aplicación | Añadir claves/índices compuestos y migración segura para impedir relaciones cruzadas a nivel SQL. |
+| Alta | Integridad tenant parcialmente en aplicación | Se añade migración 008 con claves foráneas compuestas para que negocio, prestador y servicio de una cita coincidan también en MySQL. La migración exige prevalidación de datos existentes. |
 | Alta | Pruebas de concurrencia limitadas al entorno de test | Ampliar pruebas de conflictos entre operaciones públicas, panel y cambios de horario. |
 | Alta | Subida de imágenes valida firma pero no decodifica/normaliza al guardar | Decodificar, limitar dimensiones/píxeles y re-encodear antes de persistir. |
 | Media | Pool de conexiones fijo por proceso | Documentar cálculo de conexiones totales según workers y límite de Aiven. |
@@ -158,3 +158,14 @@ Commit `aed218e7099e0e0b56a90e2683e517207ddac095`:
 - No se ejecutó pytest localmente en esta sesión: no hay conexión al MySQL de pruebas del usuario ni se debe utilizar producción.
 - No se ha probado carga real, restauración de respaldos, accesibilidad con lectores de pantalla ni comportamiento en dispositivos físicos.
 - La aprobación de GitHub Actions debe verificarse por SHA del commit nuevo; una ejecución de un commit anterior no valida esta rama actual.
+
+## 9. Segunda iteración: integridad multi-tenant y carga de imágenes
+
+Commit `6a8528b`:
+- Las imágenes subidas se decodifican con Pillow, se limitan a 4096 px por lado y 16 MP, se rechazan archivos animados y se vuelven a codificar sin metadatos.
+- Las pruebas usan PNG real y verifican rechazo de contenido falso y dimensiones excesivas.
+
+Migración `008_integridad_multi_tenant_citas.sql`:
+- Agrega claves únicas compuestas a prestadores y servicios.
+- Agrega claves foráneas compuestas desde citas para evitar que una cita mezcle negocio A con prestador o servicio de negocio B.
+- Incluye consultas de prevalidación. No se ejecutó en ninguna base del usuario.

@@ -127,6 +127,25 @@ def test_negocio_inactivo_o_vencido(client, crear_negocio, fecha_futura):
         assert r.status_code == 404
 
 
+def test_integridad_sql_impide_cita_con_prestador_o_servicio_de_otro_negocio(
+        negocio, crear_negocio, sql):
+    """Las FK compuestas protegen tenant incluso si una ruta futura omite validación."""
+    import mysql.connector
+
+    otro = crear_negocio()
+    token = "f" * 32
+    consulta = """
+        INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
+                           cliente_telefono, fecha, hora_inicio, hora_fin, token)
+        VALUES (%s, %s, %s, 'Intento cruzado', '2281112233',
+                DATE_ADD(CURDATE(), INTERVAL 2 DAY), '10:00', '10:30', %s)
+    """
+    with pytest.raises(mysql.connector.IntegrityError):
+        sql(consulta, (negocio["id"], otro["luis"], negocio["corte"], token))
+    with pytest.raises(mysql.connector.IntegrityError):
+        sql(consulta, (negocio["id"], negocio["luis"], otro["corte"], token))
+
+
 # ─── Ver, cancelar y reprogramar por token ────────────────────────────────────
 def test_ver_cita_por_token_no_expone_telefono(client, negocio, fecha_futura):
     token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
