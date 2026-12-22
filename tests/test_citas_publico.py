@@ -63,6 +63,26 @@ def test_agendar_ok_y_la_hora_desaparece(client, negocio, fecha_futura, sql):
     assert fila["cliente_telefono"] == "2281112233"  # se guarda solo con dígitos
 
 
+def test_precio_historico_admite_paquetes_y_no_acepta_nulos_ni_negativos(
+        client, negocio, fecha_futura, sql):
+    """El importe total de un paquete válido debe caber y quedar siempre definido."""
+    import mysql.connector
+
+    respuesta = _agendar(client, negocio, fecha_futura, "10:00")
+    assert respuesta.status_code == 200, respuesta.text
+    token = respuesta.json()["token"]
+
+    with pytest.raises(mysql.connector.IntegrityError):
+        sql("UPDATE citas SET precio = NULL WHERE token = %s", (token,))
+    with pytest.raises(mysql.connector.IntegrityError):
+        sql("UPDATE citas SET precio = -1 WHERE token = %s", (token,))
+
+    # Más de 999,999.99: supera DECIMAL(8,2), pero cabe en DECIMAL(10,2).
+    sql("UPDATE citas SET precio = 2099979.00 WHERE token = %s", (token,))
+    guardado = sql("SELECT precio FROM citas WHERE token = %s", (token,), uno=True)
+    assert float(guardado["precio"]) == 2099979.00
+
+
 def test_cita_doble_se_rechaza(client, negocio, fecha_futura):
     assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 200
     assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 409
