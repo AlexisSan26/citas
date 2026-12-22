@@ -529,3 +529,8 @@ El service worker valida ahora el destino incluido en el payload antes de navega
 ### Cierre de sesión y suscripciones push
 
 Al cerrar sesión, el navegador revoca primero la suscripción push local mediante `PushSubscription.unsubscribe()`, incluso si falta el JWT o la API no responde. Después se intenta borrar la fila remota con el JWT vigente. La limpieza remota puede quedar pendiente si no hay red, pero el endpoint local queda revocado para evitar que el dispositivo siga mostrando avisos de la cuenta anterior. Al iniciar sesión y activar avisos de nuevo, el navegador crea/usa una suscripción vigente y el backend la vincula al usuario autenticado.
+
+
+### Validación de longitud de contraseñas
+
+Los modelos de login, cambio de contraseña, alta de negocio y administración deben mantener límites de longitud compatibles con la política de contraseñas del proyecto (8 a 72 caracteres para nuevas contraseñas; hasta 72 para contraseñas existentes enviadas a verificación). El campo `password_actual` del cambio de contraseña también tiene máximo de 72; el formulario del panel limita los tres campos en el navegador. Las pruebas de modelos cubren valores vacíos y fuera de rango. Esta validación de entrada no sustituye la política de renovación/revocación de sesiones ni una revisión de la configuración real de `SECRET_KEY`.
