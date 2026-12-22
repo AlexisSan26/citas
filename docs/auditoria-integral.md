@@ -959,3 +959,30 @@ Probar manualmente en Android/iOS y escritorio: notificación con la app cerrada
 ### Estado
 
 Corrección del health check y prueba de regresión incorporadas en la rama. La revisión de cleanup de todas las rutas y las pruebas de desconexión/deadlock bajo carga continúan pendientes.
+
+
+## 40. Limpieza de cursores y devolución de conexiones
+
+La inspección de los bloques `finally` encontró un patrón repetido en endpoints
+públicos, panel, administración, registro y autenticación: se llamaba primero a
+`cursor.close()` y después a `conexion.close()` sin aislar los errores. Si el
+cierre del cursor lanzaba una excepción, Python interrumpía el bloque `finally`
+y no se ejecutaba la devolución de la conexión al pool. Bajo fallos de lectura o
+resultados pendientes, esto podía reducir gradualmente la capacidad disponible y
+terminar en respuestas 503 por agotamiento.
+
+Se centralizó la limpieza en `database.cerrar_recursos(cursor, conexion)`.
+El helper intenta ambas operaciones de forma independiente y registra los fallos.
+Se aplicó a los endpoints revisados de `routers/publico.py`, `routers/panel.py`,
+`routers/admin.py`, `routers/registro.py` y `auth.py`. La liberación del candado
+MySQL de límite de cliente conserva su manejo específico antes de llamar al helper.
+
+Se añadieron pruebas aisladas que simulan una excepción al cerrar el cursor y otra
+al devolver la conexión. La primera verifica que aun así se intente devolver la
+conexión; la segunda verifica que el error quede registrado sin ocultar la operación
+que ya terminó.
+
+**Límite:** no se fuerza un fallo real de red ni un reset de sesión fallido contra
+Aiven. Si `conexion.close()` también falla, el helper lo registra, pero no puede
+garantizar que el pool haya recuperado esa conexión. La auditoría del ciclo de vida
+del pool continúa abierta.
