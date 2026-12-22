@@ -120,6 +120,24 @@ def test_limite_de_citas_por_cliente(client, negocio, fecha_futura):
     assert _agendar(client, negocio, fecha_futura, "13:00").status_code == 200
 
 
+def test_concurrencia_limite_citas_por_cliente_no_supera_dos(
+        client, negocio, fecha_futura, sql):
+    """Dos prestadores no pueden aceptar a la vez la última cita permitida."""
+    assert _agendar(client, negocio, fecha_futura, "10:00").status_code == 200
+    codigos = _en_paralelo([
+        lambda: _agendar(client, negocio, fecha_futura, "11:00"),
+        lambda: _agendar(client, negocio, fecha_futura, "10:00", prestador=negocio["mario"]),
+    ])
+    assert codigos.count(200) == 1, codigos
+    assert codigos.count(409) == 1, codigos
+    total = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE negocio_id = %s "
+        "AND cliente_telefono = %s AND estado = 'activa' "
+        "AND TIMESTAMP(fecha, hora_inicio) > NOW()",
+        (negocio["id"], "2281112233"), uno=True)["n"]
+    assert total == 2
+
+
 @pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero"])
 def test_telefono_invalido(client, negocio, fecha_futura, telefono):
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono=telefono).status_code == 422
