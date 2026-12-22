@@ -208,11 +208,11 @@ def test_bloqueo_avisa_citas_en_conflicto_y_quita_horas(client, negocio, dueno, 
 # ─── Apariencia ───────────────────────────────────────────────────────────────
 def test_apariencia(client, negocio, dueno):
     h = dueno["headers"]
-    datos = {"nombre": "Barbería Nueva", "whatsapp": "228 123 4567", "tema": "oscuro",
+    datos = {"nombre": "Barbería Nueva", "whatsapp": "228 555 6677", "tema": "oscuro",
              "color_principal": "#112233", "color_fondo": "#000000", "instagram": "@nueva"}
     assert client.put("/panel/apariencia", json=datos, headers=h).status_code == 200
     guardado = client.get("/panel/apariencia", headers=h).json()
-    assert guardado["whatsapp"] == "522281234567"
+    assert guardado["whatsapp"] == "522285556677"
     assert guardado["tema"] == "oscuro" and guardado["slug"] == negocio["slug"]
     malo = {**datos, "color_principal": "red; background:url(x)"}
     assert client.put("/panel/apariencia", json=malo, headers=h).status_code == 422
