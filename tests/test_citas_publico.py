@@ -552,8 +552,16 @@ def test_extra_de_otro_negocio_no_se_acepta_en_cotizacion(
 
 # ─── Contención real en MySQL (solo schema aislado de pruebas) ─────────────────
 def _conexion_mysql_test():
-    import database
-    return mysql.connector.connect(**database.db_config)
+    """Conexión directa al esquema aislado de CI, nunca a configuración de producción."""
+    import os
+    return mysql.connector.connect(
+        host=os.getenv("TEST_DB_HOST", "127.0.0.1"),
+        port=int(os.getenv("TEST_DB_PORT", "3306")),
+        user=os.getenv("TEST_DB_USER", "root"),
+        password=os.getenv("TEST_DB_PASSWORD", "root"),
+        database="citas_test",
+        autocommit=False,
+    )
 
 
 def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
