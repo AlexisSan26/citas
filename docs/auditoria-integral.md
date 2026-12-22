@@ -545,4 +545,13 @@ Se cerraron varios hallazgos de manejo de errores e integridad:
 
 El pool continúa configurado con ocho conexiones por proceso y espera hasta ocho segundos por una conexión libre. El límite total real depende del número de workers/instancias y de la cuota de Aiven; no se debe aumentar el pool sin calcular ese total. El 503 indica saturación temporal, no sustituye el monitoreo de conexiones ni la optimización de consultas.
 
-**Verificación:** el commit `04de5ce` (run `51062994759`) aprobó CI. La prueba nueva de agotamiento está en `tests/test_pool.py`; su verificación de CI corresponde al siguiente run asociado al HEAD de esta rama y debe comprobarse antes de integrar. No se ha hecho merge ni despliegue.
+**Verificación:** el commit `04de5ce` (run `51062994759`) aprobó CI. La prueba nueva de agotamiento está en `tests/test_pool.py`. GitHub Actions aprobó el commit `402289e` (run `51063880579`): sintaxis JavaScript, carga del esquema MySQL y **147 pruebas aprobadas**, 2 advertencias no bloqueantes. No se ha hecho merge ni despliegue.
+
+
+## 26. Decimonovena iteración: revisión de cabeceras HTTP
+
+La carpeta `web/` ya incluye `web/_headers` con `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy` que deshabilita cámara, micrófono y geolocalización para las páginas estáticas.
+
+No se encontró una política CSP ni HSTS en ese archivo. No se añadieron todavía: CSP requiere inventariar y probar los recursos de Bootstrap/CDN, Google Identity, Google Fonts, scripts y estilos inline y las funciones dinámicas de Cloudflare Pages; una política demasiado estricta podría romper login o el panel. HSTS debe configurarse después de confirmar que todos los dominios públicos relevantes fuerzan HTTPS y revisar el alcance de `includeSubDomains`. También falta comprobar si las respuestas de Pages Functions conservan las cabeceras esperadas y definir cabeceras equivalentes para la API Render.
+
+La ausencia de CSP/HSTS queda como pendiente de endurecimiento, no como vulnerabilidad explotable demostrada. No se cambió infraestructura ni configuración de dominios.
