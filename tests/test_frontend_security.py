@@ -276,7 +276,7 @@ def test_frontend_no_genera_atributos_style_en_html_dinamico():
     js = raiz / "web" / "js"
     for archivo in js.glob("*.js"):
         contenido = archivo.read_text(encoding="utf-8")
-        assert not re.search(r'\\bstyle\\s*=\\s*["\\']', contenido, flags=re.IGNORECASE), archivo.name
+        assert not re.search(r'\bstyle\s*=\s*["\']', contenido, flags=re.IGNORECASE), archivo.name
 
     confirmar = (js / "cita-confirmar.js").read_text(encoding="utf-8")
     cita_css = (raiz / "web" / "css" / "cita.css").read_text(encoding="utf-8")
