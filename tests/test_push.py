@@ -215,3 +215,25 @@ def test_password_incorrecta_no_borra_los_avisos(client, negocio, dueno, sql):
                    headers=dueno["headers"])
     assert r.status_code == 400
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
+
+def test_mysql_protege_el_tenant_de_la_suscripcion_y_borra_en_cascada(
+        negocio, crear_negocio, crear_usuario, sql):
+    from mysql.connector.errors import IntegrityError
+
+    usuario = crear_usuario(negocio["id"])["id_usuario"]
+    otro_negocio = crear_negocio()["id"]
+    insertar = """
+        INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+        VALUES (%s, %s, %s, 'llave-de-prueba', 'auth-de-prueba')
+    """
+    with pytest.raises(IntegrityError) as error:
+        sql(insertar, (otro_negocio, usuario, ENDPOINT))
+    assert error.value.errno == 1452
+
+    sql(insertar, (negocio["id"], usuario, ENDPOINT))
+    with pytest.raises(IntegrityError) as error:
+        sql("UPDATE push_suscripciones SET negocio_id = %s WHERE endpoint = %s", (otro_negocio, ENDPOINT))
+    assert error.value.errno == 1452
+
+    sql("DELETE FROM usuarios WHERE id = %s", (usuario,))
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,), uno=True) is None

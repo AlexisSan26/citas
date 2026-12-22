@@ -117,6 +117,13 @@ def _test_schema_listo():
                 FOREIGN KEY (negocio_id, extra_id)
                 REFERENCES `{TEST_SCHEMA}`.servicio_extras (negocio_id, id)
         """)
+        cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.push_suscripciones
+              ADD CONSTRAINT fk_test_push_negocio_usuario
+                FOREIGN KEY (negocio_id, usuario_id)
+                REFERENCES `{TEST_SCHEMA}`.usuarios (negocio_id, id)
+                ON DELETE CASCADE
+        """)
         conn.commit()
     finally:
         cur.close()

@@ -13,7 +13,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `main.py`, `auth.py`, `database.py`, `models.py`, `push.py` | Aplicación FastAPI |
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
-| `db/migraciones/` | Migraciones 001 a 013, se ejecutan en orden |
+| `db/migraciones/` | Migraciones 001 a 014, se ejecutan en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions: `[slug].js` (dirección corta y vista previa al compartir) y `negocio/[[slug]].js` (panel y manifiesto por negocio) |
 | `tests/` | Pruebas con pytest (ver `tests/README.md`) |
@@ -26,7 +26,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m venv .venv
    pip install -r requirements.txt
    ```
-2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 013).
+2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 014).
 3. Crea un archivo `.env` en la raíz (no se sube al repo) con las variables de la tabla de abajo.
 4. Genera las llaves de avisos push (una sola vez) y copia las líneas que imprime al `.env`:
    ```
@@ -48,6 +48,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | Variable | Para qué |
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
+| `DB_POOL_SIZE` | Conexiones MySQL por proceso. Predeterminado 8, rango de 1 a 32 |
 | `DB_SSL_CA` | Ruta al certificado CA de MySQL, obligatoria fuera de `ENV=development`. Se verifican el certificado y la identidad del servidor |
 | `SECRET_KEY` | Firma de las sesiones (JWT). Mínimo 32 caracteres; cambiarla cierra todas las sesiones |
 | `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
@@ -74,7 +75,7 @@ pytest tests/ -v
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Migraciones 008 a 013:** agregan integridad multi-tenant de citas, variantes/extras, WhatsApp único, integridad de asignaciones, restricciones de precios/duraciones e índice para el límite de citas por cliente. Para instalaciones nuevas, ejecutar 001 a 013 en orden. En producción, el propietario confirmó que 008 a 013 ya fueron aplicadas manualmente en Aiven; no volver a ejecutarlas. CI carga el esquema en un MySQL aislado y nunca ejecuta migraciones en Aiven. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
+**Migraciones 008 a 013:** agregan integridad multi-tenant de citas, variantes/extras, WhatsApp único, integridad de asignaciones, restricciones de precios/duraciones e índice para el límite de citas por cliente. La [migración 014](docs/base-de-datos.md#migración-014-de-suscripciones-push) añade integridad de negocio y usuario en suscripciones push. En producción, el propietario confirmó que 008 a 013 ya fueron aplicadas manualmente en Aiven; no volver a ejecutarlas. CI carga el esquema en un MySQL aislado y nunca ejecuta migraciones en Aiven. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 
@@ -84,14 +85,14 @@ pytest tests/ -v
 
 - `GET /` confirma que el proceso HTTP responde; no valida dependencias.
 - `GET /salud` comprueba además una conexión MySQL con `SELECT 1`; puede responder 503 si Aiven no está disponible aunque FastAPI siga vivo.
-- El pool MySQL tiene 8 conexiones por proceso y espera hasta 8 segundos por una conexión libre. Antes de aumentar workers o instancias, calcular el total máximo contra el límite contratado de Aiven.
+- El pool MySQL tiene 8 conexiones por proceso por defecto y espera hasta 8 segundos por una conexión libre. Antes de aumentar workers o instancias, calcular el total máximo contra el límite contratado de Aiven.
 - No hay manifiesto Render ni configuración Cloudflare versionada en este repositorio; los valores de servicio, health check, variables y monitores externos deben verificarse en sus respectivos paneles.
 - Las Pages Functions esperan hasta 8 segundos al consultar la API para generar metadatos sociales o manifiestos dinámicos; si la API no responde, entregan una respuesta genérica.
 - Un monitor externo/keep-alive no sustituye alertas de disponibilidad, errores ni saturación.
 
 ## Respaldos
 
-Se hacen con `mysqldump` usando `--hex-blob` (por las imágenes guardadas en la base). En PowerShell usa `--result-file` en lugar de `>`. Los respaldos traen teléfonos de clientes y hashes de contraseñas: guárdalos en `respaldos/` (ya está en `.gitignore`) y nunca los subas al repo. La restauración todavía no se ha probado ni documentado.
+Se hacen con `mysqldump` usando `--hex-blob` (por las imágenes guardadas en la base). En PowerShell usa `--result-file` en lugar de `>`. Los respaldos traen teléfonos de clientes y hashes de contraseñas: guárdalos en `respaldos/` (ya está en `.gitignore`) y nunca los subas al repo. Consulta el [procedimiento de restauración aislada](docs/base-de-datos.md#respaldos-y-restauración). La restauración de un respaldo real sigue pendiente de verificación.
 
 ## Seguridad y operación
 
