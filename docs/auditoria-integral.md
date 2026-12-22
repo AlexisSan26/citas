@@ -1312,7 +1312,7 @@ No existe `functions/_middleware.js` ni `functions/_routes.json` en la rama revi
 
 ### Diseño recomendado para el siguiente cambio
 
-La opción más acotada es un módulo compartido importable por ambas Functions, ubicado dentro de `functions/` en una ruta que no se convierta en endpoint. Cada Function debe llamar al helper después de su última transformación HTML. El helper debe:
+La opción más acotada se implementó en la rama con `functions/_security-headers.js`, importado por ambas Functions. El helper se invoca después de la transformación HTML; en la Function pública también se invoca en la ruta de navegador normal, sin `HTMLRewriter`. El helper debe:
 
 1. Comprobar que la respuesta sea HTML mediante `Content-Type`; no imponer CSP HTML al manifiesto JSON.
 2. Crear una nueva `Response` con el body original y las propiedades de la respuesta, sin leer ni consumir el stream.
@@ -1320,7 +1320,7 @@ La opción más acotada es un módulo compartido importable por ambas Functions,
 4. No alterar status, statusText, Location, Cache-Control, ETag ni otras cabeceras funcionales.
 5. Mantener los redirects y respuestas no HTML fuera de la transformación CSP, salvo que se decida explícitamente una política base separada para ellos.
 
-Se necesitan pruebas unitarias con respuestas HTML, JSON, redirect, body stream y cabeceras preexistentes; además, pruebas de integración en un preview de Pages que verifiquen la respuesta HTTP real de `/slug` y `/negocio/slug`. No se implementó todavía este helper ni se modificó el comportamiento de las Functions.
+Se necesitan pruebas unitarias con respuestas HTML, JSON, redirect, body stream y cabeceras preexistentes; además, pruebas de integración en un preview de Pages que verifiquen la respuesta HTTP real de `/slug` y `/negocio/slug`. El helper ya añade `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy: camera=(), microphone=(), geolocation=()` exclusivamente cuando `Content-Type` es `text/html`. Clona la respuesta conservando body, status, statusText y cabeceras. El manifiesto JSON y los redirects no pasan por el helper. Se añadieron pruebas estáticas y la CI amplió la comprobación de sintaxis Node a los módulos de Pages Functions. La ejecución CI de estos cambios todavía debe consultarse antes de declarar validación.
 
 ### Revisión del origen de logos y portadas
 
@@ -1332,4 +1332,4 @@ Recomendación: normalizar y validar las URL al consumirlas. Aceptar rutas relat
 
 ### Estado
 
-La CI del commit documental anterior `6b2b7cd4777020c35e5723751b279f5610be1928` se verificó como `success` (run `51098971457`). Esta sección documenta una revisión estática; no representa prueba de navegador ni de producción. No se modificó código funcional, `web/_headers`, Cloudflare, Render, Aiven ni `main`.
+La CI del commit documental anterior `6b2b7cd4777020c35e5723751b279f5610be1928` se verificó como `success` (run `51098971457`). Los cambios del helper son solo de rama; no se ha desplegado ni verificado en navegador/preview. No se modificó `web/_headers`, la configuración de Cloudflare, Render, Aiven ni `main`.
