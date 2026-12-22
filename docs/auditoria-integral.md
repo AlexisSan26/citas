@@ -8,24 +8,24 @@
 
 ## 1. Inventario comprobado
 
-El árbol Git recursivo de la rama principal devolvió **82 archivos** sin truncamiento: 79 archivos de texto y 3 iconos PNG.
+El árbol Git recursivo de la rama `evolucion-profesional-agenda-ya` devolvió **94 archivos** sin truncamiento: 91 archivos de texto y 3 iconos PNG.
 
 | Tipo | Cantidad |
 |---|---:|
-| Python | 28 |
+| Python | 31 |
 | JavaScript | 28 |
 | HTML | 5 |
-| SQL | 8 |
+| SQL | 14 |
 | CSS | 2 |
-| Markdown | 2 |
+| Markdown | 5 |
 | TXT | 2 |
 | YAML | 1 |
 | Webmanifest | 1 |
 | Gitignore | 1 |
 | PNG | 3 |
-| **Total** | **82** |
+| **Total** | **94** |
 
-El repositorio incluye backend FastAPI, frontend estático, dos Cloudflare Pages Functions, esquema inicial y siete migraciones, 12 módulos de pruebas, scripts operativos y un workflow de GitHub Actions.
+El repositorio incluye backend FastAPI, frontend estático, dos Cloudflare Pages Functions, esquema inicial y 13 migraciones, 14 módulos de pruebas automatizadas, documentación y scripts operativos, y un workflow de GitHub Actions.
 
 ## 2. Arquitectura observada
 
@@ -103,7 +103,7 @@ Tablas del esquema y migraciones:
 - `push_suscripciones`: suscripciones de dispositivos.
 - `telefonos_bloqueados`: bloqueo de números por negocio.
 
-Las relaciones históricas entre citas, negocio, prestador y servicio ahora cuentan con claves foráneas compuestas en la migración 008. Otras relaciones del catálogo y asignaciones de prestadores todavía dependen en parte de validaciones del backend; deben revisarse antes de ampliar el modelo.
+Las relaciones históricas entre citas, negocio, prestador y servicio cuentan con claves foráneas compuestas (migración 008). La relación `prestador_servicios` también tiene integridad multi-tenant reforzada mediante claves foráneas compuestas en la migración 011. Las nuevas relaciones multi-tenant deben conservar el mismo patrón.
 
 ## 5. Controles ya existentes
 
