@@ -195,3 +195,10 @@ prioriza tenant, teléfono y estado antes del rango temporal.
 La migración aún no se ha aplicado. Primero validar CI y el plan con `EXPLAIN`
 en MySQL local; después el operador puede ejecutarla manualmente en Aiven.
 No aplicar directamente en producción sin verificar.
+
+
+Los candados de reservas usan `GET_LOCK`, que es global al servidor MySQL.
+Su nombre se deriva mediante SHA-256 del esquema activo, el id del negocio y el
+teléfono; el identificador final tiene 63 caracteres y no expone el teléfono.
+Esto evita que negocios con IDs iguales en esquemas distintos se bloqueen entre
+sí por accidente. El candado se libera explícitamente en el bloque `finally`.
