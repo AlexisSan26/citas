@@ -13,7 +13,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `main.py`, `auth.py`, `database.py`, `models.py`, `push.py` | Aplicación FastAPI |
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
-| `db/migraciones/` | Migraciones 001 a 009, se ejecutan en orden |
+| `db/migraciones/` | Migraciones 001 a 013, se ejecutan en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions: `[slug].js` (dirección corta y vista previa al compartir) y `negocio/[[slug]].js` (panel y manifiesto por negocio) |
 | `tests/` | Pruebas con pytest (ver `tests/README.md`) |
@@ -26,7 +26,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m venv .venv
    pip install -r requirements.txt
    ```
-2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 009).
+2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 013).
 3. Crea un archivo `.env` en la raíz (no se sube al repo) con las variables de la tabla de abajo.
 4. Genera las llaves de avisos push (una sola vez) y copia las líneas que imprime al `.env`:
    ```
@@ -68,17 +68,26 @@ pytest tests/ -v
 
 ## Despliegue
 
-**Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free se duerme tras 15 minutos sin tráfico.
+**Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free puede suspender la instancia tras un periodo sin tráfico. Si se utiliza un monitor externo para mantenerla activa, su configuración vive fuera de este repositorio y debe revisarse en el panel del proveedor.
 
 **Frontend (Cloudflare Pages):** carpeta de salida `web`, sin comando de build. La URL del API está escrita en `web/js/api.js`, en `functions/[slug].js` y en `functions/negocio/[[slug]].js`; si cambia, hay que actualizarla en los tres.
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Migraciones 008 y 009:** antes de ejecutarlas, crear un respaldo verificable y revisar las precondiciones indicadas en cada archivo. La migración 008 exige que las consultas de prevalidación devuelvan cero registros. La 009 agrega soporte para variantes, extras y snapshots históricos. Ejecutarlas en una ventana de mantenimiento, después de las migraciones 001-007 y antes de desplegar la versión de la aplicación que depende de ellas. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
+**Migraciones 008 a 013:** agregan integridad multi-tenant de citas, variantes/extras, WhatsApp único, integridad de asignaciones, restricciones de precios/duraciones e índice para el límite de citas por cliente. Para instalaciones nuevas, ejecutar 001 a 013 en orden. En producción, el propietario confirmó que 008 a 013 ya fueron aplicadas manualmente en Aiven; no volver a ejecutarlas. CI carga el esquema en un MySQL aislado y nunca ejecuta migraciones en Aiven. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 
 **Después de desplegar,** comprueba `GET /salud` (responde `{"estado": "ok"}` si la base conecta) y abre una página pública de un negocio. Comprueba también una reserva con variantes/extras y una reserva sin extras.
+
+## Operación y health checks
+
+- `GET /` confirma que el proceso HTTP responde; no valida dependencias.
+- `GET /salud` comprueba además una conexión MySQL con `SELECT 1`; puede responder 503 si Aiven no está disponible aunque FastAPI siga vivo.
+- El pool MySQL tiene 8 conexiones por proceso y espera hasta 8 segundos por una conexión libre. Antes de aumentar workers o instancias, calcular el total máximo contra el límite contratado de Aiven.
+- No hay manifiesto Render ni configuración Cloudflare versionada en este repositorio; los valores de servicio, health check, variables y monitores externos deben verificarse en sus respectivos paneles.
+- Las Pages Functions esperan hasta 8 segundos al consultar la API para generar metadatos sociales o manifiestos dinámicos; si la API no responde, entregan una respuesta genérica.
+- Un monitor externo/keep-alive no sustituye alertas de disponibilidad, errores ni saturación.
 
 ## Respaldos
 
