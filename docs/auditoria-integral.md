@@ -1150,3 +1150,33 @@ La cobertura de regresión se amplió en `tests/test_frontend_security.py` para 
 Una pasada estática ampliada de los módulos JavaScript encontró más plantillas con manejadores inline en `admin-catalogo.js`, `admin.js`, `agenda.js`, `agendar.js`, `auth.js`, `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`. También hay asignaciones de propiedades de evento como `img.onload`, `img.onerror`, `form.onsubmit` y `slug.oninput`; estas no son atributos HTML, pero deberán revisarse por separado para decidir si requieren migración.
 
 La búsqueda cubrió los 29 archivos JavaScript listados en `web/js`, pero es una búsqueda estática de patrones y no sustituye una auditoría de ejecución ni una inspección exhaustiva de todos los HTML. No se activa CSP todavía.
+
+
+## 47. Delegación de eventos dinámicos del panel
+
+### Cambios aplicados en la rama
+
+Se retiraron los manejadores de evento generados por plantillas en los módulos del panel:
+
+- `agenda.js`: onboarding, tira de días, acciones de citas, menú «Más» y citas afectadas.
+- `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`: acciones de sus listas y formularios.
+- `auth.js`: el botón de reintento ya no recibe una cadena de código; ahora recibe una clave de lista y el despachador ejecuta únicamente funciones permitidas.
+
+Las acciones se conectan mediante `data-panel-action`, `data-panel-change` y `data-*` validados en `web/js/panel-eventos.js`. La selección de día en la cita manual conserva su delegación específica en `agendar.js`. No se usa `eval`, `new Function` ni se ejecutan nombres de función provenientes del DOM.
+
+### Verificación estática y pruebas
+
+- Los ocho módulos del panel revisados no contienen ya atributos `onclick`, `onchange`, `oninput` u `onsubmit` en las plantillas.
+- Las 29 claves `data-panel-action` encontradas en esos módulos tienen un caso explícito en el despachador.
+- `horario-turno` usa un listener `change` con validación de clave, índice y campo.
+- `htmlEstadoError` utiliza una lista de destinos permitidos para reintentar; no interpola código ejecutable.
+- Se agregaron pruebas a `tests/test_frontend_security.py` para comprobar ausencia de atributos inline y correspondencia entre acciones y despachador.
+
+La CI `51094981979` terminó correctamente, pero corresponde al commit anterior a esta última migración. El commit actual de esta tanda no tiene una ejecución CI asociada disponible; por tanto, las nuevas pruebas y la sintaxis quedan pendientes de validación automatizada. No se declara este bloque aprobado por CI.
+
+### Límites y siguientes pasos
+
+La inspección estática de los módulos no detectó manejadores HTML inline en los archivos migrados. `apariencia.js` conserva `img.onload` e `img.onerror` asignados desde JavaScript; son propiedades de eventos, no atributos HTML y no requieren `unsafe-inline` en CSP. Se deben mantener las pruebas funcionales de agenda, horarios, servicios, prestadores, bloqueos, recordatorios, teléfonos y cita manual.
+
+Los scripts y estilos inline restantes, así como las dependencias externas y orígenes dinámicos, siguen impidiendo activar una CSP estricta. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`. Respaldos y recuperación permanecen reservados para el último bloque.
+
