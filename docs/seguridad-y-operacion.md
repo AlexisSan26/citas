@@ -466,3 +466,10 @@ Esto no habilita todavía una CSP estricta: quedan por resolver scripts/estilos 
 Los estilos inline de las páginas HTML auditadas se trasladaron a web/css/landing.css y web/css/privacidad.css. La portada ya no utiliza el atributo style para separar el encabezado de preguntas frecuentes; usa .preguntas-titulo. Se verificaron estáticamente las cinco páginas HTML principales: sin bloques style, atributos style, scripts inline ni atributos de evento HTML.
 
 Se añadió una prueba para impedir regresiones; la CI `51096403632` la ejecutó dentro de la suite y terminó correctamente. No se habilitó CSP/HSTS ni se modificaron cabeceras de alojamiento. La política debe esperar al inventario completo de orígenes y a pruebas funcionales de todos los flujos.
+
+
+## Segunda pasada de frontend y hosts externos
+
+La revisión estática de los 29 módulos JavaScript de web/js no encontró atributos on* en plantillas ni asignaciones .onclick/.onchange/.oninput/.onsubmit. En apariencia.js permanecen img.onload e img.onerror como propiedades asignadas desde JavaScript. Los CSS revisados no contienen url() externas.
+
+Los HTML cargan recursos de fonts.googleapis.com, fonts.gstatic.com, cdn.jsdelivr.net, accounts.google.com y cdnjs.cloudflare.com. La API se aloja en agenda-ya-api-epsh.onrender.com y las previsualizaciones locales usan blob:. Cada origen debe limitarse a la directiva CSP que realmente lo necesita. No se habilita CSP todavía: falta definir un mecanismo verificable para recibir/revisar reportes y probar los flujos completos. HSTS y cabeceras de alojamiento siguen sin cambios.
