@@ -300,3 +300,30 @@ def test_modales_no_manipulan_el_atributo_style_desde_javascript():
     assert 'classList.contains("abierto")' in agenda
     assert ".modal-fondo.abierto { display: flex; }" in css
     assert ".style.display" not in auth + admin + agenda
+
+
+
+def test_pages_functions_aplican_cabeceras_base_solo_a_html():
+    raiz = Path(__file__).resolve().parents[1]
+    helper = (raiz / "functions" / "_security-headers.js").read_text(encoding="utf-8")
+    publico = (raiz / "functions" / "[slug].js").read_text(encoding="utf-8")
+    panel = (raiz / "functions" / "negocio" / "[[slug]].js").read_text(encoding="utf-8")
+
+    assert 'if (!/^text\\/html(?:\\s*;|$)/i.test(tipo)) return respuesta;' in helper
+    assert 'new Response(respuesta.body, respuesta)' in helper
+    for cabecera, valor in (
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "strict-origin-when-cross-origin"),
+        ("X-Frame-Options", "SAMEORIGIN"),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+    ):
+        assert f'headers.set("{cabecera}", "{valor}")' in helper
+
+    assert 'import { protegerRespuestaHtml } from "./_security-headers.js";' in publico
+    assert 'import { protegerRespuestaHtml } from "../_security-headers.js";' in panel
+    assert publico.count("return protegerRespuestaHtml(respuesta);") == 2
+    assert "return protegerRespuestaHtml(respuesta);" in panel
+    # El manifiesto JSON sale antes del bloque HTML y no pasa por el helper.
+    assert panel.index('if (app) return manifiesto(env, url, app[1]);') < panel.index("return protegerRespuestaHtml(respuesta);")
+    assert "Content-Security-Policy" not in helper
+    assert "Strict-Transport-Security" not in helper
