@@ -84,7 +84,7 @@ def test_desactivar_cierra_panel_y_pagina_publica(client, admin):
     assert client.get("/panel/agenda", headers=h).status_code == 200
 
 
-def test_vencimiento(client, admin):
+def test_vencimiento(client, admin, sql):
     n = _crear(client, admin)
     h = _sesion(client, n)
     assert client.get("/panel/agenda", headers=h).status_code == 200
