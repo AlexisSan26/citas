@@ -556,15 +556,14 @@ def _conexion_mysql_test():
     return mysql.connector.connect(**database.db_config)
 
 
-def test_mysql_deadlock_real_devuelve_codigo_1213(negocio):
+def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
     """Provoca un ciclo real de locks entre dos transacciones InnoDB."""
     from concurrent.futures import ThreadPoolExecutor
     barrera = threading.Barrier(2)
-    primero, segundo = negocio["id"], negocio["id"] + 1
+    primero = negocio["id"]
 
     # El segundo registro se crea solo en el schema citas_test.
-    sql = __import__("conftest")._sql
-    otro = sql(
+    segundo = sql(
         "INSERT INTO negocios (nombre, slug, whatsapp, activo) VALUES (%s, %s, %s, 1)",
         ("Negocio deadlock", f"deadlock-{primero}", f"52999{primero:06d}")
     )
