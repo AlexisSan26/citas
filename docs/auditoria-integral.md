@@ -748,13 +748,60 @@ variante hereda asignación del prestador; `cita_id` no se puede reutilizar con
 otro servicio. Commits principales: `fb4d1d7`, `d60da69`, `08fd6e5`,
 `336b564` y `3f76677`.
 
-**Verificación:** los runs `51074399407`, `51074419705`, `51074440983` y
-`51074488664` terminaron en success, incluyendo la validación de JavaScript y
-pytest para backend y panel. El último ajuste que filtra variantes cuyo padre
-está inactivo está en el commit `3f76677`; su run `51074728166` había completado
-la validación JavaScript y la carga del esquema, pero pytest seguía en progreso
-al documentar esta iteración. No declarar validado ese último commit hasta que
-termine el run.
+**Verificación:** los runs `51074399407`, `51074419705`, `51074440983`,
+`51074488664` y `51074728166` terminaron en success. El último run validó
+también el commit `3f76677`, con sintaxis JavaScript, esquema MySQL y pytest
+completados. El commit documental posterior `8c879ff` disparó el run
+`51075024701`, que estaba en cola/inicialización al actualizar esta nota.
 
 No se agregó migración ni se modificó Aiven, Render o Cloudflare. No se tocó
 `main`. Respaldos y recuperación siguen reservados para el último bloque.
+
+
+
+## 35. Vigésima octava iteración: auditoría del ciclo de vida JWT y sesiones
+
+Se revisó el emisor de tokens, la dependencia `get_current_user`, el login
+con contraseña, el acceso con Google, el cambio de contraseña y el flujo
+frontend de cierre de sesión.
+
+**Controles existentes confirmados:**
+- JWT firmado con HS256 y expiración validada por la librería.
+- Tokens de negocio con vigencia de 30 días; token de admin con vigencia de
+  2 días.
+- Cada petición privada consulta al usuario activo y compara `token_version`
+  y `negocio_id` contra MySQL. El rol efectivo se obtiene de la base, no del
+  claim JWT.
+- El cambio de contraseña incrementa `token_version`, devuelve un token nuevo
+  para el dispositivo actual y hace inválidos los tokens anteriores en todos
+  los dispositivos. La limpieza de suscripciones push forma parte de la misma
+  transacción.
+- El frontend elimina el token local al cerrar sesión, pero ese acto por sí
+  solo no revoca la credencial en el servidor.
+
+**Riesgos y decisiones pendientes:**
+1. No existe refresh token ni renovación silenciosa. Al expirar, el dueño debe
+   autenticarse de nuevo.
+2. No existe tabla de sesiones por dispositivo, identificador de sesión ni
+   revocación individual. `token_version` solo permite revocación global por
+   usuario; no se puede cerrar un dispositivo perdido sin cerrar los demás.
+3. El cierre de sesión actual es local: si alguien copia el JWT antes de cerrar,
+   puede seguir utilizándolo hasta su expiración, salvo que se cambie la
+   contraseña, se desactive la cuenta o se incremente `token_version` por otro
+   procedimiento.
+4. La vigencia de 30 días para dueños es larga para un bearer token sin
+   revocación individual. No se acortó arbitrariamente para no interrumpir
+   sesiones de producción; se debe decidir política de duración y UX antes de
+   introducir sesiones/refresh tokens.
+5. La clave JWT menor de 32 caracteres solo genera advertencia. La política de
+   rotación/validación estricta de `SECRET_KEY` en producción sigue pendiente.
+6. El claim `rol` existe en el token para que el frontend decida qué pantalla
+   mostrar, pero no es autoridad de permisos. Los endpoints vuelven a consultar
+   el rol desde MySQL.
+
+**Decisión de arquitectura:** no añadir aún refresh tokens ni tabla de sesiones.
+Requiere diseñar rotación de refresh token, detección de reutilización, caducidad,
+revocación, recuperación ante pérdida de dispositivo y migración de esquema.
+Se reserva para una iteración explícita después de cerrar el inventario de
+seguridad de autenticación. No se cambió código ni se creó migración en esta
+iteración.
