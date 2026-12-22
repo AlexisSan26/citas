@@ -178,3 +178,13 @@ def test_admin_captura_horarios(client, admin):
     ajeno = f"/admin/negocios/{otro['id']}/prestadores/{pid}/horarios"
     assert client.put(ajeno, json=[], headers=admin).status_code == 404
     assert client.get(url, headers=admin).json() == turnos
+
+def test_esquema_impone_whatsapp_unico_en_mysql(sql):
+    indices = sql("""
+        SELECT NON_UNIQUE, COLUMN_NAME
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'negocios'
+          AND index_name = 'uq_negocios_whatsapp'
+    """)
+    assert indices == [{"NON_UNIQUE": 0, "COLUMN_NAME": "whatsapp"}]
