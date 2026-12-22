@@ -187,3 +187,37 @@ def test_salud_devuelve_conexion_al_pool_si_falla_cierre_cursor(client, monkeypa
     assert respuesta.json() == {"estado": "ok"}
     assert conexion.devuelta is True
     assert "No se pudo cerrar el cursor" in caplog.text
+
+
+def test_cerrar_recursos_devuelve_conexion_si_falla_cierre_cursor(caplog):
+    import logging
+
+    class CursorFalla:
+        def close(self):
+            raise RuntimeError("fallo simulado al cerrar cursor")
+
+    class Conexion:
+        devuelta = False
+
+        def close(self):
+            self.devuelta = True
+
+    conexion = Conexion()
+    with caplog.at_level(logging.ERROR, logger="database"):
+        database.cerrar_recursos(CursorFalla(), conexion)
+
+    assert conexion.devuelta is True
+    assert "No se pudo cerrar un cursor MySQL" in caplog.text
+
+
+def test_cerrar_recursos_no_interrumpe_si_falla_devolucion_conexion(caplog):
+    import logging
+
+    class ConexionFalla:
+        def close(self):
+            raise RuntimeError("fallo simulado al devolver conexión")
+
+    with caplog.at_level(logging.ERROR, logger="database"):
+        database.cerrar_recursos(None, ConexionFalla())
+
+    assert "No se pudo devolver una conexión MySQL al pool" in caplog.text
