@@ -89,7 +89,13 @@ La migración `db/migraciones/011_integridad_multi_tenant_asignaciones.sql` agre
 impedir que una relación conecte un prestador de un negocio con un servicio de otro,
 incluso si la escritura no pasa por la API.
 
-La migración **está pendiente de aplicación manual en Aiven**. Ejecutar primero la
-prevalidación incluida en el SQL; debe devolver cero filas. Si hay relaciones cruzadas,
-resolverlas manualmente antes de continuar. No se eliminan ni reasignan datos
-automáticamente. CI no ejecuta migraciones contra Aiven.
+La migración fue aplicada manualmente en Aiven el 22-dic-2026, según confirmación del
+usuario. No volver a ejecutarla. CI no ejecuta migraciones contra Aiven.
+
+
+## Suscripciones push y aislamiento de propietario
+
+Los endpoints de suscripción push son únicos. El endpoint existente solo puede ser
+renovado por el mismo `negocio_id` y `usuario_id`; una cuenta diferente recibe 409.
+La ruta no debe reasignar el endpoint ni actualizar llaves de una suscripción ajena.
+La prueba automatizada de intento de apropiación debe permanecer en la suite.
