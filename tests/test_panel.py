@@ -457,6 +457,84 @@ def test_ip_cliente_ignora_cf_connecting_ip():
 
 
 
+
+def test_cambiar_password_revierte_hash_sesion_y_push_si_falla_limpieza(
+        client, negocio, dueno, sql, monkeypatch):
+    import auth
+    from auth import pwd_context
+
+    password_original = "actual123"
+    password_nueva = "nueva1234"
+    sql(
+        "UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash(password_original), dueno["id_usuario"]),
+    )
+    antes = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )
+    endpoint = f"https://fcm.googleapis.com/fcm/send/rollback-password-{negocio['id']}"
+    sql(
+        """INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+           VALUES (%s, %s, %s, 'x', 'y')""",
+        (negocio["id"], dueno["id_usuario"], endpoint),
+    )
+
+    conectar_real = auth.conectar_bd
+    rollbacks = []
+
+    class CursorFallaLimpieza:
+        def __init__(self, cursor):
+            self.cursor_real = cursor
+
+        def execute(self, query, params=None):
+            if query.strip().upper().startswith("DELETE FROM PUSH_SUSCRIPCIONES"):
+                raise RuntimeError("fallo inducido al limpiar push")
+            return self.cursor_real.execute(query, params or ())
+
+        def __getattr__(self, nombre):
+            return getattr(self.cursor_real, nombre)
+
+    class ConexionFallaLimpieza:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return CursorFallaLimpieza(self.real.cursor(*args, **kwargs))
+
+        def commit(self):
+            return self.real.commit()
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(auth, "conectar_bd", ConexionFallaLimpieza)
+        respuesta = client.put(
+            "/yo/password",
+            json={"password_actual": password_original, "password_nueva": password_nueva},
+            headers=dueno["headers"],
+        )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    despues = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )
+    assert despues == antes
+    assert sql(
+        "SELECT id FROM push_suscripciones WHERE endpoint = %s",
+        (endpoint,), uno=True,
+    ) is not None
+    assert client.get("/panel/agenda", headers=dueno["headers"]).status_code == 200
+    assert pwd_context.verify(password_original, despues["password_hash"])
+    assert not pwd_context.verify(password_nueva, despues["password_hash"])
+
 def test_cambiar_password_exige_minimo_8_caracteres(client, dueno):
     r = client.put("/yo/password", json={"password_actual": "cualquiera", "password_nueva": "1234567"},
                    headers=dueno["headers"])
