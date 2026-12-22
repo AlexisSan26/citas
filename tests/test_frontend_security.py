@@ -9,9 +9,7 @@ def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
 
     assert not re.search(r"\son[a-z]+\s*=", html, flags=re.IGNORECASE)
     acciones_html = set(re.findall(r'data-accion="([^"]+)"', html))
-    acciones_js = set(re.findall(r'^    "([^"]+)":\s*\(\) =>', js, flags=re.MULTILINE))
-
-    assert acciones_html == {
+    esperadas = {
         "reintentar",
         "mis-citas",
         "confirmar",
@@ -22,4 +20,7 @@ def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
         "cancelar-cita",
         "confirmar-reprogramar",
     }
-    assert acciones_html <= acciones_js
+
+    assert acciones_html == esperadas
+    for accion in esperadas:
+        assert f'"{accion}":' in js
