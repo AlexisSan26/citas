@@ -90,3 +90,21 @@ def test_pagina_publica_de_citas_no_filtra_tokens_como_referer():
 
     html = (Path(__file__).resolve().parents[1] / "web" / "cita.html").read_text(encoding="utf-8")
     assert '<meta name="referrer" content="no-referrer">' in html
+
+
+def test_logs_de_pool_no_exponen_tokens_de_cita(client, monkeypatch, caplog):
+    import logging
+    import routers.publico
+
+    token = "b" * 32
+
+    def pool_agotado():
+        raise PoolError("pool de conexiones agotado")
+
+    monkeypatch.setattr(routers.publico, "conectar_bd", pool_agotado)
+    with caplog.at_level(logging.WARNING, logger="database"):
+        respuesta = client.get(f"/cita/{token}")
+
+    assert respuesta.status_code == 503
+    assert token not in caplog.text
+    assert "/cita/[TOKEN]" in caplog.text
