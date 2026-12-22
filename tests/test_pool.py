@@ -40,3 +40,12 @@ def test_pool_agotado_responde_503_con_retry_after(client, dueno, monkeypatch):
     assert respuesta.status_code == 503
     assert respuesta.json()["detail"] == "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."
     assert respuesta.headers["retry-after"] == "2"
+
+
+
+def test_api_entrega_cabeceras_de_seguridad_en_respuestas_normales_y_errores(client):
+    for respuesta in (client.get("/"), client.get("/ruta-que-no-existe")):
+        assert respuesta.headers["x-content-type-options"] == "nosniff"
+        assert respuesta.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert respuesta.headers["x-frame-options"] == "DENY"
+        assert respuesta.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
