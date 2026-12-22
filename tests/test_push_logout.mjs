@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const archivo = readFileSync(new URL("../web/js/notificaciones.js", import.meta.url), "utf8");
 const inicio = archivo.indexOf("async function quitarAvisosDeEsteDispositivo(token) {");
-const fin = archivo.indexOf("\n}\n\n// Al entrar al panel", inicio);
+const fin = archivo.indexOf("\n}\n// Al entrar al panel", inicio);
 assert.notEqual(inicio, -1, "debe existir la función de cierre push");
 assert.notEqual(fin, -1, "debe poder aislarse la función sin ejecutar el resto del panel");
 const funcion = archivo.slice(inicio, fin + 2);
