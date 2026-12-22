@@ -2,32 +2,24 @@
 -- Requiere migraciones 001-009 aplicadas. Ejecutar manualmente en una ventana de mantenimiento.
 -- Los valores se normalizan a formato internacional 52 + 10 dígitos desde el backend.
 --
--- PREVALIDACIÓN OBLIGATORIA: debe devolver cero filas antes del ALTER.
--- Si aparecen duplicados, revisar con el usuario qué negocio conserva el número.
+-- PREVALIDACIÓN OBLIGATORIA: ambas consultas deben devolver cero filas antes del ALTER.
+-- Si aparecen duplicados o valores no normalizados, revisar y corregir manualmente.
 -- No borrar ni modificar números automáticamente.
 --
--- 1) Duplicados exactos: debe devolver cero filas.
+-- 1) Duplicados exactos:
 -- SELECT whatsapp, COUNT(*) AS cantidad, GROUP_CONCAT(id ORDER BY id) AS negocios
 -- FROM negocios
 -- WHERE whatsapp IS NOT NULL
 -- GROUP BY whatsapp
 -- HAVING COUNT(*) > 1;
 --
--- 2) Valores no normalizados: debe devolver cero filas. Si hay resultados,
--- revisar y normalizar manualmente a 52 + 10 dígitos antes de continuar.
+-- 2) Valores no normalizados: deben ser NULL o 52 seguido de diez dígitos.
 -- SELECT id, whatsapp
 -- FROM negocios
 -- WHERE whatsapp IS NOT NULL
---   AND whatsapp NOT REGEXP '^52[0-9]{10}
-
-USE citas;
-
-ALTER TABLE negocios
-  ADD UNIQUE KEY uq_negocios_whatsapp (whatsapp);
-;
+--   AND whatsapp NOT REGEXP '^52[0-9]{10}$';
 --
--- MySQL permite múltiples NULL en un índice UNIQUE, por lo que los negocios sin
--- WhatsApp configurado no se ven afectados. No se modifica ningún número automáticamente.
+-- MySQL permite múltiples NULL en un índice UNIQUE.
 
 USE citas;
 
