@@ -210,7 +210,7 @@ function _sePuedeActualizar() {
     return !document.hidden
         && document.body.dataset.pantalla === "agenda"
         && document.getElementById("pantalla-login").classList.contains("oculto")
-        && ![...document.querySelectorAll(".modal-fondo")].some(m => m.style.display === "flex")   // no mover nada bajo una ventana
+        && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"))   // no mover nada bajo una ventana
         && !document.querySelector("#agenda-lista .acciones-mas:not(.oculto)");   // ni cerrar un «Más» abierto
 }
 
