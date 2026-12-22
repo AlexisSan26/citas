@@ -31,6 +31,9 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
         _existe_negocio(cursor, id_negocio)
         cursor.execute(f"UPDATE negocios SET {columna} = %s WHERE id = %s", (valor, id_negocio))
         conexion.commit()
+    except Exception:
+        conexion.rollback()
+        raise
     finally:
         if cursor:
             cursor.close()
@@ -109,9 +112,25 @@ def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depe
 @router.put("/negocios/{id_negocio}/vence")
 def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
-    _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
-    _actualizar_negocio(id_negocio, "plan", "pagado")
-    return {"mensaje": "Vencimiento actualizado"}
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _existe_negocio(cursor, id_negocio)
+        # Vencimiento y plan son un único cambio lógico: nunca deben quedar desincronizados.
+        cursor.execute(
+            "UPDATE negocios SET vence_el = %s, plan = 'pagado' WHERE id = %s",
+            (datos.vence_el, id_negocio)
+        )
+        conexion.commit()
+        return {"mensaje": "Vencimiento actualizado"}
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
 
 
 @router.put("/negocios/{id_negocio}/password")
