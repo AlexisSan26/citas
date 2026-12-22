@@ -136,11 +136,12 @@ def _telefono_bloqueado_en_negocio(cursor, id_negocio: int, telefono: str) -> bo
 
 def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
     """Solo cuentan las citas activas que todavía no empiezan."""
+    ahora = ahora_mx()
     cursor.execute("""
         SELECT COUNT(*) AS total FROM citas
         WHERE negocio_id = %s AND cliente_telefono = %s AND estado = 'activa'
-          AND TIMESTAMP(fecha, hora_inicio) > %s
-    """, (id_negocio, telefono, ahora_mx()))
+          AND (fecha, hora_inicio) > (%s, %s)
+    """, (id_negocio, telefono, ahora.date(), ahora.time()))
     if cursor.fetchone()['total'] >= MAX_CITAS_POR_CLIENTE:
         raise HTTPException(status_code=409, detail=LIMITE_ALCANZADO)
 
