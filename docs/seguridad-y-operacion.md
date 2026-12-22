@@ -77,9 +77,9 @@ En la rama de auditoría se añadió `db/migraciones/010_whatsapp_unico_negocio.
 Cierra una carrera entre registros simultáneos: el backend ya comprobaba si un WhatsApp
 estaba ocupado, pero sin índice único MySQL no podía impedir dos altas concurrentes.
 
-Antes de ejecutar manualmente la migración, correr la consulta de prevalidación del
-archivo y resolver cualquier duplicado con una decisión explícita del propietario de
-los negocios. La migración **no está aplicada en Aiven** y no debe ejecutarse desde CI.
+El usuario confirmó el 22-dic-2026 que la migración 010 ya fue aplicada manualmente
+en Aiven. No volver a ejecutarla. CI valida el índice UNIQUE en el esquema aislado; no
+ejecuta migraciones contra Aiven.
 
 
 ## Migración 011: integridad de asignaciones prestador-servicio
