@@ -670,10 +670,12 @@ la fecha y hora local de `ahora_mx()`. Se añadió la migración
 `db/migraciones/013_indice_limite_citas_cliente.sql`, que crea el índice
 compuesto `(negocio_id, cliente_telefono, estado, fecha, hora_inicio)`.
 
-**Acción operativa pendiente:** la migración 013 no se ha aplicado a ninguna base.
-La rama CI carga automáticamente todas las migraciones del directorio; antes de
-aplicarla en la base local y después en Aiven, esperar la validación completa del
-commit y revisar el resultado de `EXPLAIN` en MySQL. No ejecutar todavía en Aiven.
+**Estado operativo actualizado (22-dic-2026):** el usuario confirmó que la
+migración 013 ya fue aplicada manualmente en Aiven. No volver a ejecutarla ni
+generar una migración duplicada. La suite CI carga el esquema aislado y todas las
+migraciones del repositorio; no se conecta a Aiven. Queda pendiente medir con
+`EXPLAIN` el plan de la consulta en la base local o en un entorno aislado, sin
+hacer cambios operativos en la base compartida.
 
 
 ### Aislamiento del candado MySQL por esquema
@@ -684,3 +686,38 @@ incluye en su huella el esquema activo, el negocio y el teléfono. El nombre
 resultante mide 63 caracteres, dentro del máximo de 64 de MySQL, sin revelar
 el número telefónico ni depender de que los IDs de negocio sean distintos
 entre esquemas. La liberación explícita en `finally` se conserva.
+
+
+
+## 33. Vigésima sexta iteración: validación de disponibilidad pública y paquetes
+
+La revisión de `GET /publico/{slug}/horas_libres` encontró que la rama sin
+cotización llamaba a `_duracion_servicio`, que validaba tenant y asignación,
+pero no aplicaba la regla de selección obligatoria de variante que sí aplica
+`_detalle_paquete` al cotizar y reservar. Por ello, una petición directa podía
+mostrar horarios para el servicio padre aunque el catálogo exigiera elegir una
+variante. Además, una cotización firmada y todavía vigente podía seguir mostrando
+horarios después de desactivar el prestador/servicio o modificar sus precios.
+
+Se cambió la ruta para reutilizar `_detalle_paquete` tanto con cotización como
+sin ella. La disponibilidad ahora vuelve a comprobar prestador activo, servicio
+activo, pertenencia al negocio, asignación, variante y extras. Si el contenido
+del catálogo ya no coincide con la cotización firmada, devuelve conflicto y pide
+cotizar de nuevo; no confunde una firma válida con autorización para usar un
+catálogo que ya cambió.
+
+Se agregaron pruebas negativas para: servicio padre con variantes sin selección,
+servicio desactivado después de cotizar y extra perteneciente a otro negocio.
+La implementación está en el commit `c855ca6` y las pruebas en
+`c984361`, ambos en `evolucion-profesional-agenda-ya`.
+
+**Verificación:** el run `51073451886` aprobó CI para la redacción de tokens
+en los access logs de Uvicorn. El run `51074017701` se inició con el cambio de
+disponibilidad, pero su SHA de ejecución es `c855ca6` y todavía estaba en
+progreso al registrar esta nota; la prueba agregada en `c984361` aún requiere
+un CI que incluya ese commit. No declarar aprobadas estas pruebas hasta confirmar
+el run correspondiente al SHA más reciente.
+
+No se creó migración, no se modificó Aiven/Render/Cloudflare y no se tocó
+`main`. El bloque de respaldos y recuperación continúa reservado para el final
+de la auditoría.
