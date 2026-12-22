@@ -987,3 +987,18 @@ que ya terminó.
 Aiven. Si `conexion.close()` también falla, el helper lo registra, pero no puede
 garantizar que el pool haya recuperado esa conexión. La auditoría del ciclo de vida
 del pool continúa abierta.
+ 
+
+## 41. Manejo de errores durante rollback
+
+Se detectó que las llamadas directas a `conexion.rollback()` dentro de manejadores
+de excepciones podían lanzar una segunda excepción y ocultar el error original.
+Se incorporó `revertir_transaccion`, aplicado a las rutas transaccionales de público,
+panel, administración, autenticación y registro. Si rollback falla, se registra el
+error y se conserva la excepción/respuesta original. Se añadieron pruebas aisladas
+para rollback exitoso y fallido.
+
+No se implementan reintentos automáticos. Si se pierde la conexión durante
+`commit()`, el cliente puede no saber si MySQL confirmó la operación; reintentar
+sin una clave de idempotencia o consulta de reconciliación podría duplicar efectos.
+La política de recuperación de esos resultados inciertos permanece pendiente.
