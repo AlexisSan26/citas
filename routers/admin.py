@@ -3,6 +3,8 @@ Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su
 los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
 También captura los servicios, prestadores y horarios de cada negocio.
 """
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
 from database import conectar_bd
@@ -14,6 +16,7 @@ from disponibilidad import ahora_mx
 from routers import panel
 
 router = APIRouter(prefix="/admin")
+logger = logging.getLogger(__name__)
 
 
 def _existe_negocio(cursor, id_negocio: int):
@@ -155,11 +158,15 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
         conexion.commit()
         return {"mensaje": "Contraseña restablecida"}
-    except Exception:
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception as exc:
         # El hash, la revocación de sesiones y la limpieza de push son una sola operación.
         # Si cualquiera falla, no debe quedar un cambio parcial.
         conexion.rollback()
-        raise
+        logger.exception("Error al restablecer contraseña del negocio %s", id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo restablecer la contraseña") from exc
     finally:
         if cursor:
             cursor.close()
