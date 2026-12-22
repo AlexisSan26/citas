@@ -314,6 +314,10 @@ def test_panel_crea_variante_extra_y_agenda_con_cotizacion(client, negocio, duen
     assert float(cita["precio"]) == 290.0
     assert str(cita["hora_fin"]) == "10:55:00"
     assert sql("SELECT nombre FROM cita_extras WHERE cita_id = %s", (cita["id"],), uno=True)["nombre"] == "Diseño de ceja"
+    agenda = client.get("/panel/agenda", params={"fecha": fecha_futura}, headers=h)
+    assert agenda.status_code == 200, agenda.text
+    cita_panel = next(c for c in agenda.json() if c["id"] == reserva.json()["id"])
+    assert [e["nombre"] for e in cita_panel["extras"]] == ["Diseño de ceja"]
 
 
 def test_cotizacion_no_acepta_extra_de_otro_negocio(client, negocio, crear_negocio, sql, monkeypatch):
