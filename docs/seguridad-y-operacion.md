@@ -520,5 +520,7 @@ El checkbox de aceptación de condiciones/aviso en `web/js/registro.js` es oblig
 
 
 ### Navegación desde notificaciones push
+La baja de una suscripción exige coincidencia de endpoint, negocio y usuario propietario; otro usuario del mismo negocio no puede eliminar el dispositivo ajeno.
+
 
 El service worker valida ahora el destino incluido en el payload antes de navegar: acepta únicamente el origen actual y las rutas `/negocio` o `/negocio/{slug}`; ante un valor externo, esquema no permitido o ruta ajena, vuelve a `/negocio`. El parámetro query y el fragmento no se propagan. La prueba unitaria de esta normalización se ejecuta en CI mediante `tests/test_service_worker.mjs`; aún falta validar notificaciones reales en navegadores/dispositivos.
