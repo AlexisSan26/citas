@@ -252,6 +252,32 @@ def test_crud_servicio(client, negocio, dueno):
     {"nombre": "X", "precio": 10, "duracion_min": 7},
     {"nombre": "", "precio": 10, "duracion_min": 30},
 ])
+def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
+    """Las reglas críticas del catálogo también se aplican fuera de la API."""
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Precio inválido', -1, 30)",
+            (negocio["id"],),
+        )
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Duración inválida', 10, 7)",
+            (negocio["id"],),
+        )
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+            "VALUES (%s, %s, 'Extra fuera de rango', 100000, 0)",
+            (negocio["id"], negocio["corte"]),
+        )
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+            "VALUES (%s, %s, 'Extra con duración inválida', 10, 7)",
+            (negocio["id"], negocio["corte"]),
+        )
+
+
 def test_servicio_invalido(client, dueno, datos):
     assert client.post("/panel/servicios", json=datos, headers=dueno["headers"]).status_code == 422
 
