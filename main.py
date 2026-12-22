@@ -1,4 +1,5 @@
 import os
+import re
 import logging
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -32,6 +33,24 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+class _RedactarTokenAccessLog(logging.Filter):
+    """Evita que Uvicorn registre tokens bearer incluidos en la URL."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            ruta = args[2]
+            ruta = re.sub(r"(/cita/)[0-9a-fA-F]{32}(?=[/?#]|$)", r"\\1[TOKEN]", ruta)
+            ruta = re.sub(r"([?&]t=)[^&\\s]+", r"\\1[TOKEN]", ruta)
+            record.args = (*args[:2], ruta, *args[3:])
+        return True
+
+
+# Uvicorn registra método y URL mediante este logger antes de que Render
+# recoja la salida estándar. Se redactan tanto tokens de API como el query ?t=
+# usado por la página pública de gestión de citas.
+logging.getLogger("uvicorn.access").addFilter(_RedactarTokenAccessLog())
 
 
 def _ruta_segura_para_log(path: str) -> str:
