@@ -21,7 +21,7 @@ def test_campo_trampa(client, monkeypatch):
     assert _registrar(client, monkeypatch, web="bot").status_code == 400
 
 def test_registro_rechaza_whatsapp_de_otro_negocio(client, monkeypatch):
-    primero = _registrar(client, monkeypatch, "primero@gmail.com", slug="primero")
+    primero = _registrar(client, monkeypatch, "primero@gmail.com", slug="primero", whatsapp="2282223333")
     assert primero.status_code == 200, primero.text
-    segundo = _registrar(client, monkeypatch, "segundo@gmail.com", slug="segundo")
+    segundo = _registrar(client, monkeypatch, "segundo@gmail.com", slug="segundo", whatsapp="2282223333")
     assert segundo.status_code == 409, segundo.text
