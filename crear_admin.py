@@ -5,7 +5,7 @@ Usa la base de datos de tu .env.  Ejecutar en la Terminal de PyCharm:  python cr
 from getpass import getpass
 
 from passlib.context import CryptContext
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -21,8 +21,9 @@ def main():
         raise SystemExit("Las contraseñas no coinciden.")
 
     conexion = conectar_bd()
-    cursor = conexion.cursor(dictionary=True)
+    cursor = None
     try:
+        cursor = conexion.cursor(dictionary=True)
         cursor.execute("SELECT id, rol FROM usuarios WHERE email = %s", (email,))
         usuario = cursor.fetchone()
         if usuario and usuario["rol"] != "admin":
@@ -37,8 +38,7 @@ def main():
         conexion.commit()
         print("Listo. Ya puedes entrar en /admin con ese correo.")
     finally:
-        cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 if __name__ == "__main__":
