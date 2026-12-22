@@ -20,7 +20,9 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, Servic
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import _hhmm, _duracion_servicio, _duracion_cita, _ya_empezo, NO_DISPONIBLE
+from routers.publico import (_hhmm, _duracion_servicio, _duracion_cita, _ya_empezo,
+                             _detalle_paquete, NO_DISPONIBLE)
+from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel")
@@ -182,6 +184,29 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
         conexion.close()
 
 
+
+
+@router.post("/cotizar")
+def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                   datos.servicio_id, datos.extras_ids)
+        payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id), **paquete}
+        try:
+            token = crear_cotizacion(payload)
+        except CotizacionInvalida:
+            raise HTTPException(status_code=503, detail="Las cotizaciones seguras no están configuradas")
+        return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
+                "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
 @router.post("/citas")
 def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_user)):
     _require_dueno(user)
@@ -190,8 +215,27 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        duracion = _duracion_servicio(cursor, user.id_negocio, datos.prestador_id, datos.servicio_id,
-                                      bloquear=True)
+        extras = []
+        if datos.cotizacion_token:
+            try:
+                cotizacion = leer_cotizacion(datos.cotizacion_token)
+            except CotizacionInvalida:
+                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
+            if (cotizacion.get("negocio_id") != int(user.id_negocio)
+                    or cotizacion.get("prestador_id") != datos.prestador_id
+                    or cotizacion.get("servicio_id") != datos.servicio_id):
+                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
+            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
+                                       bloquear=True)
+            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
+                if paquete[campo] != cotizacion.get(campo):
+                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+        else:
+            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                       datos.servicio_id, bloquear=True)
+        extras = paquete["extras"]
+        duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
                                           antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
@@ -200,11 +244,17 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, (SELECT precio FROM servicios WHERE id = %s))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
               datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16),
-              datos.servicio_id))
+              paquete["precio_total"]))
         id_cita = cursor.lastrowid
+        for extra in extras:
+            cursor.execute("""
+                INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (user.id_negocio, id_cita, extra["id"], extra["nombre"],
+                  extra["precio"], extra["duracion_min"]))
         conexion.commit()
         return {"mensaje": "Cita agendada", "id": id_cita}
     except IntegrityError:
@@ -327,7 +377,7 @@ def listar_servicios(user: TokenData = Depends(get_current_user)):
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id, nombre, precio, duracion_min, activo FROM servicios "
+        cursor.execute("SELECT id, padre_id, nombre, precio, duracion_min, activo FROM servicios "
                        "WHERE negocio_id = %s ORDER BY activo DESC, nombre", (user.id_negocio,))
         return [{**s, "precio": float(s['precio']), "activo": bool(s['activo'])} for s in cursor.fetchall()]
     finally:

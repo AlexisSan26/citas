@@ -180,9 +180,30 @@ def info_negocio(request: Request, slug: str):
         """, (negocio['id'],))
         info = cursor.fetchone()
 
-        cursor.execute("SELECT id, nombre, precio, duracion_min FROM servicios "
+        cursor.execute("SELECT id, padre_id, nombre, precio, duracion_min FROM servicios "
                        "WHERE negocio_id = %s AND activo = 1 ORDER BY nombre", (negocio['id'],))
-        servicios = [{**s, "precio": float(s['precio'])} for s in cursor.fetchall()]
+        filas_servicios = cursor.fetchall()
+        cursor.execute("SELECT id, servicio_id, nombre, precio, duracion_min FROM servicio_extras "
+                       "WHERE negocio_id = %s AND activo = 1 ORDER BY orden, nombre", (negocio['id'],))
+        extras_por_servicio = {}
+        for extra in cursor.fetchall():
+            extras_por_servicio.setdefault(extra["servicio_id"], []).append(
+                {**extra, "precio": float(extra["precio"])})
+        servicios_por_padre = {}
+        for fila in filas_servicios:
+            if fila["padre_id"] is not None:
+                servicios_por_padre.setdefault(fila["padre_id"], []).append(
+                    {**fila, "precio": float(fila["precio"]), "variantes": [], "extras": []})
+        servicios = []
+        for fila in filas_servicios:
+            if fila["padre_id"] is None:
+                variantes = servicios_por_padre.get(fila["id"], [])
+                servicios.append({
+                    **fila, "precio": float(fila["precio"]),
+                    "variantes": variantes,
+                    "extras": extras_por_servicio.get(fila["id"], []),
+                    "desde": min((v["precio"] for v in variantes), default=float(fila["precio"])),
+                })
 
         cursor.execute("SELECT id, nombre FROM prestadores WHERE negocio_id = %s AND activo = 1 ORDER BY nombre",
                        (negocio['id'],))
