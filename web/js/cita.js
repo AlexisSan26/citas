@@ -133,10 +133,21 @@ function _textoSobre(hex) {
     return (l + 0.05) / (lum("#212529") + 0.05) >= 1.05 / (l + 0.05) ? "#212529" : "#ffffff";
 }
 
-function _urlImagen(url) {   // las imágenes de la base las sirve el backend; si no, solo https
-    if (typeof url !== "string") return null;
-    if (url.startsWith("/publico/")) return API_URL + url;
-    return url.startsWith("https://") ? url : null;
+function _urlImagen(url) {
+    if (typeof url !== "string" || !url || url.trim() !== url) return null;
+    try {
+        const api = new URL(API_URL);
+        const imagen = new URL(url, api);
+        // Solo imágenes de logo/portada servidas por el endpoint público propio.
+        if (imagen.origin !== api.origin || imagen.protocol !== api.protocol
+            || imagen.username || imagen.password || imagen.hash
+            || !/^\/publico\/[a-z0-9-]+\/imagen\/(logo|portada)$/i.test(imagen.pathname)) {
+            return null;
+        }
+        return imagen.href;
+    } catch {
+        return null;
+    }
 }
 
 function aplicarApariencia(n) {
