@@ -12,125 +12,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --tinta: #17263b;
-            --suave: #5b6270;
-            --fondo: #f3f6fb;
-            --blanco: #ffffff;
-            --linea: #dce5f0;
-            --rojo: #d1342f;
-            --azul: #2458a6;
-            --verde: #2458a6;
-            color-scheme: light;
-        }
-        *, *::before, *::after { box-sizing: border-box; }
-        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-        body {
-            margin: 0; background: var(--fondo); color: var(--tinta);
-            font: 400 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            padding-bottom: env(safe-area-inset-bottom);
-        }
-        h1, h2, h3 { font-family: "Bricolage Grotesque", system-ui, sans-serif; line-height: 1.08; margin: 0; letter-spacing: -.02em; }
-        a { color: inherit; }
-        [hidden] { display: none !important; }
-        :focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
-        .contenedor { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
-        .suave { color: var(--suave); }
-
-        /* Barra */
-        .barra { display: flex; justify-content: space-between; align-items: center; padding: calc(.9rem + env(safe-area-inset-top)) 0 .9rem; }
-        .marca { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 1.35rem; text-decoration: none; }
-        .barra .boton { padding: .55rem 1rem; font-size: .95rem; }
-
-        /* Botones */
-        .boton {
-            display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-            min-height: 52px; padding: .8rem 1.4rem; border-radius: 999px; border: 2px solid var(--tinta);
-            background: var(--azul); color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; cursor: pointer;
-        }
-        .boton.claro { background: transparent; color: var(--tinta); }
-        .boton.verde { background: var(--verde); border-color: var(--verde); }
-        .boton:active { transform: translateY(1px); }
-
-        /* Identidad visual */
-        .polo {
-            height: 12px;
-            background: linear-gradient(90deg, #10243f, #2458a6 55%, #60a5fa);
-        }
-
-        /* Portada */
-        .portada { display: grid; gap: 2.5rem; padding: 2.5rem 0 3.5rem; align-items: center; }
-        .portada h1 { font-size: clamp(2.4rem, 9vw, 4.2rem); font-weight: 800; }
-        .portada h1 em { font-style: normal; background: linear-gradient(transparent 68%, #dbeafe 68%); }
-        .portada p { font-size: 1.15rem; color: var(--suave); max-width: 34ch; margin: 1rem 0 1.6rem; }
-        .acciones { display: flex; flex-wrap: wrap; gap: .75rem; }
-        @media (min-width: 860px) { .portada { grid-template-columns: 1.15fr .85fr; padding: 4rem 0 5rem; } }
-
-        /* Teléfono de ejemplo */
-        .telefono {
-            width: min(300px, 100%); margin: 0 auto; background: var(--blanco); border: 2px solid var(--tinta);
-            border-radius: 28px; padding: 1.1rem; box-shadow: 10px 10px 0 var(--tinta); transform: rotate(2deg);
-        }
-        .tel-cab { background: var(--azul); color: #fff; border-radius: 14px; padding: .8rem 1rem; font-family: "Bricolage Grotesque", system-ui, sans-serif; font-weight: 800; font-size: 1.15rem; }
-        .tel-cab small { display: block; font-family: system-ui, sans-serif; font-weight: 400; opacity: .85; font-size: .8rem; }
-        .tel-paso { margin: .9rem 0 .5rem; font-weight: 700; font-size: .9rem; }
-        .tel-opcion { border: 2px solid var(--linea); border-radius: 12px; padding: .55rem .8rem; margin-bottom: .4rem; display: flex; justify-content: space-between; font-size: .9rem; }
-        .tel-opcion.sel { border-color: var(--azul); background: #eef2fd; }
-        .tel-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
-        .tel-horas span { border: 2px solid var(--linea); border-radius: 10px; text-align: center; padding: .4rem 0; font-size: .8rem; font-weight: 600; }
-        .tel-horas .sel { background: var(--azul); border-color: var(--azul); color: #fff; }
-        .tel-horas .no { opacity: .35; text-decoration: line-through; }
-        .tel-boton { margin-top: .8rem; background: var(--tinta); color: #fff; border-radius: 12px; text-align: center; padding: .65rem; font-weight: 700; font-size: .9rem; }
-
-        /* Secciones */
-        section { padding: 3.5rem 0; }
-        section h2 { font-size: clamp(1.8rem, 6vw, 2.6rem); font-weight: 800; margin-bottom: .6rem; }
-        .intro { color: var(--suave); max-width: 52ch; margin: 0 0 2rem; }
-        .pasos { display: grid; gap: 1rem; counter-reset: paso; }
-        .paso { background: var(--blanco); border: 2px solid var(--tinta); border-radius: 20px; padding: 1.4rem; counter-increment: paso; }
-        .paso::before {
-            content: counter(paso); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; margin-bottom: .8rem;
-            background: #eaf1ff; border: 1px solid #b8c9e0; border-radius: 50%; font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 1.2rem;
-        }
-        .paso h3 { font-size: 1.3rem; margin-bottom: .35rem; }
-        .paso p { margin: 0; color: var(--suave); }
-        .cosas { display: grid; gap: .9rem; }
-        .cosa { background: var(--blanco); border: 1px solid var(--linea); border-radius: 16px; padding: 1.2rem; }
-        .cosa b { display: block; font-size: 1.05rem; margin-bottom: .2rem; }
-        .cosa span { color: var(--suave); font-size: .97rem; }
-        @media (min-width: 720px) { .pasos { grid-template-columns: repeat(3, 1fr); } .cosas { grid-template-columns: repeat(3, 1fr); } }
-
-        .oscuro { background: #10243f; color: #fff; border-radius: 28px; padding: 2.2rem 1.5rem; text-align: center; }
-        .oscuro p { color: #c7cbd4; max-width: 46ch; margin: .6rem auto 1.5rem; }
-        .oscuro .boton { background: #fff; color: var(--tinta); border-color: #fff; }
-        .oscuro .boton.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
-        .oscuro .acciones { justify-content: center; }
-
-        details { background: var(--blanco); border: 1px solid var(--linea); border-radius: 14px; padding: 1rem 1.2rem; margin-bottom: .6rem; }
-        summary { font-weight: 700; cursor: pointer; }
-        details p { margin: .6rem 0 0; color: var(--suave); }
-
-        footer { padding: 2rem 0 3rem; color: var(--suave); font-size: .92rem; }
-        footer .fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
-    
-
-        /* Ajustes finales del diseño Corporativo Premium — Azul */
-/* Identidad comercial Corporativo Premium Azul */
-.boton{border-color:var(--azul)}
-.boton.verde{background:var(--azul);border-color:var(--azul)}
-.boton.claro{color:var(--azul);border-color:#b8c9e0}
-.tel-cab{background:#10243f}
-.tel-opcion.sel{border-color:var(--azul);background:#eaf1ff}
-.tel-horas .sel{background:var(--azul);border-color:var(--azul)}
-.paso{border:1px solid var(--linea);box-shadow:0 8px 24px rgba(24,48,82,.055)}
-.cosa{border-color:var(--linea);box-shadow:0 5px 18px rgba(24,48,82,.035)}
-.oscuro{background:#10243f}
-.oscuro .boton.verde{background:#2458a6;border-color:#2458a6}
-details{border-color:var(--linea)}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.boton:active{transform:none}}
-    </style>
-</head>
+    <link rel="stylesheet" href="/css/landing.css">
+    </head>
 <body>
 
 <div class="contenedor">
@@ -217,7 +100,7 @@ details{border-color:var(--linea)}
 
     <section>
         <div class="contenedor">
-            <h2 style="margin-bottom: 1.2rem">Preguntas frecuentes</h2>
+            <h2 class="preguntas-titulo">Preguntas frecuentes</h2>
             <details><summary>¿Mis clientes tienen que instalar algo?</summary><p>No. Abren tu enlace en el navegador del celular y agendan. No necesitan crear cuenta.</p></details>
             <details><summary>¿Yo tengo que saber de computadoras?</summary><p>No. Nosotros dejamos la agenda configurada, y después tú cambias tus horarios, servicios y precios desde el celular.</p></details>
             <details><summary>¿Qué pasa si un cliente no puede ir?</summary><p>Cancela o cambia su hora con el enlace de su cita, y esa hora vuelve a quedar libre para otra persona.</p></details>
