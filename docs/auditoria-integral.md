@@ -917,3 +917,22 @@ No se hizo cambio de código ni migración en esta iteración.
 ### Estado
 
 Esta iteración es una auditoría estática/documental. No se hicieron cambios en Render, Cloudflare ni Aiven; no se ejecutaron pruebas contra producción ni se alteró la topología. Quedan pendientes la verificación de configuración privada de proveedores, métricas/alertas, cálculo de conexiones con cuotas reales y pruebas de degradación controladas en entorno aislado.
+
+
+## 39. Entrega de notificaciones push y navegación PWA
+
+### Evidencia
+
+- Los endpoints de reserva, cancelación y reprogramación agregan funciones de `push.py` mediante `BackgroundTasks` de FastAPI. La tarea se ejecuta en el mismo proceso después de enviar la respuesta; no se persiste en una cola externa.
+- `push.py` consulta las suscripciones del negocio, envía los avisos de forma secuencial y configura un timeout de 10 segundos por dispositivo. Una falla en un dispositivo no impide intentar los siguientes, pero una lista grande puede prolongar el trabajo posterior a la respuesta.
+- Las suscripciones que reciben HTTP 404 o 410 se eliminan. Otros errores se registran y no se reintentan de forma durable.
+- Si Render reinicia o termina el proceso mientras una tarea está pendiente, el aviso puede perderse. La cita ya guardada no se revierte, por lo que la notificación no es garantía transaccional.
+- El service worker ya navega una ventana existente al destino incluido en la notificación antes de enfocarla; si no hay ventana, abre el destino. Este comportamiento se corrigió en el commit `35245ed3`.
+
+### Decisión
+
+No incorporar todavía Redis, Celery ni otro proveedor de colas. Para el volumen actual, la solución más sencilla puede ser suficiente, siempre que el producto comunique que las notificaciones son informativas y no garantizadas. Si el volumen de suscripciones o la importancia operativa exige entrega durable, diseñar una cola persistente con reintentos acotados, idempotencia, caducidad y métricas; evaluar su costo antes de adoptarla.
+
+### Validación pendiente
+
+Probar manualmente en Android/iOS y escritorio: notificación con la app cerrada, con una ventana abierta en otra ruta, con varias ventanas y con permiso revocado. Confirmar que la URL de destino solo permite rutas internas confiables. No se ha realizado una prueba de entrega real a proveedores push en esta auditoría.
