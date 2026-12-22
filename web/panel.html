@@ -18,7 +18,7 @@
 
 <!-- ───────── Login ───────── -->
 <div id="pantalla-login" class="login-fondo">
-    <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
+    <form class="card shadow-lg login-card" data-panel-submit="login">
         <h3 class="text-center fw-bold mb-1"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
                 <div id="google-boton" class="d-flex justify-content-center"></div>
@@ -37,8 +37,8 @@
     <div class="card shadow-lg login-card text-center" role="alert">
         <h3 class="fw-bold mb-3"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p id="error-msg" class="mb-4"></p>
-        <button type="button" class="btn btn-dark btn-lg w-100 mb-2" onclick="reintentarPanel()">Reintentar</button>
-        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarSesion()">Salir</button>
+        <button type="button" class="btn btn-dark btn-lg w-100 mb-2" data-panel-click="reintentar">Reintentar</button>
+        <button type="button" class="btn btn-outline-secondary w-100" data-panel-click="cerrar-sesion">Salir</button>
     </div>
 </div>
 
@@ -50,37 +50,37 @@
 </header>
 
 <div id="menu-lateral">
-    <div id="menu-fondo" onclick="cerrarMenu()"></div>
+    <div id="menu-fondo" data-panel-click="cerrar-menu"></div>
     <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
             <img id="menu-logo" class="logo-panel d-none" alt=""><i id="menu-icono" class="bi bi-scissors" aria-hidden="true"></i> <span id="nombre-negocio">Agenda Ya</span>
         </div>
         <div class="menu-grupo">Día a día</div>
-        <button class="menu-item" id="menu-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
-        <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
+        <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+        <button class="menu-item" id="menu-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
         <div class="menu-grupo">Configuración</div>
-        <button class="menu-item" id="menu-servicios" onclick="irA('servicios')"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
-        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
-        <button class="menu-item" id="menu-horarios" onclick="irA('horarios')"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
-        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
-        <button class="menu-item" id="menu-telefonos" onclick="irA('telefonos')"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
-        <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
-        <button class="menu-item" id="menu-enlace" onclick="irA('enlace')"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
+        <button class="menu-item" id="menu-servicios" data-panel-click="ir-servicios"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
+        <button class="menu-item" id="menu-prestadores" data-panel-click="ir-prestadores"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
+        <button class="menu-item" id="menu-horarios" data-panel-click="ir-horarios"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
+        <button class="menu-item" id="menu-bloqueos" data-panel-click="ir-bloqueos"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
+        <button class="menu-item" id="menu-telefonos" data-panel-click="ir-telefonos"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
+        <button class="menu-item" id="menu-apariencia" data-panel-click="ir-apariencia"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
+        <button class="menu-item" id="menu-enlace" data-panel-click="ir-enlace"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
         <div class="menu-grupo">Cuenta</div>
-        <button class="menu-item" id="btn-tema-panel" type="button" onclick="alternarTemaPanel()" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
-        <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
-        <button class="menu-item" onclick="abrirCambiarPassword()"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
-        <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+        <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
+        <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
+        <button class="menu-item" data-panel-click="abrir-password"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+        <button class="menu-item text-danger mt-auto" data-panel-click="cerrar-sesion"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
     </nav>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
 <nav id="barra-inferior" aria-label="Navegación principal">
-    <button id="nav-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
-    <button id="nav-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
-    <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
-    <button id="nav-mas" onclick="toggleMenu()" aria-expanded="false"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
+    <button id="nav-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+    <button id="nav-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
+    <button id="nav-nueva" data-panel-click="nueva-cita-nav"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
+    <button id="nav-mas" data-panel-click="toggle-menu" aria-expanded="false"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
 </nav>
 
 <!-- ───────── Pantallas ───────── -->
