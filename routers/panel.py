@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
@@ -188,9 +188,7 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
         citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
         return [_fila_cita(c) for c in citas]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/citas/{id_cita}/estado")
@@ -225,9 +223,7 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
         logger.exception("Error al cambiar el estado de la cita")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Agendar y mover citas desde el panel ─────────────────────────────────────
@@ -266,9 +262,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_PANEL)}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -290,9 +284,7 @@ def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_cu
         return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
                 "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 @router.post("/citas")
 def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_user)):
@@ -355,9 +347,7 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         logger.exception("Error al agendar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo agendar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/citas/{id_cita}/reprogramar")
@@ -401,9 +391,7 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         logger.exception("Error al reprogramar cita desde el panel")
         raise HTTPException(status_code=500, detail="No se pudo reprogramar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Recordatorios ────────────────────────────────────────────────────────────
@@ -438,9 +426,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             resultado.append(fila)
         return resultado
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/recordatorios/{id_cita}/enviado")
@@ -459,9 +445,7 @@ def marcar_recordatorio(id_cita: int, user: TokenData = Depends(get_current_user
         conexion.commit()
         return {"mensaje": "Recordatorio marcado como enviado"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Servicios ────────────────────────────────────────────────────────────────
@@ -476,9 +460,7 @@ def listar_servicios(user: TokenData = Depends(get_current_user)):
                        "WHERE negocio_id = %s ORDER BY activo DESC, nombre", (user.id_negocio,))
         return [{**s, "precio": float(s['precio']), "activo": bool(s['activo'])} for s in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/servicios")
@@ -494,9 +476,7 @@ def crear_servicio(datos: ServicioDatos, user: TokenData = Depends(get_current_u
         conexion.commit()
         return {"mensaje": "Servicio creado", "id": cursor.lastrowid}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/{id_servicio}")
@@ -523,9 +503,7 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
         logger.exception("Error al actualizar servicio")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -568,9 +546,7 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
         logger.exception("Error al crear variante")
         raise HTTPException(status_code=500, detail="No se pudo crear la variante")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/variantes/{id_variante}")
@@ -602,9 +578,7 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
         logger.exception("Error al actualizar variante")
         raise HTTPException(status_code=500, detail="No se pudo actualizar la variante")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/servicios/extras")
@@ -620,9 +594,7 @@ def listar_extras_servicios(user: TokenData = Depends(get_current_user)):
             (user.id_negocio,))
         return [{**e, "precio": float(e["precio"]), "activo": bool(e["activo"])} for e in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/servicios/{id_servicio}/extras")
@@ -663,9 +635,7 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
         logger.exception("Error al crear extra")
         raise HTTPException(status_code=500, detail="No se pudo crear el extra")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/extras/{id_extra}")
@@ -698,9 +668,7 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
         logger.exception("Error al actualizar extra")
         raise HTTPException(status_code=500, detail="No se pudo actualizar el extra")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 # ─── Prestadores ──────────────────────────────────────────────────────────────
 @router.get("/prestadores")
@@ -724,9 +692,7 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
         return [{**p, "activo": bool(p['activo']), "servicio_ids": sorted(servicios.get(p['id'], []))}
                 for p in prestadores]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/prestadores")
@@ -752,9 +718,7 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
         logger.exception("Error al crear prestador")
         raise HTTPException(status_code=500, detail="Error al crear prestador")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/prestadores/{prestador_id}")
@@ -786,9 +750,7 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         logger.exception("Error al actualizar prestador")
         raise HTTPException(status_code=500, detail="Error al actualizar prestador")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Horarios ─────────────────────────────────────────────────────────────────
@@ -805,9 +767,7 @@ def ver_horarios(prestador_id: int, user: TokenData = Depends(get_current_user))
         return [{"dia_semana": h['dia_semana'], "hora_inicio": _hhmm(h['hora_inicio']),
                  "hora_fin": _hhmm(h['hora_fin'])} for h in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/prestadores/{prestador_id}/horarios")
@@ -857,9 +817,7 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
         logger.exception("Error al guardar horarios")
         raise HTTPException(status_code=500, detail="Error al guardar horarios")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Bloqueos ─────────────────────────────────────────────────────────────────
@@ -880,9 +838,7 @@ def listar_bloqueos(user: TokenData = Depends(get_current_user)):
         return [{**b, "inicio": b['inicio'].isoformat(timespec="minutes"),
                  "fin": b['fin'].isoformat(timespec="minutes")} for b in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/bloqueos")
@@ -919,9 +875,7 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
         logger.exception("Error al crear bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo crear el bloqueo")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/bloqueos/{id_bloqueo}")
@@ -956,9 +910,7 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
         logger.exception("Error al eliminar bloqueo")
         raise HTTPException(status_code=500, detail="No se pudo eliminar el bloqueo")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Números bloqueados ───────────────────────────────────────────────────────
@@ -975,9 +927,7 @@ def listar_telefonos_bloqueados(user: TokenData = Depends(get_current_user)):
         """, (user.id_negocio,))
         return cursor.fetchall()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/telefonos_bloqueados")
@@ -998,9 +948,7 @@ def bloquear_telefono(datos: TelefonoBloqueado, user: TokenData = Depends(get_cu
         conexion.commit()
         return {"mensaje": "Número bloqueado", "id": id_nuevo, "telefono": datos.telefono}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/telefonos_bloqueados/{id_bloqueado}")
@@ -1017,9 +965,7 @@ def desbloquear_telefono(id_bloqueado: int, user: TokenData = Depends(get_curren
         conexion.commit()
         return {"mensaje": "Número desbloqueado"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Apariencia ───────────────────────────────────────────────────────────────
@@ -1038,9 +984,7 @@ def ver_apariencia(user: TokenData = Depends(get_current_user)):
                        "FROM negocios WHERE id = %s", (user.id_negocio,))
         return cursor.fetchone()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/apariencia")
@@ -1071,9 +1015,7 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
         logger.exception("Error al guardar apariencia")
         raise HTTPException(status_code=500, detail="No se pudo guardar la apariencia")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -1162,9 +1104,7 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         logger.exception("Error al guardar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo guardar la imagen") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/imagen/{tipo}")
@@ -1183,9 +1123,7 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         logger.exception("Error al eliminar imagen del negocio %s", user.id_negocio)
         raise HTTPException(status_code=500, detail="No se pudo eliminar la imagen") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Avisos push (notificaciones en el celular del dueño) ─────────────────────
@@ -1231,9 +1169,7 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
         conexion.commit()
         return {"mensaje": "Avisos activados"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/push/desuscribir")
@@ -1248,6 +1184,4 @@ def desuscribir_push(datos: EndpointPush, user: TokenData = Depends(get_current_
         conexion.commit()
         return {"mensaje": "Avisos desactivados"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
