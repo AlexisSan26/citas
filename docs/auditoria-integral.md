@@ -616,3 +616,27 @@ en cola al registrar esta actualización; no se declara todavía aprobada la sui
   antes de comercialización.
 
 No se ejecutaron migraciones ni se modificó Aiven, Render o Cloudflare.
+
+
+## 30. Vigésima tercera iteración: redacción de tokens en logs de errores
+
+La revisión de observabilidad detectó que el manejador global de agotamiento del
+pool MySQL registraba `request.url.path`. En las operaciones públicas de cita,
+la ruta incluye el token bearer de 128 bits, por lo que un error de saturación
+podía copiar esa credencial a los logs de aplicación.
+
+Se añadió `_ruta_segura_para_log` en `main.py`: cuando la ruta empieza por
+`/cita/`, sustituye el segmento de token por `[TOKEN]` antes de escribir el
+warning. Se agregó `test_logs_de_pool_no_exponen_tokens_de_cita`, que provoca
+un PoolError en la consulta de una cita y verifica que el token no aparezca en
+el log y que la ruta redactada sí quede registrada.
+
+**Verificación pendiente:** el commit `0e482f4` disparó el run
+`51069886639`; al documentar este cambio, GitHub Actions todavía estaba
+inicializando el contenedor. No se declara aprobado hasta que finalice.
+
+**Límite del control:** esta corrección cubre el log explícito del manejador
+PoolError de la aplicación. No demuestra que los logs de acceso de Uvicorn,
+Render, proxies o plataformas externas omitan la URL completa. Es necesario
+revisar su configuración antes de considerar resuelta la exposición de tokens
+en observabilidad. No se modificó infraestructura.
