@@ -133,3 +133,10 @@ La autorización toma el rol efectivo de la base de datos y comprueba en cada pe
 La API FastAPI agrega a las respuestas normales y de error: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Se añadieron pruebas para verificar que las cabeceras aparezcan tanto en una respuesta 200 como en un 404.
 
 No se agregó HSTS desde la aplicación ni CSP global: HSTS debe establecerse en la capa HTTPS una vez verificado el comportamiento de todos los dominios y subdominios; CSP requiere separar la API JSON del frontend y validar los recursos que carga Cloudflare Pages. Las páginas estáticas conservan su archivo `web/_headers`.
+
+
+## Verificación de CORS y cabeceras de la API
+
+La suite de CI comprueba que el preflight CORS desde un origen permitido devuelve el origen exacto configurado y que un origen no permitido recibe rechazo sin `Access-Control-Allow-Origin`. También comprueba que las respuestas normales y 404 de FastAPI incluyen las cabeceras defensivas descritas arriba. El run `51065466309` terminó con **151 pruebas aprobadas y 2 advertencias**.
+
+Estas pruebas se ejecutan contra la configuración aislada de CI. Antes de integrar, todavía debe verificarse la lista de orígenes de producción y comprobarse el comportamiento de las Pages Functions y dominios públicos desde navegador. CSP/HSTS permanecen pendientes de una evaluación de compatibilidad y HTTPS; no se deben activar a ciegas.
