@@ -24,7 +24,9 @@ class GoogleLogin(BaseModel):
 
 
 class CambioPassword(BaseModel):
-    password_actual: str
+    # Bcrypt solo procesa hasta 72 bytes; limitar ambos campos evita entradas enormes
+    # y mantiene la validación coherente con LoginRequest y las altas de usuarios.
+    password_actual: str = Field(min_length=1, max_length=72)
     password_nueva: str = Field(min_length=8, max_length=72)
 
 
