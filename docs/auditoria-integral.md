@@ -1296,3 +1296,40 @@ Hallazgo documentado; no se implementó helper, no se modificaron las Functions 
 Se eliminaron los últimos usos de `element.style.display` en la apertura/cierre de modales de panel y superadmin; el estado visual ahora usa `.modal-fondo.abierto`. La agenda detecta el estado con `classList.contains`. El mensaje de error de disponibilidad dejó de emitir el atributo `style` desde una plantilla JavaScript y usa `.error-horas` en la hoja CSS.
 
 Se amplió `tests/test_frontend_security.py` para impedir atributos `style` generados por cualquier módulo JS, comprobar que las páginas HTML no contengan bloques `<script>` inline y validar que los modales usen clases CSS. CI `51098571965` terminó `success`: **192 passed, 2 warnings**, sintaxis JavaScript y esquema MySQL correctos. El commit validado fue `a5c5b7149d72b83fee3f62c42abf4ebd78c189fb`; después solo se añadieron notas documentales sobre CSP/Cloudflare. Persisten estilos dinámicos de apariencia y Coloris, que explican la excepción temporal de `style-src-attr` en la matriz candidata.
+
+
+
+## 53. Revisión de respuestas HTML de Pages Functions e imágenes públicas
+
+### Comportamiento de las dos Functions
+
+Se inspeccionaron completas las Functions actuales:
+
+- `functions/[slug].js`: devuelve el asset de `/cita`; para navegadores de enlaces sociales además consulta la ficha pública y transforma el HTML con `HTMLRewriter`. Los redirects de slug con diagonal final se devuelven antes de obtener el HTML.
+- `functions/negocio/[[slug]].js`: sirve el asset `/panel`, agrega `<base href="/">` y transforma el HTML. La ruta especial del manifiesto devuelve JSON; las rutas con diagonal final devuelven redirect.
+
+No existe `functions/_middleware.js` ni `functions/_routes.json` en la rama revisada. Por tanto, no hay hoy middleware global propio que añada cabeceras. Un middleware global no es necesario para cubrir estas dos respuestas HTML y podría ampliar el conjunto de solicitudes que pasan por código de Function; conviene evitar esa complejidad hasta comprobar el enrutamiento y el costo real.
+
+### Diseño recomendado para el siguiente cambio
+
+La opción más acotada es un módulo compartido importable por ambas Functions, ubicado dentro de `functions/` en una ruta que no se convierta en endpoint. Cada Function debe llamar al helper después de su última transformación HTML. El helper debe:
+
+1. Comprobar que la respuesta sea HTML mediante `Content-Type`; no imponer CSP HTML al manifiesto JSON.
+2. Crear una nueva `Response` con el body original y las propiedades de la respuesta, sin leer ni consumir el stream.
+3. Añadir únicamente las cabeceras base ya acordadas y, cuando exista un receptor real, la política CSP en modo Report-Only.
+4. No alterar status, statusText, Location, Cache-Control, ETag ni otras cabeceras funcionales.
+5. Mantener los redirects y respuestas no HTML fuera de la transformación CSP, salvo que se decida explícitamente una política base separada para ellos.
+
+Se necesitan pruebas unitarias con respuestas HTML, JSON, redirect, body stream y cabeceras preexistentes; además, pruebas de integración en un preview de Pages que verifiquen la respuesta HTTP real de `/slug` y `/negocio/slug`. No se implementó todavía este helper ni se modificó el comportamiento de las Functions.
+
+### Revisión del origen de logos y portadas
+
+El backend no permite que el dueño envíe una URL arbitraria al guardar apariencia: `PUT /panel/apariencia` no incluye logo ni portada en el modelo editable. `PUT /panel/imagen/{tipo}` almacena el archivo validado en la tabla `imagenes` y guarda en `negocios.logo_url/portada_url` una ruta relativa propia con versión, del tipo `/publico/{slug}/imagen/{tipo}?v=...`.
+
+Sin embargo, el frontend público `_urlImagen()` acepta cualquier cadena que comience por `https://`, y la Function de vista previa social conserva URLs absolutas de imagen. Por ello, la superficie real de entrada ordinaria está acotada por el flujo actual de carga, pero el consumidor sigue tolerando orígenes externos si aparecen en datos antiguos, importados o modificados fuera del flujo normal. Esto impide justificar todavía una directiva `img-src` limitada solo por la observación del flujo habitual.
+
+Recomendación: normalizar y validar las URL al consumirlas. Aceptar rutas relativas del endpoint de imágenes propio y, si se requiere compatibilidad con registros históricos absolutos, permitir exclusivamente el origen exacto de la API configurada; rechazar otros esquemas, hosts, credenciales embebidas y protocolos. Aplicar la misma regla a `og:image` en la Function de slug. Añadir pruebas para ruta relativa válida, URL absoluta del API válida, host externo rechazado, HTTP rechazado y valores malformados. Antes de restringir CSP `img-src`, confirmar si existe algún negocio real con imágenes externas legítimas.
+
+### Estado
+
+La CI del commit documental anterior `6b2b7cd4777020c35e5723751b279f5610be1928` se verificó como `success` (run `51098971457`). Esta sección documenta una revisión estática; no representa prueba de navegador ni de producción. No se modificó código funcional, `web/_headers`, Cloudflare, Render, Aiven ni `main`.
