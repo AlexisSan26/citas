@@ -72,7 +72,7 @@ def registrar(request: Request, datos: Registro):
         for servicio, precio, minutos in SERVICIOS[n.tipo]:
             sid = insertar("INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, %s, %s, %s)",
                            (negocio, servicio, precio, minutos))
-            insertar("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)", (prestador, sid))
+            insertar("INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)", (negocio, prestador, sid))
         for dia in range(6):   # 0 = lunes ... 5 = sábado
             insertar("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
                      "VALUES (%s, %s, '10:00', '19:00')", (prestador, dia))
