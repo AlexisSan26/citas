@@ -42,9 +42,9 @@ async function cargarOnboarding(){
   const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")||(apariencia.tema&&apariencia.tema!=="claro")));
   const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-scissors"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&horarios.length===activos.length&&horarios.every(h=>Array.isArray(h)&&h.length),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"},{ok:!!(yo&&yo.slug),title:"Enlace de reservas",desc:"Tu enlace está disponible para compartir con tus clientes.",dest:"enlace",icon:"bi-link-45deg"}];
   const done=tasks.filter(x=>x.ok).length;if(done===5){panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 5";
-  document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" onclick="irA('${x.dest}')">Configurar</button>`}</div>`).join("");
+  document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" data-panel-action="onboarding-ir" data-destino="${x.dest}">Configurar</button>`}</div>`).join("");
   if(yo&&yo.slug){const compartir=document.createElement("button");compartir.type="button";compartir.className="btn btn-outline-primary btn-sm mt-2";compartir.innerHTML='<i class="bi bi-share" aria-hidden="true"></i> Ver mi enlace y compartirlo';compartir.addEventListener("click",()=>irA("enlace"));document.getElementById("onboarding-lista").appendChild(compartir)}
- }catch(e){if(req!==_onboardingReq)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" onclick="cargarOnboarding()">Reintentar</button></div>'}
+ }catch(e){if(req!==_onboardingReq)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" data-panel-action="onboarding-reintentar">Reintentar</button></div>'}
 }
 
 // Tira de días tocable: desde ayer hasta dos semanas después (la usa también la ventana de nueva cita).
@@ -55,7 +55,7 @@ function htmlTiraDias(desde, cuantos, elegido, funcion) {
         const d = new Date(f + "T12:00:00Z");
         const nombre = f === hoy ? "hoy" : d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
         return `<button type="button" class="dia-ficha ${f === elegido ? "activo" : ""}" aria-pressed="${f === elegido}"
-                    aria-label="${esc(fechaLarga(f))}" onclick="${funcion}('${f}')"><small>${nombre}</small><b>${d.getUTCDate()}</b></button>`;
+                    aria-label="${esc(fechaLarga(f))}" ${funcion === "irADiaAgenda" ? `data-panel-action="agenda-ir-dia" data-fecha="${f}"` : `data-accion="elegirDiaCita" data-fecha="${f}"`}><small>${nombre}</small><b>${d.getUTCDate()}</b></button>`;
     }).join("");
 }
 
@@ -88,7 +88,7 @@ async function cargarAgenda() {
         lista.innerHTML = _htmlAgenda(fecha, citas);
     } catch (e) {
         if (peticion !== _agendaReq) return;
-        lista.innerHTML = htmlEstadoError(e.message, "cargarAgenda()");
+        lista.innerHTML = htmlEstadoError(e.message, "agenda");
     }
 }
 
@@ -114,7 +114,7 @@ function _htmlAgenda(fecha, citas) {
     const noLlegaron = citas.filter(c => c.estado === "no_llego").length;
     const siguiente=ordenadas.find(c=>c.estado==="activa"&&!_citaYaEmpezo(c, fecha, ahora));
     const cabecera = `<div class="agenda-fecha-label">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))}</div><div class="agenda-resumen" aria-label="Resumen de citas del día"><div class="agenda-metrica"><strong>${activas}</strong><span>Por atender</span></div><div class="agenda-metrica"><strong>${completadas}</strong><span>Completadas</span></div><div class="agenda-metrica"><strong>${noLlegaron}</strong><span>No llegaron</span></div><div class="agenda-metrica"><strong>${pendientesCierre}</strong><span>Pend. cierre</span></div></div>${siguiente?`<div class="agenda-siguiente"><i class="bi bi-clock-history" aria-hidden="true"></i><span><small>Siguiente cita</small><strong>${_hora12Cita(siguiente.hora_inicio)} · ${esc(siguiente.cliente_nombre)}</strong></span></div>`:""}`;
-    if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" onclick="moverDiaAgenda(1)">Ver el día siguiente</button></div>';
+    if (!citas.length) return cabecera + '<div class="vacio">No hay citas este día<br><button class="btn btn-outline-dark mt-3" data-panel-action="agenda-mover-dia" data-dias="1">Ver el día siguiente</button></div>';
 
     return cabecera + ordenadas.map(c => {
         const tel = esc(c.cliente_telefono);
@@ -125,14 +125,14 @@ function _htmlAgenda(fecha, citas) {
         const acciones = c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
                 ${tel ? `<a class="btn btn-success btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
-                <button class="btn btn-outline-success btn-sm" onclick="completarCita(${c.id})"><i class="bi bi-check2-circle" aria-hidden="true"></i> Completada</button>
-                <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" onclick="verMasCita(this)"><i class="bi bi-three-dots" aria-hidden="true"></i> Más</button>
+                <button class="btn btn-outline-success btn-sm" data-panel-action="agenda-completar" data-id="${c.id}"><i class="bi bi-check2-circle" aria-hidden="true"></i> Completada</button>
+                <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" data-panel-action="agenda-ver-mas"><i class="bi bi-three-dots" aria-hidden="true"></i> Más</button>
             </div>
             <div class="acciones acciones-mas oculto">
-                <button class="btn btn-outline-dark btn-sm" onclick="abrirMoverCita(${c.id})">Cambiar hora</button>
-                <button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">No llegó</button>
-                <button class="btn btn-outline-danger btn-sm" onclick="cancelarCitaPanel(${c.id})">Cancelar cita</button>
-                ${tel ? `<button class="btn btn-outline-secondary btn-sm" onclick="bloquearDesdeCita(${c.id})"><i class="bi bi-shield-lock" aria-hidden="true"></i> Bloquear número</button>` : ""}
+                <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-mover-cita" data-id="${c.id}">Cambiar hora</button>
+                <button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="no_llego">No llegó</button>
+                <button class="btn btn-outline-danger btn-sm" data-panel-action="agenda-cancelar" data-id="${c.id}">Cancelar cita</button>
+                ${tel ? `<button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-bloquear" data-id="${c.id}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Bloquear número</button>` : ""}
             </div>`;
         return `
         <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
@@ -152,8 +152,8 @@ function _htmlAgenda(fecha, citas) {
 
 // Una cita marcada por error se puede corregir entre «no llegó» y «completada» (no vuelve a activa).
 function _htmlCorregirEstado(c) {
-    if (c.estado === "no_llego") return `<div class="acciones"><button class="btn btn-outline-success btn-sm" onclick="cambiarEstadoCita(${c.id}, 'completada')">Corregir: sí asistió</button></div>`;
-    if (c.estado === "completada") return `<div class="acciones"><button class="btn btn-outline-secondary btn-sm" onclick="cambiarEstadoCita(${c.id}, 'no_llego')">Corregir: no llegó</button></div>`;
+    if (c.estado === "no_llego") return `<div class="acciones"><button class="btn btn-outline-success btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="completada">Corregir: sí asistió</button></div>`;
+    if (c.estado === "completada") return `<div class="acciones"><button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="no_llego">Corregir: no llegó</button></div>`;
     return "";
 }
 
@@ -251,7 +251,7 @@ function mostrarAfectadas(citas, explicacion) {
                 <div class="fw-bold">${esc(c.cliente_nombre)}</div>
                 <div class="small">${esc(fechaLarga(c.fecha))} · ${_hora12Cita(c.hora_inicio)}</div>
             </div>
-            <button class="btn btn-outline-dark btn-sm" onclick="verCitaAfectada('${esc(c.fecha)}')">Ver</button>
+            <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-ver-afectada" data-fecha="${esc(c.fecha)}">Ver</button>
         </div>`).join("");
     abrirModal("modal-afectadas");
 }
