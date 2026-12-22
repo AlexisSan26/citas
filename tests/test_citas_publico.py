@@ -370,3 +370,40 @@ def test_variante_hereda_asignacion_del_servicio_principal(client, negocio, fech
     raiz = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
     assert raiz.status_code == 422
+
+
+
+def test_concurrencia_cancelacion_y_nueva_reserva_no_duplica_horario(client, negocio, fecha_futura, sql):
+    """Cancelar y volver a reservar simultáneamente nunca deja dos citas activas."""
+    token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
+    codigos = _en_paralelo([
+        lambda: client.post(f"/cita/{token}/cancelar"),
+        lambda: _agendar(client, negocio, fecha_futura, "10:00", nombre="Nuevo cliente"),
+    ])
+    assert codigos[0] == 200, codigos
+    assert codigos[1] in (200, 409), codigos
+    activas = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE prestador_id = %s AND fecha = %s "
+        "AND hora_inicio = '10:00' AND estado = 'activa'",
+        (negocio["luis"], fecha_futura), uno=True)["n"]
+    assert activas <= 1
+    estado_anterior = sql("SELECT estado FROM citas WHERE token = %s", (token,), uno=True)["estado"]
+    assert estado_anterior == "cancelada"
+
+
+def test_concurrencia_reprogramacion_y_reserva_destino_solo_una_ocupa_horario(
+        client, negocio, fecha_futura, sql):
+    """La reserva nueva y la reprogramación compiten por el mismo prestador/horario."""
+    token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
+    codigos = _en_paralelo([
+        lambda: client.post(f"/cita/{token}/reprogramar",
+                            json={"fecha": fecha_futura, "hora": "14:00"}),
+        lambda: _agendar(client, negocio, fecha_futura, "14:00", nombre="Reserva concurrente"),
+    ])
+    assert codigos.count(200) == 1, codigos
+    assert codigos.count(409) == 1, codigos
+    activas = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE prestador_id = %s AND fecha = %s "
+        "AND hora_inicio = '14:00' AND estado = 'activa'",
+        (negocio["luis"], fecha_futura), uno=True)["n"]
+    assert activas == 1
