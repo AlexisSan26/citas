@@ -27,8 +27,8 @@ function mostrarToast(mensaje, esError = false) {
     _timerToast = setTimeout(() => { el.className = ""; }, 3000);
 }
 
-function abrirModal(id) { $(id).style.display = "flex"; }
-function cerrarModal(id) { $(id).style.display = "none"; }
+function abrirModal(id) { $(id).classList.add("abierto"); }
+function cerrarModal(id) { $(id).classList.remove("abierto"); }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
     const opciones = { method: metodo, headers: {} };
@@ -64,7 +64,7 @@ function cerrarSesion() {
     localStorage.removeItem(TOKEN_KEY);
     _negocios = [];
     $("lista").innerHTML = "";
-    document.querySelectorAll(".modal-fondo").forEach(m => m.style.display = "none");
+    document.querySelectorAll(".modal-fondo").forEach(m => m.classList.remove("abierto"));
     $("login-pass").value = "";
     $("pantalla-login").classList.remove("oculto");
 }
