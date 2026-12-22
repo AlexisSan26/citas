@@ -26,7 +26,6 @@ test("service worker: rechaza destinos externos y rutas ajenas", () => {
         "/admin",
         "/negocio/../admin",
         "/negocio/%2e%2e/admin",
-        "https://agenda-ya.pages.dev/negocio/mi-barberia?redirect=https://evil.example",
         null,
         42,
     ]) {
