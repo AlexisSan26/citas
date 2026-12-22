@@ -889,3 +889,29 @@ visibilidad de datos de contacto en la página pública es una decisión de
 producto que debe permanecer controlada por la configuración del negocio.
 
 No se hizo cambio de código ni migración en esta iteración.
+
+## 38. Infraestructura, despliegue y operación
+
+### Evidencia inspeccionada en la rama
+
+- El árbol Git recursivo de la rama contiene 82 archivos. No aparecen `render.yaml`, `Dockerfile`, `wrangler.toml` ni un manifiesto de despliegue equivalente. La configuración efectiva de Render y Cloudflare Pages no puede verificarse solo desde el repositorio; debe revisarse en sus paneles, sin modificarla.
+- `main.py` expone `GET /`, que devuelve una respuesta estática, y `GET /salud`, que abre una conexión MySQL y ejecuta `SELECT 1`.
+- Por su comportamiento, `/` sirve como comprobación básica de vida del proceso y `/salud` como comprobación de disponibilidad de la dependencia MySQL. `/salud` devuelve 503 ante fallos de conexión y registra la excepción.
+- `database.py` configura un pool de 8 conexiones por proceso, `connection_timeout=10`, reset de sesión y una espera de hasta 8 segundos cuando el pool está agotado. El límite teórico de conexiones de la aplicación es 8 × procesos/instancias; el número real de procesos y la cuota contratada de Aiven no se pueden deducir del código.
+- El logger de aplicación usa formato de texto simple. No se encontró integración versionada de métricas, tracing distribuido, alertas de errores ni identificador de correlación por petición.
+- Las Pages Functions consultan la API con timeout de 8 segundos para generar vista previa social y manifiesto dinámico; ante error o API dormida regresan contenido genérico.
+- Web Push se ejecuta como tarea posterior y se trata como mejor esfuerzo; no hay cola persistente ni reintento durable.
+- No se encontró un scheduler/cron de recordatorios dentro del repositorio. Los recordatorios al cliente continúan siendo enlaces de WhatsApp preparados para envío manual. Cualquier monitor externo de disponibilidad o keep-alive se administra fuera del repositorio.
+
+### Hallazgos y decisiones
+
+1. **Separar vida de proceso y disponibilidad de dependencias en el monitoreo.** No usar `/salud` para diagnosticar exclusivamente si el proceso está vivo: un 503 puede significar caída o saturación de MySQL. Mantener la semántica actual por compatibilidad; documentar `/` como liveness y `/salud` como readiness.
+2. **Dimensionar el pool antes de escalar.** No aumentar el pool ni workers por intuición. Calcular `8 × workers × instancias`, sumar conexiones de herramientas y otros proyectos de la instancia Aiven compartida, y comparar con la cuota real.
+3. **La configuración del proveedor no está auditada.** Confirmar en Render el comando de arranque, workers, health-check path, política de reinicios, variables y eventos de despliegue; en Cloudflare Pages, branch de producción, build/output, variables de Functions, dominios y reglas. Esta auditoría no accedió ni cambió esos paneles.
+4. **Observabilidad limitada.** Antes de comercializar a escala, definir alertas mínimas para disponibilidad HTTP, tasa de 5xx/429, latencia, agotamiento de pool y errores push. No se introduce un proveedor de pago sin comparar costo y necesidad.
+5. **Notificaciones no equivalen a mensajería garantizada.** Web Push es best-effort y no dispone de cola persistente; WhatsApp al cliente sigue siendo manual. No anunciar recordatorios automáticos.
+6. **No hay cron de negocio versionado.** El keep-alive externo no debe confundirse con un scheduler para citas ni con monitoreo integral.
+
+### Estado
+
+Esta iteración es una auditoría estática/documental. No se hicieron cambios en Render, Cloudflare ni Aiven; no se ejecutaron pruebas contra producción ni se alteró la topología. Quedan pendientes la verificación de configuración privada de proveedores, métricas/alertas, cálculo de conexiones con cuotas reales y pruebas de degradación controladas en entorno aislado.
