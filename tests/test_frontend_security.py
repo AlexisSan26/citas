@@ -327,3 +327,33 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
     assert panel.index('if (app) return manifiesto(env, url, app[1]);') < panel.index("return protegerRespuestaHtml(respuesta);")
     assert "Content-Security-Policy" not in helper
     assert "Strict-Transport-Security" not in helper
+
+
+def test_imagenes_publicas_restringen_host_y_endpoint_propio():
+    raiz = Path(__file__).resolve().parents[1]
+    cita = (raiz / "web" / "js" / "cita.js").read_text(encoding="utf-8")
+    social = (raiz / "functions" / "[slug].js").read_text(encoding="utf-8")
+
+    inicio = cita.index("function _urlImagen")
+    fin = cita.index("function aplicarApariencia", inicio)
+    validador_frontend = cita[inicio:fin]
+    inicio = social.index("function urlImagenNegocio")
+    fin = social.index("async function conVistaPrevia", inicio)
+    validador_social = social[inicio:fin]
+
+    for validador in (validador_frontend, validador_social):
+        assert "new URL(" in validador
+        assert "imagen.origin !==" in validador
+        assert "imagen.protocol !==" in validador
+        assert "imagen.username" in validador
+        assert "imagen.password" in validador
+        assert "imagen.hash" in validador
+        assert "/publico/" in validador
+        assert "(logo|portada)" in validador
+        assert "return null" in validador
+
+    assert 'url.startsWith("https://") ? url : null' not in validador_frontend
+    assert 'imagen.startsWith("/") ? api + imagen : imagen' not in social
+    assert 'urlImagenNegocio(negocio.logo_url, api)' in social
+    assert 'urlImagenNegocio(negocio.portada_url, api)' in social
+    assert '"og:image": imagen ||' in social
