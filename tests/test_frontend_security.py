@@ -169,7 +169,7 @@ def test_superadmin_html_no_conserva_manejadores_inline():
     admin = (raiz / "web" / "admin.html").read_text(encoding="utf-8")
     eventos = (raiz / "web" / "js" / "admin-eventos.js").read_text(encoding="utf-8")
 
-    assert not re.search(r"\\son(?:click|change|input|submit)\\s*=", admin, flags=re.IGNORECASE)
+    assert not re.search(r"\son(?:click|change|input|submit)\s*=", admin, flags=re.IGNORECASE)
     assert 'js/admin-eventos.js' in admin
     assert 'document.addEventListener("click"' in eventos
     assert 'document.addEventListener("submit"' in eventos
