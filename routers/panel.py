@@ -503,6 +503,13 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
                         id_servicio, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Servicio actualizado"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al actualizar servicio")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
         if cursor:
             cursor.close()
@@ -541,6 +548,13 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
              datos.duracion_min, datos.activo))
         conexion.commit()
         return {"mensaje": "Variante creada", "id": cursor.lastrowid}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al crear variante")
+        raise HTTPException(status_code=500, detail="No se pudo crear la variante")
     finally:
         if cursor:
             cursor.close()
@@ -568,6 +582,13 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
              id_variante, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Variante actualizada"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al actualizar variante")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar la variante")
     finally:
         if cursor:
             cursor.close()
@@ -622,6 +643,13 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
              datos.duracion_min, datos.activo))
         conexion.commit()
         return {"mensaje": "Extra creado", "id": cursor.lastrowid}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al crear extra")
+        raise HTTPException(status_code=500, detail="No se pudo crear el extra")
     finally:
         if cursor:
             cursor.close()
@@ -650,6 +678,13 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
              id_extra, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Extra actualizado"}
+    except HTTPException:
+        conexion.rollback()
+        raise
+    except Exception:
+        conexion.rollback()
+        logger.exception("Error al actualizar extra")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar el extra")
     finally:
         if cursor:
             cursor.close()
