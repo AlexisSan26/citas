@@ -59,15 +59,15 @@ def test_alta_repetida_no_deja_nada_a_medias(client, admin, sql):
     assert sql("SELECT id FROM negocios WHERE slug = %s", (nuevo["slug"],), uno=True) is None
 
 
-@pytest.mark.parametrize("cambios", [{"slug": "negocio"}, {"slug": "admin"}, {"slug": "el filo"},
-                                     {"slug": "uñas"}, {"email": "sin-arroba"}, {"password": "123"},
-                                     {"password": "1234567"}])
-
 def test_alta_repetida_no_permite_whatsapp(client, admin):
     n = _crear(client, admin)
     respuesta = client.post("/admin/negocios", json=_alta(whatsapp=n["whatsapp"]), headers=admin)
     assert respuesta.status_code == 409, respuesta.text
 
+
+@pytest.mark.parametrize("cambios", [{"slug": "negocio"}, {"slug": "admin"}, {"slug": "el filo"},
+                                     {"slug": "uñas"}, {"email": "sin-arroba"}, {"password": "123"},
+                                     {"password": "1234567"}])
 def test_alta_con_datos_invalidos(client, admin, cambios):
     assert client.post("/admin/negocios", json=_alta(**cambios), headers=admin).status_code == 422
 
