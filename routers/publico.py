@@ -70,6 +70,10 @@ def _duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: 
         WHERE p.id = %s
           AND p.negocio_id = %s AND s.negocio_id = %s
           AND p.activo = 1 AND s.activo = 1
+          AND (s.padre_id IS NULL OR EXISTS (
+              SELECT 1 FROM servicios sp
+              WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
+          ))
     """
     if bloquear:
         sql += " FOR UPDATE OF p"
@@ -321,6 +325,10 @@ def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: in
         JOIN prestador_servicios ps ON ps.prestador_id = p.id
           AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
         WHERE s.id = %s AND s.negocio_id = %s AND s.activo = 1
+          AND (s.padre_id IS NULL OR EXISTS (
+              SELECT 1 FROM servicios sp
+              WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
+          ))
     """
     if bloquear:
         sql += " FOR UPDATE OF p"
