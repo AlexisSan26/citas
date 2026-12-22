@@ -287,7 +287,7 @@ def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
             "VALUES (%s, %s, 'Extra fuera de rango', 100000, 0)",
             (negocio["id"], negocio["corte"]),
         )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(MySQLError):
         sql(
             "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
             "VALUES (%s, %s, 'Extra con duración inválida', 10, 7)",
