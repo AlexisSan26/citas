@@ -1031,3 +1031,32 @@ No se debe llamar a métodos privados del conector ni cambiar la dependencia par
 ### Estado
 
 Análisis de código fuente de la versión fijada y documentación completados. La reproducción controlada del fallo de reset, la validación de comportamiento bajo deadlock/timeout y el diseño de reconciliación de commits inciertos permanecen pendientes. El bloque de respaldos y recuperación sigue reservado para el final de la auditoría.
+
+
+## 44. Deadlocks y tiempos de espera de bloqueos MySQL
+
+### Hallazgo y tratamiento
+
+MySQL comunica deadlock mediante el código `1213` y lock wait timeout mediante `1205`. Antes de este ajuste, varios manejadores genéricos de operaciones transaccionales convertían ambos casos en HTTP 500, aunque son situaciones de contención que pueden ser temporales.
+
+Se añadió `database.es_error_bloqueo_mysql()` y se actualizó el manejo de excepciones en las rutas transaccionales públicas y del panel:
+
+- Intentar rollback mediante `revertir_transaccion()`.
+- Responder HTTP 503 con `Retry-After: 2` y un mensaje genérico cuando el error sea 1205 o 1213.
+- Mantener el manejo HTTP 500 para otros errores.
+- No reintentar la operación automáticamente. El cliente puede decidir volver a intentar; un error durante commit sigue siendo un caso distinto y potencialmente incierto.
+
+### Orden de bloqueos revisado
+
+Se inspeccionaron los caminos principales:
+- Reservas públicas y del panel: prestador, familia servicio/variantes, después el bloqueo consultivo por cliente cuando aplica y finalmente inserción de cita.
+- Reprogramación: prestador antes de bloquear la cita.
+- Horarios y bloqueos: prestador antes de modificar disponibilidad.
+- Cambios de servicio/variantes/extras: prestadores afectados ordenados por ID antes de bloquear la familia de servicios ordenada por ID.
+- Cancelación y cambio de estado de cita: bloquean la cita y no adquieren posteriormente el bloqueo del prestador, por lo que no se observó un ciclo inverso en esos caminos revisados.
+
+Este análisis estático no demuestra ausencia de deadlocks bajo todas las combinaciones concurrentes.
+
+### Pruebas y limitaciones
+
+Se añadió una prueba unitaria para identificar 1205 y 1213 sin confundir otros errores. Sigue pendiente inducir un deadlock y un lock wait timeout reales en MySQL aislado y probar el rollback y la respuesta HTTP de extremo a extremo. No se usó Aiven ni se hicieron pruebas de estrés contra producción.
