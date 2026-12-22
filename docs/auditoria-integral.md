@@ -157,7 +157,7 @@ Commit `aed218e7099e0e0b56a90e2683e517207ddac095`:
 - La auditoría estática se basa en el código versionado; no se inspeccionaron secretos ni configuración privada de Render, Cloudflare o Aiven.
 - No se ejecutó pytest localmente en esta sesión: no hay conexión al MySQL de pruebas del usuario ni se debe utilizar producción.
 - No se ha probado carga real, restauración de respaldos, accesibilidad con lectores de pantalla ni comportamiento en dispositivos físicos.
-- La aprobación de GitHub Actions debe verificarse por SHA del commit nuevo; una ejecución de un commit anterior no valida esta rama actual.
+- La validación local no sustituye CI. Para los cambios más recientes, GitHub Actions debe verificarse por SHA; el run `51048932949` del commit `a7061465306edace83b147587c1b4350524cc4dc` terminó con éxito, incluidos carga de esquema MySQL y `pytest tests/ -q`.
 
 ## 9. Segunda iteración: integridad multi-tenant y carga de imágenes
 
@@ -168,7 +168,7 @@ Commit `6a8528b`:
 Migración `008_integridad_multi_tenant_citas.sql`:
 - Agrega claves únicas compuestas a prestadores y servicios.
 - Agrega claves foráneas compuestas desde citas para evitar que una cita mezcle negocio A con prestador o servicio de negocio B.
-- Incluye consultas de prevalidación. No se ejecutó en ninguna base del usuario.
+- Incluye consultas de prevalidación. El usuario confirmó que aplicó esta migración manualmente en Aiven.
 
 
 ## Evolución: variantes, extras y cotizaciones
@@ -181,9 +181,7 @@ calcula precio y duración, firma cotizaciones HMAC-SHA256 de hasta 30 minutos y
 a validar los importes en la transacción de reserva. El panel ya dispone de operaciones
 para administrar variantes y extras, y el flujo público permite seleccionarlos.
 
-Pendiente antes de desplegar: aplicar migración 009 manualmente, configurar
-`COTIZACION_SECRET` en Render, completar pruebas manuales en móvil y validar el flujo
-completo en un entorno de staging. No se ha modificado `main` ni Aiven.
+**Verificación de producción comunicada por el usuario (22-dic-2026):** las migraciones 008 y 009 fueron aplicadas manualmente en Aiven, `COTIZACION_SECRET` fue configurada en Render y el despliegue de `main` terminó correctamente. El usuario completó una reserva de prueba y verificó variante, extras, precio, duración, aparición en agenda y bloqueo del horario. Esto acredita el flujo funcional básico, no una prueba de carga ni una auditoría de seguridad de producción.
 
 
 ## 10. Tercera iteración: serialización de cambios de disponibilidad
@@ -249,3 +247,31 @@ pruebas contra Aiven ni se modificó infraestructura.
 pero todavía se debe revisar el ciclo completo de cancelaciones/reprogramaciones y las
 operaciones del panel, además de deadlocks bajo carga concurrente real. La auditoría no
 se considera terminada.
+
+
+## 13. Sexta iteración: concurrencia de cancelación y reprogramación
+
+La revisión del ciclo de vida de las citas analizó los órdenes de bloqueo de reserva,
+cancelación y reprogramación. La cancelación bloquea y actualiza la cita; la reserva y
+reprogramación compiten por el bloqueo del prestador antes de validar disponibilidad.
+No se identificó un ciclo de espera entre cancelación y reprogramación en los caminos
+inspeccionados, aunque la ausencia de deadlocks bajo carga real no queda demostrada.
+
+Se añadieron dos pruebas de integración concurrentes en
+`tests/test_citas_publico.py`:
+
+- `test_concurrencia_cancelacion_y_nueva_reserva_no_duplica_horario`: ejecuta a la vez
+  la cancelación de una cita y una nueva reserva para el mismo horario; verifica que la
+  cita anterior queda cancelada y que no hay más de una cita activa en ese inicio.
+- `test_concurrencia_reprogramacion_y_reserva_destino_solo_una_ocupa_horario`:
+  enfrenta la reprogramación de una cita con una reserva nueva al mismo destino y verifica
+  que solo una operación obtiene éxito y queda una cita activa en el horario.
+
+**Verificación:** el commit `a7061465306edace83b147587c1b4350524cc4dc`
+(`test: cubrir concurrencia de cancelación y reprogramación`) fue validado por GitHub
+Actions, run `51048932949`. Los pasos de instalación, sintaxis JavaScript, carga del
+esquema MySQL y `pytest tests/ -q` finalizaron correctamente.
+
+**Alcance pendiente:** las pruebas cubren intercalados específicos en MySQL de CI; no
+sustituyen pruebas de estrés, fallos de conexión, deadlocks inducidos ni verificación
+con varias instancias de aplicación. La auditoría continúa abierta.
