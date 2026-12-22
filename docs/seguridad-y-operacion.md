@@ -428,3 +428,12 @@ La siguiente implementación debe comenzar en modo report-only, después de comp
 En la rama de auditoría, la portada y el panel ya no dependen de bloques JavaScript inline para configurar WhatsApp, aplicar el tema inicial, registrar el service worker o inicializar Google Identity Services. Estas tareas se trasladaron a archivos JavaScript del mismo origen. El atributo inline `onload` de Google también se retiró.
 
 Persisten atributos inline de evento en las páginas de panel, superadmin y cita, además de estilos inline. Por ello todavía no se debe aplicar una CSP que dependa de eliminar `'unsafe-inline'`. La política permanece pendiente hasta migrar y probar esos handlers. No se cambió ninguna cabecera ni configuración de alojamiento.
+
+
+## Recuento ampliado de eventos inline y controles generados
+
+Una segunda revisión estática detectó 71 atributos de evento entrecomillados en `web/panel.html`, 23 en `web/admin.html` y 9 en `web/cita.html`. El registro anterior indicaba 72 para el panel; existe una discrepancia de una ocurrencia que debe resolverse con un parser HTML antes de fijar una métrica definitiva.
+
+También se localizaron atributos `on*` en plantillas dinámicas de cinco módulos: `admin.js` (4), `cita.js` (7), `agenda.js` (13), `agendar.js` (2) y `servicios.js` (7). El total de 33 es un mínimo de la muestra inspeccionada, no un inventario completo del frontend ni un recuento de controles únicos.
+
+La migración segura requiere listeners delegados y atributos de datos, sin evaluar cadenas como código. Debe conservarse la validación/codificación de parámetros y cubrirse cada flujo con pruebas. No se aplicó CSP ni se cambiaron cabeceras; los atributos inline siguen siendo incompatibles con una política estricta que no permita `unsafe-inline`.
