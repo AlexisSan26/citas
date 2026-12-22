@@ -152,8 +152,17 @@ def _bloquear_limite_cliente(cursor, id_negocio: int, telefono: str) -> str:
     GET_LOCK es de ámbito de conexión (no de transacción), por eso debe liberarse
     explícitamente en el finally del endpoint, incluso después de commit/rollback.
     """
-    huella = hashlib.sha256(telefono.encode("utf-8")).hexdigest()[:32]
-    nombre = f"agenda_cliente:{id_negocio}:{huella}"
+    cursor.execute("SELECT DATABASE() AS esquema")
+    fila_esquema = cursor.fetchone()
+    esquema = fila_esquema["esquema"] if fila_esquema else None
+    if not esquema:
+        raise HTTPException(status_code=503, detail="No se pudo validar el límite de reservas. Inténtalo de nuevo.")
+    huella = hashlib.sha256(
+        f"{esquema}:{id_negocio}:{telefono}".encode("utf-8")
+    ).hexdigest()[:48]
+    # GET_LOCK es global en el servidor MySQL y limita el nombre a 64 caracteres.
+    # El hash incluye esquema + tenant + teléfono y el nombre final mide 63.
+    nombre = f"agenda_cliente:{huella}"
     cursor.execute("SELECT GET_LOCK(%s, 5) AS adquirido", (nombre,))
     fila = cursor.fetchone()
     if not fila or fila["adquirido"] != 1:
