@@ -448,3 +448,14 @@ Se agregaron pruebas estáticas en `tests/test_frontend_security.py`. La CI más
 El inventario ampliado encontró más handlers generados en `admin-catalogo.js`, `admin.js`, `agenda.js`, `agendar.js`, `auth.js`, `bloqueos.js`, `horarios.js`, `prestadores.js`, `recordatorios.js`, `servicios.js` y `telefonos.js`. Se localizaron además asignaciones de propiedades `onload`, `onerror`, `onsubmit` y `oninput` que deben evaluarse separadamente. El escaneo estático de 29 módulos JavaScript no equivale a una validación dinámica exhaustiva.
 
 No se ha activado CSP ni se han modificado cabeceras de seguridad.
+
+
+## Delegación de eventos y preparación CSP
+
+La rama de auditoría ya migró las acciones dinámicas de agenda, bloqueos, horarios, prestadores, recordatorios, servicios y teléfonos a listeners delegados. El despachador `web/js/panel-eventos.js` acepta claves explícitas `data-panel-action`/`data-panel-change`; no evalúa código ni nombres de función recibidos del DOM. Los mensajes de error usan claves de lista permitidas para reintentar.
+
+La revisión estática de los ocho módulos anteriores no encontró atributos `onclick`, `onchange`, `oninput` u `onsubmit` restantes. La selección de día de la cita manual se conecta al listener de `agendar.js`. `apariencia.js` mantiene `img.onload`/`img.onerror` como propiedades asignadas desde JavaScript; no son manejadores inline de HTML.
+
+Se añadieron pruebas de regresión en `tests/test_frontend_security.py`. La ejecución CI `51094981979` fue exitosa antes de estos últimos cambios; no hay una ejecución CI asociada al commit actual. No marcar las pruebas nuevas como aprobadas hasta obtener una ejecución satisfactoria.
+
+Esto no habilita todavía una CSP estricta: quedan por resolver scripts/estilos inline, inventario de recursos externos y conexiones dinámicas. No se cambió ninguna cabecera ni configuración de Cloudflare/Render.
