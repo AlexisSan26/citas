@@ -10,7 +10,7 @@ from google.auth.transport import requests as google_requests
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from database import conectar_bd, cerrar_recursos
+from database import conectar_bd, cerrar_recursos, revertir_transaccion
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -225,10 +225,10 @@ def register_yo_route(app):
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
             return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
         except HTTPException:
-            conexion.rollback()
+            revertir_transaccion(conexion, "auth.py")
             raise
         except Exception as exc:
-            conexion.rollback()
+            revertir_transaccion(conexion, "auth.py")
             logging.getLogger("auth").exception("Error al cambiar contraseña del usuario %s", user.id_usuario)
             raise HTTPException(status_code=500, detail="No se pudo actualizar la contraseña") from exc
         finally:
