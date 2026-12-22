@@ -7,7 +7,7 @@ from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
-from database import conectar_bd, cerrar_recursos
+from database import conectar_bd, cerrar_recursos, revertir_transaccion
 from models import NegocioNuevo
 
 router = APIRouter()
@@ -79,10 +79,10 @@ def registrar(request: Request, datos: Registro):
         conexion.commit()
         return {"access_token": auth._crear_token(negocio, usuario, "dueno", 0), "token_type": "bearer"}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/registro.py")
         raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
     except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/registro.py")
         raise
     finally:
         cerrar_recursos(cursor, conexion)
