@@ -1370,3 +1370,38 @@ No se crea todavía un endpoint de informes ni se activa `Content-Security-Polic
 ### Estado
 
 Requisitos documentados; no se creó endpoint, Worker, tabla, almacenamiento ni regla de Cloudflare. No se activó Report-Only ni enforcement. La próxima tarea técnica segura es inventariar SRI de CDN y preparar un plan de prueba de navegador/preview; la selección del receptor queda bloqueada hasta contar con un destino y una política de retención aprobados.
+
+
+
+## 55. Inventario SRI de dependencias externas
+
+### Recursos versionados aptos para evaluar Subresource Integrity
+
+El HTML actual carga dependencias versionadas desde CDN y todavía no declara atributos `integrity` ni `crossorigin`:
+
+| Recurso | Uso | Página(s) | Decisión |
+|---|---|---|---|
+| Bootstrap CSS 5.3.0 | Estilos del panel y superadmin | `web/panel.html`, `web/admin.html` | Candidato SRI |
+| Bootstrap Icons 1.11.3 CSS | Iconografía | Panel, superadmin y cita pública | Candidato SRI |
+| Coloris CSS 0.25.0 | Selector de color | Panel | Candidato SRI |
+| Coloris UMD 0.25.0 | Selector de color | Panel | Candidato SRI |
+| QRCode.js 1.0.0 | Generación QR | Panel | Candidato SRI |
+
+### Recursos que requieren tratamiento distinto
+
+- Google Identity Services (`accounts.google.com/gsi/client`) es un recurso de proveedor que puede evolucionar; no se fija un hash sin política de versionado y compatibilidad documentada por Google.
+- Google Fonts usa una URL CSS que puede variar por negociación de navegador y contenido servido por Google; SRI directo sobre esa hoja no es una solución estable. Puede evaluarse autoalojar fuentes si se acepta mantenerlas y actualizar licencias/archivos.
+- Los scripts y estilos propios del sitio no necesitan SRI mientras se sirven desde el mismo origen y están bajo el control del despliegue.
+
+### Procedimiento seguro
+
+No se añadieron hashes inventados ni se calculó SRI sobre contenido no descargado/verificado. Antes de editar HTML:
+1. Descargar cada recurso exacto de la versión declarada desde el CDN que usa la página.
+2. Calcular SHA-384 sobre los bytes exactos y verificar que el CDN entregue el mismo contenido para cada URL.
+3. Confirmar que las respuestas CORS permiten SRI cross-origin y añadir `crossorigin="anonymous"` junto a `integrity`.
+4. Ejecutar pruebas de carga real en preview y verificar que no haya bloqueos, redirecciones inesperadas ni cambios silenciosos de contenido.
+5. Automatizar en CI la comprobación de que URL, versión y hash no se desincronicen; actualizar el hash únicamente junto con una actualización deliberada de dependencia.
+
+### Estado
+
+Inventario estático completado. No se añadieron atributos SRI ni se cambiaron URLs CDN, dependencias o páginas. Google GIS y Google Fonts quedan fuera del primer lote. La incorporación de SRI queda pendiente de obtener y verificar los bytes reales y probar preview.
