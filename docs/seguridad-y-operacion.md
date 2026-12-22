@@ -279,3 +279,31 @@ reutilización, cierre por dispositivo y recuperación de cuenta. Tampoco se
 acortó la vigencia actual para evitar invalidar inesperadamente sesiones de
 producción. Diseñar y probar la migración en entorno aislado antes de cualquier
 cambio operativo en Aiven.
+
+
+
+## Rate limiting y abuso de API
+
+SlowAPI aplica un límite general de 300/minuto por IP y límites específicos:
+login/Google 10/minuto; cambio de contraseña 5/minuto; registro Google
+5/día; ficha pública 60/minuto; imágenes/iconos 120/minuto; cotizaciones
+30/minuto; disponibilidad 60/minuto; reservas 10/minuto y 20/día por IP+slug;
+consulta de cita 30/minuto; disponibilidad de reprogramación 60/minuto; y
+cancelación/reprogramación 10/minuto.
+
+La función de IP utiliza `get_remote_address(request)` y deliberadamente no
+acepta `CF-Connecting-IP` mientras no exista una cadena de proxy confiable.
+La reserva tiene además una clave IP+slug para separar contadores por negocio.
+
+**Limitación crítica:** no se configuró un almacenamiento compartido de SlowAPI.
+El almacenamiento predeterminado es memoria local, por lo que los contadores
+son independientes por proceso y se pierden al reiniciar. Los límites diarios
+no equivalen a cuotas globales por tenant y pueden evadirse mediante rotación
+de IP o distribución entre instancias. El registro Google sí tiene un límite
+específico de 5/día por IP; no se encontró una ruta de registro sin límite.
+
+No habilitar Redis ni cambiar la topología sin autorización. Antes de escalar
+a múltiples instancias se debe decidir un backend compartido, cuotas por tenant
+y operación, confianza en proxies, alertas de 429 y monitoreo de saturación.
+Los límites por IP también pueden afectar usuarios legítimos detrás de NAT,
+por lo que no se deben endurecer sin observar tráfico real.
