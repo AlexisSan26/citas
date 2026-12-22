@@ -25,11 +25,19 @@ async function abrirNuevaCita() {
         const [servicios, prestadores] = await Promise.all([api("/panel/servicios"), api("/panel/prestadores")]);
         // Si un servicio principal tiene variantes activas, solo se pueden
         // seleccionar sus variantes; el servicio padre es una categoría.
-        const padresConVariantes = new Set(
-            servicios.filter(s => s.activo && s.padre_id !== null).map(s => s.padre_id)
+        const serviciosActivos = servicios.filter(s => s.activo);
+        const padresActivos = new Set(
+            serviciosActivos.filter(s => s.padre_id === null).map(s => s.id)
         );
-        _srvCita = servicios.filter(s => s.activo &&
-            !(s.padre_id === null && padresConVariantes.has(s.id)));
+        const padresConVariantes = new Set(
+            serviciosActivos
+                .filter(s => s.padre_id !== null && padresActivos.has(s.padre_id))
+                .map(s => s.padre_id)
+        );
+        _srvCita = serviciosActivos.filter(s =>
+            s.padre_id === null
+                ? !padresConVariantes.has(s.id)
+                : padresActivos.has(s.padre_id));
         _prestCita = prestadores.filter(p => p.activo);
     } catch (e) {
         mostrarToast(e.message, true);
