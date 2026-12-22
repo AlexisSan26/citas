@@ -94,8 +94,10 @@ Tablas del esquema y migraciones:
 - `negocios`: tenant, slug, apariencia, estado, vencimiento y plan.
 - `usuarios`: identidad, hash de contraseña, rol, token_version y Google subject.
 - `prestadores`: equipo por negocio.
-- `servicios`: catálogo actual.
-- `prestador_servicios`: relación entre profesionales y servicios.
+- `servicios`: catálogo, servicios principales y variantes jerárquicas.
+- `servicio_extras`: extras configurables por servicio principal.
+- `cita_extras`: snapshot histórico de nombre, precio y duración de cada extra contratado.
+- `prestador_servicios`: relación entre profesionales y servicios/variantes.
 - `horarios`: turnos semanales.
 - `bloqueos`: intervalos excepcionales.
 - `citas`: reserva, estado, token, horario, precio histórico y marca de recordatorio.
@@ -153,7 +155,7 @@ Commit `aed218e7099e0e0b56a90e2683e517207ddac095`:
 
 ## 8. Límites de verificación
 
-- El árbol de 82 archivos se obtuvo directamente de GitHub y no estaba truncado.
+- El árbol de 94 archivos se obtuvo directamente de GitHub y no estaba truncado.
 - La auditoría estática se basa en el código versionado; no se inspeccionaron secretos ni configuración privada de Render, Cloudflare o Aiven.
 - No se ejecutó pytest localmente en esta sesión: no hay conexión al MySQL de pruebas del usuario ni se debe utilizar producción.
 - No se ha probado carga real, restauración de respaldos, accesibilidad con lectores de pantalla ni comportamiento en dispositivos físicos.
@@ -894,7 +896,7 @@ No se hizo cambio de código ni migración en esta iteración.
 
 ### Evidencia inspeccionada en la rama
 
-- El árbol Git recursivo de la rama contiene 82 archivos. No aparecen `render.yaml`, `Dockerfile`, `wrangler.toml` ni un manifiesto de despliegue equivalente. La configuración efectiva de Render y Cloudflare Pages no puede verificarse solo desde el repositorio; debe revisarse en sus paneles, sin modificarla.
+- El árbol Git recursivo de la rama contiene 94 archivos. No aparecen `render.yaml`, `Dockerfile`, `wrangler.toml` ni un manifiesto de despliegue equivalente. La configuración efectiva de Render y Cloudflare Pages no puede verificarse solo desde el repositorio; debe revisarse en sus paneles, sin modificarla.
 - `main.py` expone `GET /`, que devuelve una respuesta estática, y `GET /salud`, que abre una conexión MySQL y ejecuta `SELECT 1`.
 - Por su comportamiento, `/` sirve como comprobación básica de vida del proceso y `/salud` como comprobación de disponibilidad de la dependencia MySQL. `/salud` devuelve 503 ante fallos de conexión y registra la excepción.
 - `database.py` configura un pool de 8 conexiones por proceso, `connection_timeout=10`, reset de sesión y una espera de hasta 8 segundos cuando el pool está agotado. El límite teórico de conexiones de la aplicación es 8 × procesos/instancias; el número real de procesos y la cuota contratada de Aiven no se pueden deducir del código.
