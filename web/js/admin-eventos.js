@@ -46,3 +46,22 @@ document.addEventListener("input", event => {
             break;
     }
 });
+
+
+document.addEventListener("click", event => {
+    const control = event.target.closest("[data-admin-action]");
+    if (!control) return;
+    const id = Number(control.dataset.id);
+    if (!Number.isSafeInteger(id) || id < 1) return;
+
+    switch (control.dataset.adminAction) {
+        case "abrir-catalogo": abrirCatalogo(id); break;
+        case "abrir-vence": abrirVence(id); break;
+        case "abrir-password": abrirPassword(id); break;
+        case "cambiar-activo": cambiarActivo(id); break;
+        case "editar-servicio": editarServicio(id); break;
+        case "editar-prestador": editarPrestador(id); break;
+        case "abrir-horario": abrirHorario(id); break;
+        default: console.warn("Acción dinámica de superadmin no reconocida.");
+    }
+});
