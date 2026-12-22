@@ -347,3 +347,19 @@ def test_no_crea_variante_ni_extra_bajo_servicio_principal_inactivo(client, duen
                (negocio["corte"],), uno=True)["n"] == 0
     assert sql("SELECT COUNT(*) AS n FROM servicio_extras WHERE servicio_id = %s",
                (negocio["corte"],), uno=True)["n"] == 0
+
+
+def test_apariencia_rechaza_whatsapp_de_otro_negocio(client, negocio, dueno, crear_negocio, sql):
+    otro = crear_negocio()
+    whatsapp_ajeno = sql("SELECT whatsapp FROM negocios WHERE id = %s", (otro["id"],), uno=True)["whatsapp"]
+    antes = client.get("/panel/apariencia", headers=dueno["headers"]).json()
+    datos = {k: antes[k] for k in (
+        "nombre", "plantilla", "tema", "color_principal", "color_fondo",
+        "mensaje_bienvenida", "instagram", "direccion"
+    )}
+    datos["whatsapp"] = whatsapp_ajeno
+
+    respuesta = client.put("/panel/apariencia", json=datos, headers=dueno["headers"])
+    assert respuesta.status_code == 409, respuesta.text
+    despues = client.get("/panel/apariencia", headers=dueno["headers"]).json()
+    assert despues["whatsapp"] == antes["whatsapp"]
