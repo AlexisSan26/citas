@@ -150,3 +150,49 @@ def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, due
         cursor.close()
         conexion.close()
         executor.shutdown(wait=True)
+
+
+def test_actualizar_servicio_espera_el_candado_del_prestador(client, negocio, dueno):
+    """Cambiar precio/duración de un servicio espera a que termine la reserva."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        datos = {
+            "nombre": "Corte + barba actualizado",
+            "precio": 250,
+            "duracion_min": 75,
+            "activo": True,
+        }
+
+        def actualizar():
+            iniciado.set()
+            return client.put(
+                f"/panel/servicios/{negocio['combo']}",
+                json=datos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(actualizar)
+        assert iniciado.wait(timeout=2)
+        time.sleep(0.2)
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
