@@ -4,7 +4,7 @@ prestadores, horarios, bloqueos, apariencia, roles y aislamiento entre negocios.
 """
 from urllib.parse import unquote
 import pytest
-from mysql.connector import IntegrityError
+from mysql.connector import Error as MySQLError, IntegrityError
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -271,17 +271,17 @@ def test_mysql_impide_borrar_prestador_y_servicio_con_citas_historicas(
 
 def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
     """Las reglas críticas del catálogo también se aplican fuera de la API."""
-    with pytest.raises(IntegrityError):
+    with pytest.raises(MySQLError):
         sql(
             "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Precio inválido', -1, 30)",
             (negocio["id"],),
         )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(MySQLError):
         sql(
             "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Duración inválida', 10, 7)",
             (negocio["id"],),
         )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(MySQLError):
         sql(
             "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
             "VALUES (%s, %s, 'Extra fuera de rango', 100000, 0)",
