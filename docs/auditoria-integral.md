@@ -1445,3 +1445,18 @@ No se cambió el endpoint ni el esquema de base de datos en esta pasada. La corr
 ### Estado de la revisión
 
 Hallazgo confirmado por lectura estática de ambos extremos. No se ejecutó un alta de prueba en navegador ni se alteró producción. Es un pendiente funcional/legal para resolver antes de abrir el registro autónomo al público general; no bloquea el uso interno de las cuentas ya creadas. La auditoría continúa.
+
+
+## 58. Destino seguro al abrir notificaciones push
+
+### Hallazgo y corrección
+
+El service worker recibía `event.notification.data.url` y lo pasaba directamente a `new URL(..., self.location.origin)`. Esa resolución acepta URLs absolutas de otros orígenes; aunque el backend actual genera únicamente `/negocio`, el consumidor no imponía esa garantía.
+
+Se añadió `destinoNotificacion()` en `web/sw.js`: solo permite rutas del mismo origen con forma `/negocio` o `/negocio/{slug}`, rechaza otros orígenes/esquemas/rutas y usa `/negocio` como fallback. Devuelve solo el pathname, por lo que no conserva query ni fragmento del payload. El clic de la notificación construye la URL final a partir de ese resultado.
+
+### Pruebas y límites
+
+Se añadió `tests/test_service_worker.mjs` para probar rutas válidas, orígenes externos, esquemas peligrosos y rutas fuera del panel. La CI ahora ejecuta esa prueba además de la validación de sintaxis JavaScript. La prueba cubre la función pura de normalización; no simula el ciclo real de notificaciones de Chrome/Safari ni sustituye la prueba en dispositivos.
+
+Estado: cambio en la rama `evolucion-profesional-agenda-ya`; CI del último commit aún debe consultarse. No se modificó el backend push, el esquema de datos, las suscripciones ni producción. Sigue pendiente la prueba manual de instalación y notificaciones en Android/iPhone.
