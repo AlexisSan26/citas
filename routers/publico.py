@@ -21,7 +21,9 @@ from mysql.connector import IntegrityError
 from PIL import Image
 from database import conectar_bd
 from auth import limiter, _ip_cliente
-from models import CitaNueva, Reprogramacion
+from models import CitaNueva, CotizarServicio, Reprogramacion
+from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
+from decimal import Decimal
 from disponibilidad import horas_libres, ahora_mx
 import push
 
@@ -62,15 +64,20 @@ def _duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: 
     sql = """
         SELECT s.duracion_min
         FROM prestadores p
+        JOIN servicios s ON s.id = %s
         JOIN prestador_servicios ps ON ps.prestador_id = p.id
-        JOIN servicios s ON s.id = ps.servicio_id
-        WHERE p.id = %s AND s.id = %s
+          AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
+        WHERE p.id = %s
           AND p.negocio_id = %s AND s.negocio_id = %s
           AND p.activo = 1 AND s.activo = 1
+          AND (s.padre_id IS NULL OR EXISTS (
+              SELECT 1 FROM servicios sp
+              WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
+          ))
     """
     if bloquear:
         sql += " FOR UPDATE OF p"
-    cursor.execute(sql, (prestador_id, servicio_id, id_negocio, id_negocio))
+    cursor.execute(sql, (servicio_id, prestador_id, id_negocio, id_negocio))
     fila = cursor.fetchone()
     if not fila:
         raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
@@ -95,6 +102,9 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
     cita = cursor.fetchone()
     if not cita:
         raise HTTPException(status_code=404, detail="Cita no encontrada")
+    cursor.execute("SELECT nombre, precio, duracion_min FROM cita_extras WHERE negocio_id = %s AND cita_id = %s",
+                   (cita["negocio_id"], cita["id"]))
+    cita["extras"] = [{**e, "precio": float(e["precio"])} for e in cursor.fetchall()]
     return cita
 
 
@@ -145,6 +155,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
         "prestador": cita['prestador'],
         "servicio": cita['servicio'],
         "precio": float(cita['precio']),
+        "extras": cita.get("extras", []),
         "cliente_nombre": cita['cliente_nombre'],
         "fecha": cita['fecha'].isoformat(),
         "hora_inicio": _hhmm(cita['hora_inicio']),
@@ -177,9 +188,30 @@ def info_negocio(request: Request, slug: str):
         """, (negocio['id'],))
         info = cursor.fetchone()
 
-        cursor.execute("SELECT id, nombre, precio, duracion_min FROM servicios "
+        cursor.execute("SELECT id, padre_id, nombre, precio, duracion_min FROM servicios "
                        "WHERE negocio_id = %s AND activo = 1 ORDER BY nombre", (negocio['id'],))
-        servicios = [{**s, "precio": float(s['precio'])} for s in cursor.fetchall()]
+        filas_servicios = cursor.fetchall()
+        cursor.execute("SELECT id, servicio_id, nombre, precio, duracion_min FROM servicio_extras "
+                       "WHERE negocio_id = %s AND activo = 1 ORDER BY orden, nombre", (negocio['id'],))
+        extras_por_servicio = {}
+        for extra in cursor.fetchall():
+            extras_por_servicio.setdefault(extra["servicio_id"], []).append(
+                {**extra, "precio": float(extra["precio"])})
+        servicios_por_padre = {}
+        for fila in filas_servicios:
+            if fila["padre_id"] is not None:
+                servicios_por_padre.setdefault(fila["padre_id"], []).append(
+                    {**fila, "precio": float(fila["precio"]), "variantes": [], "extras": []})
+        servicios = []
+        for fila in filas_servicios:
+            if fila["padre_id"] is None:
+                variantes = servicios_por_padre.get(fila["id"], [])
+                servicios.append({
+                    **fila, "precio": float(fila["precio"]),
+                    "variantes": variantes,
+                    "extras": extras_por_servicio.get(fila["id"], []),
+                    "desde": min((v["precio"] for v in variantes), default=float(fila["precio"])),
+                })
 
         cursor.execute("SELECT id, nombre FROM prestadores WHERE negocio_id = %s AND activo = 1 ORDER BY nombre",
                        (negocio['id'],))
@@ -281,15 +313,115 @@ def ver_icono(request: Request, slug: str, lado: Literal["192", "512"], maskable
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
-@router.get("/publico/{slug}/horas_libres")
-@limiter.limit("60/minute")
-def ver_horas_libres(request: Request, slug: str, prestador_id: int, servicio_id: int, fecha: date):
+
+def _detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
+                     extras_ids: list[int] | None = None, bloquear: bool = False) -> dict:
+    """Valida servicio/variante y extras del mismo negocio; calcula precio y duración en servidor."""
+    extras_ids = sorted(set(extras_ids or []))
+    sql = """
+        SELECT s.id, s.negocio_id, s.padre_id, s.nombre, s.precio, s.duracion_min
+        FROM servicios s
+        JOIN prestadores p ON p.id = %s AND p.negocio_id = s.negocio_id AND p.activo = 1
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id
+          AND ps.servicio_id IN (s.id, COALESCE(s.padre_id, s.id))
+        WHERE s.id = %s AND s.negocio_id = %s AND s.activo = 1
+          AND (s.padre_id IS NULL OR EXISTS (
+              SELECT 1 FROM servicios sp
+              WHERE sp.id = s.padre_id AND sp.negocio_id = s.negocio_id AND sp.activo = 1
+          ))
+    """
+    if bloquear:
+        sql += " FOR UPDATE OF p"
+    cursor.execute(sql, (prestador_id, servicio_id, id_negocio))
+    servicio = cursor.fetchone()
+    if not servicio:
+        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+
+    raiz_id = int(servicio["padre_id"] or servicio["id"])
+    if servicio["padre_id"] is None:
+        cursor.execute("SELECT 1 FROM servicios WHERE negocio_id = %s AND padre_id = %s AND activo = 1 LIMIT 1",
+                       (id_negocio, servicio_id))
+        if cursor.fetchone():
+            raise HTTPException(status_code=422, detail="Elige una variante de este servicio")
+
+    extras = []
+    if extras_ids:
+        placeholders = ",".join(["%s"] * len(extras_ids))
+        cursor.execute(
+            f"SELECT id, nombre, precio, duracion_min FROM servicio_extras "
+            f"WHERE negocio_id = %s AND servicio_id = %s AND activo = 1 AND id IN ({placeholders}) "
+            "ORDER BY id",
+            [id_negocio, raiz_id, *extras_ids]
+        )
+        extras = cursor.fetchall()
+        if len(extras) != len(extras_ids):
+            raise HTTPException(status_code=422, detail="Uno o más extras ya no están disponibles")
+
+    precio_base = Decimal(str(servicio["precio"]))
+    duracion_base = int(servicio["duracion_min"])
+    precio_total = precio_base + sum((Decimal(str(e["precio"])) for e in extras), Decimal("0"))
+    duracion_total = duracion_base + sum(int(e["duracion_min"]) for e in extras)
+    if duracion_total > 960:
+        raise HTTPException(status_code=422, detail="La duración total supera el máximo permitido")
+    return {
+        "servicio_id": int(servicio["id"]),
+        "raiz_id": raiz_id,
+        "precio_base": f"{precio_base:.2f}",
+        "duracion_base": duracion_base,
+        "precio_total": f"{precio_total:.2f}",
+        "duracion_min": duracion_total,
+        "extras": [{"id": int(e["id"]), "nombre": e["nombre"],
+                    "precio": f"{Decimal(str(e['precio'])):.2f}",
+                    "duracion_min": int(e["duracion_min"])} for e in extras],
+    }
+
+
+@router.post("/publico/{slug}/cotizar")
+@limiter.limit("30/minute")
+def cotizar_servicio(request: Request, slug: str, datos: CotizarServicio):
     conexion = conectar_bd()
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
         negocio = _negocio_activo(cursor, slug)
-        duracion = _duracion_servicio(cursor, negocio['id'], prestador_id, servicio_id)
+        paquete = _detalle_paquete(cursor, negocio["id"], datos.prestador_id,
+                                   datos.servicio_id, datos.extras_ids)
+        payload = {"negocio_id": int(negocio["id"]), "prestador_id": int(datos.prestador_id), **paquete}
+        try:
+            token = crear_cotizacion(payload)
+        except CotizacionInvalida:
+            raise HTTPException(status_code=503, detail="Las cotizaciones seguras no están configuradas")
+        return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
+                "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/publico/{slug}/horas_libres")
+@limiter.limit("60/minute")
+def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date,
+                     servicio_id: int | None = None, cotizacion: str | None = None):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        negocio = _negocio_activo(cursor, slug)
+        if cotizacion:
+            try:
+                datos_cotizacion = leer_cotizacion(cotizacion)
+            except CotizacionInvalida:
+                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
+            if (datos_cotizacion.get("negocio_id") != int(negocio["id"])
+                    or datos_cotizacion.get("prestador_id") != prestador_id
+                    or (servicio_id is not None and datos_cotizacion.get("servicio_id") != servicio_id)):
+                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta selección")
+            duracion = int(datos_cotizacion["duracion_min"])
+        else:
+            if servicio_id is None:
+                raise HTTPException(status_code=422, detail="Selecciona un servicio")
+            duracion = _duracion_servicio(cursor, negocio['id'], prestador_id, servicio_id)
         ocupadas = []
         horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas)
         return {
@@ -329,8 +461,30 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         negocio = _negocio_activo(cursor, slug)
         if _telefono_bloqueado_en_negocio(cursor, negocio['id'], datos.cliente_telefono):
             raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
-        duracion = _duracion_servicio(cursor, negocio['id'], datos.prestador_id, datos.servicio_id,
-                                      bloquear=True)
+        extras = []
+        if datos.cotizacion_token:
+            try:
+                cotizacion = leer_cotizacion(datos.cotizacion_token)
+            except CotizacionInvalida:
+                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
+            if (cotizacion.get("negocio_id") != int(negocio["id"])
+                    or cotizacion.get("prestador_id") != datos.prestador_id
+                    or cotizacion.get("servicio_id") != datos.servicio_id):
+                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
+            paquete = _detalle_paquete(cursor, negocio["id"], datos.prestador_id,
+                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
+                                       bloquear=True)
+            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
+                if paquete[campo] != cotizacion.get(campo):
+                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+            extras = paquete["extras"]
+            duracion = paquete["duracion_min"]
+            precio_total = paquete["precio_total"]
+        else:
+            paquete = _detalle_paquete(cursor, negocio["id"], datos.prestador_id,
+                                       datos.servicio_id, bloquear=True)
+            duracion = paquete["duracion_min"]
+            precio_total = paquete["precio_total"]
         _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
@@ -341,9 +495,16 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, (SELECT precio FROM servicios WHERE id = %s))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (negocio['id'], datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token, datos.servicio_id))
+              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), token, precio_total))
+        id_cita = cursor.lastrowid
+        for extra in extras:
+            cursor.execute("""
+                INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (negocio["id"], id_cita, extra["id"], extra["nombre"],
+                  extra["precio"], extra["duracion_min"]))
 
         cita = _cita_por_token(cursor, token)
         conexion.commit()

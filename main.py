@@ -68,15 +68,20 @@ def inicio():
 
 @app.get("/salud")
 def salud():
-    """Comprueba que la conexión con la base de datos funciona."""
+    """Health check de API y conectividad MySQL sin exponer métricas comerciales."""
+    conn = None
+    cursor = None
     try:
         conn = conectar_bd()
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM negocios")
-        total = cursor.fetchone()[0]
-        cursor.close()
-        conn.close()
-        return {"estado": "ok", "negocios": total}
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+        return {"estado": "ok"}
     except Exception:
         logging.getLogger("salud").exception("Fallo al consultar la base de datos")
-        raise HTTPException(status_code=500, detail="Error de base de datos")
+        raise HTTPException(status_code=503, detail="Servicio temporalmente no disponible")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()

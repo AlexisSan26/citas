@@ -279,3 +279,54 @@ def test_cambiar_password_exige_minimo_8_caracteres(client, dueno):
     r = client.put("/yo/password", json={"password_actual": "cualquiera", "password_nueva": "1234567"},
                    headers=dueno["headers"])
     assert r.status_code == 422
+
+def test_panel_crea_variante_extra_y_agenda_con_cotizacion(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    h = dueno["headers"]
+    variante = client.post(f"/panel/servicios/{negocio['corte']}/variantes", headers=h, json={
+        "nombre": "Corte premium", "precio": 250, "duracion_min": 45, "activo": True})
+    assert variante.status_code == 200, variante.text
+    variante_id = variante.json()["id"]
+
+    extra = client.post(f"/panel/servicios/{negocio['corte']}/extras", headers=h, json={
+        "nombre": "Diseño de ceja", "precio": 40, "duracion_min": 10, "activo": True})
+    assert extra.status_code == 200, extra.text
+    extra_id = extra.json()["id"]
+
+    catalogo = client.get("/panel/servicios", headers=h).json()
+    assert any(s["id"] == variante_id and s["padre_id"] == negocio["corte"] for s in catalogo)
+    extras = client.get("/panel/servicios/extras", headers=h).json()
+    assert any(e["id"] == extra_id and e["servicio_id"] == negocio["corte"] for e in extras)
+
+    cotizada = client.post("/panel/cotizar", headers=h, json={
+        "prestador_id": negocio["luis"], "servicio_id": variante_id, "extras_ids": [extra_id]})
+    assert cotizada.status_code == 200, cotizada.text
+    assert cotizada.json()["precio"] == 290.0
+    assert cotizada.json()["duracion_min"] == 55
+
+    reserva = client.post("/panel/citas", headers=h, json={
+        "prestador_id": negocio["luis"], "servicio_id": variante_id,
+        "cotizacion_token": cotizada.json()["cotizacion_token"],
+        "fecha": fecha_futura, "hora": "10:00", "cliente_nombre": "Cliente del panel"})
+    assert reserva.status_code == 200, reserva.text
+    cita = sql("SELECT id, precio, hora_fin FROM citas WHERE id = %s",
+               (reserva.json()["id"],), uno=True)
+    assert float(cita["precio"]) == 290.0
+    assert str(cita["hora_fin"]) == "10:55:00"
+    assert sql("SELECT nombre FROM cita_extras WHERE cita_id = %s", (cita["id"],), uno=True)["nombre"] == "Diseño de ceja"
+    agenda = client.get("/panel/agenda", params={"fecha": fecha_futura}, headers=h)
+    assert agenda.status_code == 200, agenda.text
+    cita_panel = next(c for c in agenda.json() if c["id"] == reserva.json()["id"])
+    assert [e["nombre"] for e in cita_panel["extras"]] == ["Diseño de ceja"]
+
+
+def test_cotizacion_no_acepta_extra_de_otro_negocio(client, negocio, crear_negocio, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    otro = crear_negocio()
+    extra_id = sql(
+        "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Extra ajeno', 30, 10)",
+        (otro["id"], otro["corte"]))
+    r = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [extra_id]})
+    assert r.status_code == 422

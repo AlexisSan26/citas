@@ -72,6 +72,40 @@ def _test_schema_listo():
         cur.execute(f"SHOW FULL TABLES FROM `{SOURCE_SCHEMA}` WHERE Table_type = 'BASE TABLE'")
         for tabla, _tipo in cur.fetchall():
             cur.execute(f"CREATE TABLE `{TEST_SCHEMA}`.`{tabla}` LIKE `{SOURCE_SCHEMA}`.`{tabla}`")
+
+        # MySQL CREATE TABLE ... LIKE no copia las claves foráneas. Reponer
+        # explícitamente las dos FK compuestas de la migración 008 en el schema
+        # aislado para que las pruebas validen la integridad multi-tenant real.
+        cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.citas
+              ADD CONSTRAINT fk_test_citas_negocio_prestador
+                FOREIGN KEY (negocio_id, prestador_id)
+                REFERENCES `{TEST_SCHEMA}`.prestadores (negocio_id, id),
+              ADD CONSTRAINT fk_test_citas_negocio_servicio
+                FOREIGN KEY (negocio_id, servicio_id)
+                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
+        """)
+        cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.servicios
+              ADD CONSTRAINT fk_test_servicios_padre
+                FOREIGN KEY (negocio_id, padre_id)
+                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
+        """)
+        cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.servicio_extras
+              ADD CONSTRAINT fk_test_extras_servicio
+                FOREIGN KEY (negocio_id, servicio_id)
+                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
+        """)
+        cur.execute(f"""
+            ALTER TABLE `{TEST_SCHEMA}`.cita_extras
+              ADD CONSTRAINT fk_test_cita_extras_cita
+                FOREIGN KEY (negocio_id, cita_id)
+                REFERENCES `{TEST_SCHEMA}`.citas (negocio_id, id),
+              ADD CONSTRAINT fk_test_cita_extras_extra
+                FOREIGN KEY (negocio_id, extra_id)
+                REFERENCES `{TEST_SCHEMA}`.servicio_extras (negocio_id, id)
+        """)
         conn.commit()
     finally:
         cur.close()

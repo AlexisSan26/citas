@@ -5,20 +5,24 @@ nunca ve ni toca datos de otro negocio, aunque adivine ids.
 import os
 import logging
 import secrets
+import io
 from urllib.parse import quote
 from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd
 from auth import get_current_user
-from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, RangoHorario,
-                    BloqueoNuevo, Apariencia, CitaPanel, Reprogramacion,
-                    SuscripcionPush, EndpointPush, TelefonoBloqueado)
+from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
+                    ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
+                    Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import _hhmm, _duracion_servicio, _duracion_cita, _ya_empezo, NO_DISPONIBLE
+from routers.publico import (_hhmm, _duracion_servicio, _duracion_cita, _ya_empezo,
+                             _detalle_paquete, NO_DISPONIBLE)
+from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel")
@@ -58,6 +62,28 @@ def _a_minutos(hhmm: str) -> int:
     return int(h) * 60 + int(m)
 
 
+def _adjuntar_extras(cursor, id_negocio: int, citas: list[dict]) -> list[dict]:
+    """Carga en una sola consulta los extras históricos de las citas del panel."""
+    ids = [int(c["id"]) for c in citas]
+    if not ids:
+        return citas
+    placeholders = ",".join(["%s"] * len(ids))
+    cursor.execute(
+        f"SELECT cita_id, nombre, precio, duracion_min FROM cita_extras "
+        f"WHERE negocio_id = %s AND cita_id IN ({placeholders}) ORDER BY id",
+        [id_negocio, *ids]
+    )
+    por_cita = {}
+    for extra in cursor.fetchall():
+        por_cita.setdefault(extra["cita_id"], []).append({
+            "nombre": extra["nombre"], "precio": float(extra["precio"]),
+            "duracion_min": int(extra["duracion_min"]),
+        })
+    for cita in citas:
+        cita["extras"] = por_cita.get(cita["id"], [])
+    return citas
+
+
 def _fila_cita(c: dict) -> dict:
     return {
         "id": c['id'],
@@ -72,6 +98,7 @@ def _fila_cita(c: dict) -> dict:
         "prestador": c['prestador'],
         "servicio": c['servicio'],
         "precio": float(c['precio']),
+        "extras": c.get("extras", []),
         "recordatorio_enviado": bool(c['recordatorio_enviado']),
         "token": c['token'],
     }
@@ -111,7 +138,8 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
             sql += " AND c.prestador_id = %s"
             params.append(prestador_id)
         cursor.execute(sql + " ORDER BY c.fecha, c.hora_inicio, p.nombre", params)
-        return [_fila_cita(c) for c in cursor.fetchall()]
+        citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
+        return [_fila_cita(c) for c in citas]
     finally:
         if cursor:
             cursor.close()
@@ -180,6 +208,29 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
         conexion.close()
 
 
+
+
+@router.post("/cotizar")
+def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                   datos.servicio_id, datos.extras_ids)
+        payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id), **paquete}
+        try:
+            token = crear_cotizacion(payload)
+        except CotizacionInvalida:
+            raise HTTPException(status_code=503, detail="Las cotizaciones seguras no están configuradas")
+        return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
+                "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
 @router.post("/citas")
 def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_user)):
     _require_dueno(user)
@@ -188,8 +239,27 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        duracion = _duracion_servicio(cursor, user.id_negocio, datos.prestador_id, datos.servicio_id,
-                                      bloquear=True)
+        extras = []
+        if datos.cotizacion_token:
+            try:
+                cotizacion = leer_cotizacion(datos.cotizacion_token)
+            except CotizacionInvalida:
+                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
+            if (cotizacion.get("negocio_id") != int(user.id_negocio)
+                    or cotizacion.get("prestador_id") != datos.prestador_id
+                    or cotizacion.get("servicio_id") != datos.servicio_id):
+                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
+            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
+                                       bloquear=True)
+            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
+                if paquete[campo] != cotizacion.get(campo):
+                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+        else:
+            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                       datos.servicio_id, bloquear=True)
+        extras = paquete["extras"]
+        duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
                                           antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
@@ -198,11 +268,17 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, (SELECT precio FROM servicios WHERE id = %s))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
               datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16),
-              datos.servicio_id))
+              paquete["precio_total"]))
         id_cita = cursor.lastrowid
+        for extra in extras:
+            cursor.execute("""
+                INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (user.id_negocio, id_cita, extra["id"], extra["nombre"],
+                  extra["precio"], extra["duracion_min"]))
         conexion.commit()
         return {"mensaje": "Cita agendada", "id": id_cita}
     except IntegrityError:
@@ -325,7 +401,7 @@ def listar_servicios(user: TokenData = Depends(get_current_user)):
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id, nombre, precio, duracion_min, activo FROM servicios "
+        cursor.execute("SELECT id, padre_id, nombre, precio, duracion_min, activo FROM servicios "
                        "WHERE negocio_id = %s ORDER BY activo DESC, nombre", (user.id_negocio,))
         return [{**s, "precio": float(s['precio']), "activo": bool(s['activo'])} for s in cursor.fetchall()]
     finally:
@@ -374,6 +450,123 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
             cursor.close()
         conexion.close()
 
+
+
+
+@router.post("/servicios/{id_servicio}/variantes")
+def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
+                            user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+                       (id_servicio, user.id_negocio))
+        padre = cursor.fetchone()
+        if not padre or padre["padre_id"] is not None:
+            raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        cursor.execute(
+            "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min, activo) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (user.id_negocio, id_servicio, datos.nombre.strip(), datos.precio,
+             datos.duracion_min, datos.activo))
+        conexion.commit()
+        return {"mensaje": "Variante creada", "id": cursor.lastrowid}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/servicios/variantes/{id_variante}")
+def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
+                                  user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
+            "WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
+            (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
+             id_variante, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Variante no encontrada")
+        conexion.commit()
+        return {"mensaje": "Variante actualizada"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.get("/servicios/extras")
+def listar_extras_servicios(user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT id, servicio_id, nombre, precio, duracion_min, activo, orden "
+            "FROM servicio_extras WHERE negocio_id = %s ORDER BY servicio_id, orden, nombre",
+            (user.id_negocio,))
+        return [{**e, "precio": float(e["precio"]), "activo": bool(e["activo"])} for e in cursor.fetchall()]
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.post("/servicios/{id_servicio}/extras")
+def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
+                         user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+                       (id_servicio, user.id_negocio))
+        servicio = cursor.fetchone()
+        if not servicio or servicio["padre_id"] is not None:
+            raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        cursor.execute(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min, activo) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (user.id_negocio, id_servicio, datos.nombre.strip(), datos.precio,
+             datos.duracion_min, datos.activo))
+        conexion.commit()
+        return {"mensaje": "Extra creado", "id": cursor.lastrowid}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
+
+
+@router.put("/servicios/extras/{id_extra}")
+def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
+                               user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "UPDATE servicio_extras SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
+            "WHERE id = %s AND negocio_id = %s",
+            (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
+             id_extra, user.id_negocio))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Extra no encontrado")
+        conexion.commit()
+        return {"mensaje": "Extra actualizado"}
+    finally:
+        if cursor:
+            cursor.close()
+        conexion.close()
 
 # ─── Prestadores ──────────────────────────────────────────────────────────────
 @router.get("/prestadores")
@@ -715,11 +908,13 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
 
 
 # ─── Logo y portada ───────────────────────────────────────────────────────────
-MAX_IMAGEN = 1024 * 1024   # 1 MB (el navegador ya la manda reducida)
+MAX_IMAGEN = 1024 * 1024
+MAX_LADO_IMAGEN = 4096
+MAX_PIXELES_IMAGEN = 16_000_000
 
 
 def _tipo_mime(datos: bytes) -> str | None:
-    """Se revisa el contenido real, no el nombre del archivo. SVG no se acepta."""
+    """Identifica el formato declarado por la firma binaria; SVG no se acepta."""
     if datos.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if datos.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -727,6 +922,44 @@ def _tipo_mime(datos: bytes) -> str | None:
     if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
         return "image/webp"
     return None
+
+
+def _normalizar_imagen(datos: bytes, mime_declarado: str) -> tuple[bytes, str]:
+    """Decodifica y vuelve a codificar la imagen para descartar archivos falsos,
+    metadatos y contenido adicional. Impone límites antes de cargar todos los píxeles."""
+    formatos = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+    formato_esperado = formatos.get(mime_declarado)
+    try:
+        with Image.open(io.BytesIO(datos)) as original:
+            if original.format != formato_esperado:
+                raise ValueError("El formato de la imagen no coincide con su contenido")
+            if getattr(original, "n_frames", 1) != 1:
+                raise ValueError("No se aceptan imágenes animadas")
+            ancho, alto = original.size
+            if (ancho < 1 or alto < 1 or ancho > MAX_LADO_IMAGEN or alto > MAX_LADO_IMAGEN
+                    or ancho * alto > MAX_PIXELES_IMAGEN):
+                raise ValueError("La imagen supera las dimensiones permitidas")
+            original.load()
+            imagen = ImageOps.exif_transpose(original)
+            if formato_esperado == "JPEG":
+                imagen = imagen.convert("RGB")
+            elif formato_esperado == "PNG" and imagen.mode not in ("1", "L", "LA", "P", "RGB", "RGBA"):
+                imagen = imagen.convert("RGBA")
+            elif formato_esperado == "WEBP" and imagen.mode not in ("RGB", "RGBA"):
+                imagen = imagen.convert("RGBA")
+            salida = io.BytesIO()
+            if formato_esperado == "JPEG":
+                imagen.save(salida, format="JPEG", quality=90, optimize=True)
+            elif formato_esperado == "PNG":
+                imagen.save(salida, format="PNG", optimize=True)
+            else:
+                imagen.save(salida, format="WEBP", quality=90, method=4)
+            normalizada = salida.getvalue()
+            if not normalizada or len(normalizada) > MAX_IMAGEN:
+                raise ValueError("La imagen procesada supera el tamaño permitido")
+            return normalizada, mime_declarado
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("El archivo no contiene una imagen válida") from exc
 
 
 @router.put("/imagen/{tipo}")
@@ -739,6 +972,10 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
     mime = _tipo_mime(datos)
     if not mime:
         raise HTTPException(status_code=400, detail="Solo se aceptan imágenes JPG, PNG o WEBP")
+    try:
+        datos, mime = _normalizar_imagen(datos, mime)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     conexion = conectar_bd()
     cursor = None
     try:
@@ -746,9 +983,7 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         cursor.execute("REPLACE INTO imagenes (negocio_id, tipo, mime, datos) VALUES (%s, %s, %s, %s)",
                        (user.id_negocio, tipo, mime, datos))
         cursor.execute("SELECT slug FROM negocios WHERE id = %s", (user.id_negocio,))
-        # ?v= cambia en cada subida para que el navegador no muestre la imagen vieja
         url = f"/publico/{cursor.fetchone()['slug']}/imagen/{tipo}?v={secrets.token_hex(4)}"
-        # `tipo` solo puede ser "logo" o "portada" (lo valida FastAPI)
         cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}

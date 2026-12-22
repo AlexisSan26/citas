@@ -7,6 +7,7 @@ const _mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 function htmlResumen(c) {
     const filas = [
         ["Servicio", c.servicio],
+        ...(c.extras || []).map(e => [`Extra: ${e.nombre}`, _dinero(e.precio)]),
         ["Con", c.prestador],
         ["Día", _mayuscula(fechaLarga(c.fecha))],
         ["Hora", c.hora_fin ? `${hora12(c.hora_inicio)} – ${hora12(c.hora_fin)}` : hora12(c.hora_inicio)],
@@ -19,11 +20,15 @@ function htmlResumen(c) {
 
 // ───────── Paso 5: datos ─────────
 function prepararDatos() {
-    const servicio = _negocio.servicios.find(s => s.id === _sel.servicio);
+    const catalogo = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])];
+    const servicio = catalogo.find(s => s.id === _sel.servicio);
+    const raiz = _negocio.servicios.find(s => s.id === _sel.servicioRaiz);
+    const extras = (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
-        servicio: servicio.nombre, prestador: prestador.nombre, fecha: _sel.fecha,
-        hora_inicio: _sel.hora, precio: servicio.precio, duracion_min: servicio.duracion_min,
+        servicio: servicio.nombre, extras, prestador: prestador.nombre, fecha: _sel.fecha,
+        hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,
+        duracion_min: _sel.duracionTotal ?? servicio.duracion_min,
     });
     const aviso = $("resumen-aviso"); if (aviso) aviso.textContent = "Revisa el servicio, la fecha y la hora antes de confirmar.";
     $("msg-error").textContent = "";
@@ -66,6 +71,7 @@ async function confirmar() {
     try {
         const cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", {
             prestador_id: _sel.prestador, servicio_id: _sel.servicio,
+            cotizacion_token: _sel.cotizacionToken,
             fecha: _sel.fecha, hora: _sel.hora,
             cliente_nombre: nombre, cliente_telefono: telefono,
             campo_extra: $("cli-extra").value,

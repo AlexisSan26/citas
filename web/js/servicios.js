@@ -1,11 +1,12 @@
 // Pantalla de servicios: lista, alta, edición y activar/desactivar.
 let _servicios = [];
+let _extras = [];
 
 async function cargarServicios() {
     const lista = document.getElementById("servicios-lista");
     lista.innerHTML = '<div class="vacio">Cargando…</div>';
     try {
-        _servicios = await api("/panel/servicios");
+        [_servicios, _extras] = await Promise.all([api("/panel/servicios"), api("/panel/servicios/extras")]);
         lista.innerHTML = _htmlServicios();
     } catch (e) {
         lista.innerHTML = htmlEstadoError(e.message, "cargarServicios()");
@@ -13,21 +14,118 @@ async function cargarServicios() {
 }
 
 function _htmlServicios() {
-    if (!_servicios.length) return '<div class="vacio">Aún no tienes servicios. Agrega el primero con el botón de arriba.</div>';
-    return _servicios.map(s => `
+    const principales = _servicios.filter(s => !s.padre_id);
+    if (!principales.length) return '<div class="vacio">Aún no tienes servicios. Agrega el primero con el botón de arriba.</div>';
+    return principales.map(s => {
+        const variantes = _servicios.filter(v => v.padre_id === s.id);
+        const extras = _extras.filter(e => e.servicio_id === s.id);
+        const precio = variantes.length
+            ? `Desde ${dinero(Math.min(...variantes.map(v => v.precio)))}`
+            : dinero(s.precio);
+        const detalle = variantes.length
+            ? variantes.map(v => `
+                <div class="tarjeta-fila">
+                    <div><strong>${esc(v.nombre)}</strong><div class="tarjeta-detalle">${dinero(v.precio)} · ${v.duracion_min} min ${v.activo ? "" : "· Inactiva"}</div></div>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="abrirFormVariante(${s.id}, ${v.id})">Editar</button>
+                </div>`).join("")
+            : `<div class="tarjeta-detalle">${s.duracion_min} min</div>`;
+        const listaExtras = extras.map(e => `
+            <div class="tarjeta-fila">
+                <div><strong>${esc(e.nombre)}</strong><div class="tarjeta-detalle">+${dinero(e.precio)} · +${e.duracion_min} min ${e.activo ? "" : "· Inactivo"}</div></div>
+                <button class="btn btn-outline-secondary btn-sm" onclick="abrirFormExtra(${s.id}, ${e.id})">Editar</button>
+            </div>`).join("");
+        return `
         <div class="tarjeta ${s.activo ? "" : "inactiva"}">
             <div class="tarjeta-fila">
-                <div>
-                    <div class="tarjeta-titulo">${esc(s.nombre)}</div>
-                    <div class="tarjeta-detalle">${dinero(s.precio)} · ${s.duracion_min} min</div>
-                </div>
-                ${s.activo ? "" : '<span class="chip">Inactivo</span>'}
-            </div>
-            <div class="acciones">
+                <div><div class="tarjeta-titulo">${esc(s.nombre)}</div><div class="tarjeta-detalle">${precio} ${s.activo ? "" : "· Inactivo"}</div></div>
                 <button class="btn btn-outline-dark btn-sm" onclick="abrirFormServicio(${s.id})">Editar</button>
+            </div>
+            ${variantes.length ? `<div class="mt-2"><strong class="small">Variantes</strong>${detalle}</div>` : detalle}
+            ${extras.length ? `<div class="mt-2"><strong class="small">Extras</strong>${listaExtras}</div>` : ""}
+            <div class="acciones mt-2">
+                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormVariante(${s.id})">+ Variante</button>
+                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormExtra(${s.id})">+ Extra</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="alternarServicio(${s.id})">${s.activo ? "Desactivar" : "Activar"}</button>
             </div>
-        </div>`).join("");
+        </div>`;
+    }).join("");
+}
+
+
+function abrirFormVariante(servicioId, varianteId = null) {
+    const v = varianteId ? _servicios.find(x => x.id === varianteId) : null;
+    document.getElementById("var-servicio-id").value = servicioId;
+    document.getElementById("var-id").value = v ? v.id : "";
+    document.getElementById("var-nombre").value = v ? v.nombre : "";
+    document.getElementById("var-precio").value = v ? v.precio : "";
+    document.getElementById("var-duracion").value = v ? v.duracion_min : 30;
+    document.getElementById("var-activo").checked = v ? v.activo : true;
+    document.getElementById("var-msg").textContent = "";
+    document.getElementById("var-titulo").textContent = v ? "Editar variante" : "Nueva variante";
+    abrirModal("modal-variante");
+}
+
+async function guardarVariante() {
+    const servicioId = document.getElementById("var-servicio-id").value;
+    const id = document.getElementById("var-id").value;
+    const datos = {
+        nombre: document.getElementById("var-nombre").value.trim(),
+        precio: Number(document.getElementById("var-precio").value),
+        duracion_min: Number(document.getElementById("var-duracion").value),
+        activo: document.getElementById("var-activo").checked,
+    };
+    const msg = document.getElementById("var-msg");
+    if (!datos.nombre || !Number.isFinite(datos.precio) || datos.precio < 0 ||
+        !Number.isInteger(datos.duracion_min) || datos.duracion_min < 5 ||
+        datos.duracion_min > 480 || datos.duracion_min % 5) {
+        msg.textContent = "Revisa el nombre, precio y duración (de 5 a 480 minutos, de 5 en 5).";
+        return;
+    }
+    try {
+        if (id) await api(`/panel/servicios/variantes/${id}`, "PUT", datos);
+        else await api(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+        cerrarModal("modal-variante");
+        mostrarToast(id ? "Variante actualizada" : "Variante creada");
+        cargarServicios();
+    } catch (e) { msg.textContent = e.message; }
+}
+
+function abrirFormExtra(servicioId, extraId = null) {
+    const e = extraId ? _extras.find(x => x.id === extraId) : null;
+    document.getElementById("ext-servicio-id").value = servicioId;
+    document.getElementById("ext-id").value = e ? e.id : "";
+    document.getElementById("ext-nombre").value = e ? e.nombre : "";
+    document.getElementById("ext-precio").value = e ? e.precio : "";
+    document.getElementById("ext-duracion").value = e ? e.duracion_min : 0;
+    document.getElementById("ext-activo").checked = e ? e.activo : true;
+    document.getElementById("ext-msg").textContent = "";
+    document.getElementById("ext-titulo").textContent = e ? "Editar extra" : "Nuevo extra";
+    abrirModal("modal-extra");
+}
+
+async function guardarExtra() {
+    const servicioId = document.getElementById("ext-servicio-id").value;
+    const id = document.getElementById("ext-id").value;
+    const datos = {
+        nombre: document.getElementById("ext-nombre").value.trim(),
+        precio: Number(document.getElementById("ext-precio").value),
+        duracion_min: Number(document.getElementById("ext-duracion").value),
+        activo: document.getElementById("ext-activo").checked,
+    };
+    const msg = document.getElementById("ext-msg");
+    if (!datos.nombre || !Number.isFinite(datos.precio) || datos.precio < 0 ||
+        !Number.isInteger(datos.duracion_min) || datos.duracion_min < 0 ||
+        datos.duracion_min > 480 || datos.duracion_min % 5) {
+        msg.textContent = "Revisa el nombre, precio y duración (de 0 a 480 minutos, de 5 en 5).";
+        return;
+    }
+    try {
+        if (id) await api(`/panel/servicios/extras/${id}`, "PUT", datos);
+        else await api(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+        cerrarModal("modal-extra");
+        mostrarToast(id ? "Extra actualizado" : "Extra creado");
+        cargarServicios();
+    } catch (e) { msg.textContent = e.message; }
 }
 
 const DURACIONES = [[30, "30 min"], [45, "45 min"], [60, "1 h"], [90, "1½ h"], [120, "2 h"]];

@@ -13,7 +13,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `main.py`, `auth.py`, `database.py`, `models.py`, `push.py` | Aplicación FastAPI |
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
-| `db/migraciones/` | Migraciones 001 a 007, se corren en orden |
+| `db/migraciones/` | Migraciones 001 a 009, se ejecutan en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions: `[slug].js` (dirección corta y vista previa al compartir) y `negocio/[[slug]].js` (panel y manifiesto por negocio) |
 | `tests/` | Pruebas con pytest (ver `tests/README.md`) |
@@ -26,7 +26,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m venv .venv
    pip install -r requirements.txt
    ```
-2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 007).
+2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 009).
 3. Crea un archivo `.env` en la raíz (no se sube al repo) con las variables de la tabla de abajo.
 4. Genera las llaves de avisos push (una sola vez) y copia las líneas que imprime al `.env`:
    ```
@@ -50,6 +50,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
 | `DB_SSL_CA` | Ruta al certificado de Aiven (en producción). Si se define, se verifica el servidor |
 | `SECRET_KEY` | Firma de las sesiones (JWT). Mínimo 32 caracteres; cambiarla cierra todas las sesiones |
+| `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
 | `ENV` | `development` habilita `/docs` y los orígenes locales de CORS; cualquier otro valor es producción |
 | `ALLOWED_ORIGINS` | Orígenes permitidos por CORS, separados por coma (por ejemplo la URL de Cloudflare Pages) |
 | `URL_PUBLICA` | URL pública del frontend, para armar los enlaces de los recordatorios |
@@ -59,7 +60,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 
 ## Pruebas
 
-Corren contra un MySQL **local** y se niegan a correr contra Aiven. Pasos y variables en `tests/README.md`. En GitHub corren solas en cada push (`.github/workflows/pruebas.yml`).
+Corren contra un MySQL **local** y se niegan a correr contra Aiven. Pasos y variables en `tests/README.md`. En GitHub corren solas en cada push y pull request (`.github/workflows/pruebas.yml`).
 
 ```
 pytest tests/ -v
@@ -71,9 +72,13 @@ pytest tests/ -v
 
 **Frontend (Cloudflare Pages):** carpeta de salida `web`, sin comando de build. La URL del API está escrita en `web/js/api.js`, en `functions/[slug].js` y en `functions/negocio/[[slug]].js`; si cambia, hay que actualizarla en los tres.
 
-**Base de datos (Aiven):** las migraciones se corren a mano, en orden, con un usuario que tenga permisos sobre la base `citas`. La aplicación usa un usuario aparte (`citas_app`) que solo toca esa base.
+**Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Después de desplegar,** comprueba `GET /salud` (responde `{"estado": "ok"}` si la base conecta) y abre una página pública de un negocio.
+**Migraciones 008 y 009:** antes de ejecutarlas, crear un respaldo verificable y revisar las precondiciones indicadas en cada archivo. La migración 008 exige que las consultas de prevalidación devuelvan cero registros. La 009 agrega soporte para variantes, extras y snapshots históricos. Ejecutarlas en una ventana de mantenimiento, después de las migraciones 001-007 y antes de desplegar la versión de la aplicación que depende de ellas. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
+
+**Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
+
+**Después de desplegar,** comprueba `GET /salud` (responde `{"estado": "ok"}` si la base conecta) y abre una página pública de un negocio. Comprueba también una reserva con variantes/extras y una reserva sin extras.
 
 ## Respaldos
 

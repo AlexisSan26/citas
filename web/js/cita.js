@@ -22,7 +22,8 @@ const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "
 const DIAS_A_MOSTRAR = 30;
 let _slug = null;
 let _negocio = null;
-const _sel = { servicio: null, prestador: null, fecha: null, hora: null };
+const _sel = { servicio: null, servicioRaiz: null, prestador: null, fecha: null, hora: null,
+    extrasIds: [], cotizacionToken: null, precioTotal: null, duracionTotal: null };
 let _horasReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
 
 // ───────── Utilidades ─────────
@@ -225,20 +226,62 @@ function _pintarServicios() {
         $("lista-servicios").innerHTML = '<p class="suave">Este negocio todavía no tiene servicios disponibles para agendar.</p>';
         return;
     }
-    $("lista-servicios").innerHTML = _negocio.servicios.map(s => `
-        <button type="button" class="opcion" data-id="${s.id}" aria-pressed="false" onclick="elegirServicio(${s.id}, this)">
-            <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
-            <span class="precio">${_dinero(s.precio)}</span>
-        </button>`).join("");
+    $("lista-servicios").innerHTML = _negocio.servicios.map(s => {
+        const opciones = s.variantes && s.variantes.length
+            ? s.variantes.map(v => `
+                <button type="button" class="opcion" onclick="elegirServicio(${v.id}, this, ${s.id})">
+                    <span><strong>${esc(v.nombre)}</strong><small>${v.duracion_min} min</small></span>
+                    <span class="precio">${_dinero(v.precio)}</span>
+                </button>`).join("")
+            : `
+                <button type="button" class="opcion" onclick="elegirServicio(${s.id}, this, ${s.id})">
+                    <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
+                    <span class="precio">${_dinero(s.precio)}</span>
+                </button>`;
+        return `<div class="grupo-servicio">
+            <h3>${esc(s.nombre)}</h3>
+            ${s.variantes && s.variantes.length ? '<p class="suave">Elige la opción que necesitas.</p>' : ''}
+            ${opciones}
+        </div>`;
+    }).join("");
 }
 
-function elegirServicio(id, boton) {
+function elegirServicio(id, boton, raizId) {
     _marcar("lista-servicios", boton);
+    const raiz = _negocio.servicios.find(s => s.id === raizId) || _negocio.servicios.find(s => s.id === id);
+    const extras = (raiz && raiz.extras) || [];
     _sel.servicio = id;
+    _sel.servicioRaiz = raizId || id;
     _sel.prestador = _sel.fecha = _sel.hora = null;
+    _sel.extrasIds = [];
+    _sel.cotizacionToken = null;
+    _sel.precioTotal = null;
+    _sel.duracionTotal = null;
     _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
 
-    const quienes = _negocio.prestadores.filter(p => p.servicio_ids.includes(id));
+    if (!extras.length) {
+        _continuarServicio();
+        return;
+    }
+    $("lista-servicios").innerHTML = `
+        <div class="grupo-servicio">
+            <h3>Personaliza tu servicio</h3>
+            <p class="suave">Puedes agregar estos extras. Son opcionales.</p>
+            ${extras.map(e => `
+                <label class="opcion">
+                    <span><strong>${esc(e.nombre)}</strong><small>+${e.duracion_min} min</small></span>
+                    <span><span class="precio">+${_dinero(e.precio)}</span>
+                    <input type="checkbox" class="extra-seleccionado" value="${e.id}" aria-label="Agregar ${esc(e.nombre)}"></span>
+                </label>`).join("")}
+            <button type="button" class="boton" onclick="_continuarServicio()">Continuar</button>
+            <button type="button" class="boton-texto" onclick="_pintarServicios()">Volver a servicios</button>
+        </div>`;
+}
+
+function _continuarServicio() {
+    _sel.extrasIds = [...document.querySelectorAll(".extra-seleccionado:checked")].map(e => Number(e.value));
+    const quienes = _negocio.prestadores.filter(p =>
+        p.servicio_ids.includes(_sel.servicio) || p.servicio_ids.includes(_sel.servicioRaiz));
     if (!quienes.length) {
         $("lista-prestadores").innerHTML = '<p class="suave">Por ahora nadie atiende este servicio. Elige otro o escribe al negocio por WhatsApp.</p>';
         _revelar("paso-prestador");
@@ -249,15 +292,36 @@ function elegirServicio(id, boton) {
             <span><strong>${esc(p.nombre)}</strong></span>
         </button>`).join("");
     _revelar("paso-prestador");
-    if (quienes.length === 1) elegirPrestador(quienes[0].id, $("lista-prestadores").firstElementChild);   // solo hay uno: ya queda elegido
+    if (quienes.length === 1) elegirPrestador(quienes[0].id, $("lista-prestadores").firstElementChild);
 }
 
 // ───────── Paso 2: prestador ─────────
-function elegirPrestador(id, boton) {
+async function elegirPrestador(id, boton) {
     _marcar("lista-prestadores", boton);
     _sel.prestador = id;
     _sel.fecha = _sel.hora = null;
+    _sel.cotizacionToken = null;
     _ocultarPasos("paso-hora", "paso-datos");
+    if (_sel.extrasIds.length) {
+        $("lista-horas").innerHTML = '<p class="sin-horas">Calculando precio y duración…</p>';
+        _revelar("paso-hora");
+        try {
+            const cotizacion = await apiPublica(`/publico/${_slug}/cotizar`, "POST", {
+                prestador_id: id, servicio_id: _sel.servicio, extras_ids: _sel.extrasIds
+            });
+            _sel.cotizacionToken = cotizacion.cotizacion_token;
+            _sel.precioTotal = cotizacion.precio;
+            _sel.duracionTotal = cotizacion.duracion_min;
+        } catch (e) {
+            $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+            return;
+        }
+    } else {
+        const servicio = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])]
+            .find(s => s.id === _sel.servicio);
+        _sel.precioTotal = servicio ? servicio.precio : 0;
+        _sel.duracionTotal = servicio ? servicio.duracion_min : 0;
+    }
     _pintarDias("tira-dias", "elegirDia");
     _revelar("paso-dia");
 }
@@ -287,7 +351,9 @@ function _pintarDias(idTira, funcion) {
 }
 
 async function _traerHoras(fecha) {
-    return apiPublica(`/publico/${_slug}/horas_libres?prestador_id=${_sel.prestador}&servicio_id=${_sel.servicio}&fecha=${fecha}`);
+    const params = new URLSearchParams({prestador_id: _sel.prestador, servicio_id: _sel.servicio, fecha});
+    if (_sel.cotizacionToken) params.set("cotizacion", _sel.cotizacionToken);
+    return apiPublica(`/publico/${_slug}/horas_libres?${params}`);
 }
 
 function _htmlHoras({ horas = [], ocupadas = [] }, funcion) {   // recibe la respuesta de horas_libres

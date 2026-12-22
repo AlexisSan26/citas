@@ -33,9 +33,30 @@ class CambioPassword(BaseModel):
 HoraHHMM = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]  # "17:30"
 
 
+class CotizarServicio(BaseModel):
+    prestador_id: int = Field(gt=0)
+    servicio_id: int = Field(gt=0)
+    extras_ids: list[int] = Field(default_factory=list, max_length=20)
+
+
+class ServicioVarianteDatos(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    precio: float = Field(ge=0, le=99999)
+    duracion_min: int = Field(ge=5, le=480, multiple_of=5)
+    activo: bool = True
+
+
+class ServicioExtraDatos(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    precio: float = Field(ge=0, le=99999)
+    duracion_min: int = Field(ge=0, le=480, multiple_of=5)
+    activo: bool = True
+
+
 class CitaNueva(BaseModel):
     prestador_id: int = Field(gt=0)
     servicio_id: int = Field(gt=0)
+    cotizacion_token: str | None = Field(default=None, max_length=8192)
     fecha: date
     hora: HoraHHMM
     cliente_nombre: str = Field(min_length=2, max_length=80)

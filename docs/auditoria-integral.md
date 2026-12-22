@@ -1,0 +1,186 @@
+# Auditoría integral de Agenda Ya
+
+**Fecha de inspección:** 22 de diciembre de 2026  
+**Rama base inspeccionada:** `main`  
+**Commit base:** `44932bb23d411bddb5ea554663d46f35aaf84beb`  
+**Rama de evolución:** `evolucion-profesional-agenda-ya`  
+**Estado:** auditoría estática inicial; no equivale a certificación de seguridad ni a pruebas de producción.
+
+## 1. Inventario comprobado
+
+El árbol Git recursivo de la rama principal devolvió **82 archivos** sin truncamiento: 79 archivos de texto y 3 iconos PNG.
+
+| Tipo | Cantidad |
+|---|---:|
+| Python | 28 |
+| JavaScript | 28 |
+| HTML | 5 |
+| SQL | 8 |
+| CSS | 2 |
+| Markdown | 2 |
+| TXT | 2 |
+| YAML | 1 |
+| Webmanifest | 1 |
+| Gitignore | 1 |
+| PNG | 3 |
+| **Total** | **82** |
+
+El repositorio incluye backend FastAPI, frontend estático, dos Cloudflare Pages Functions, esquema inicial y siete migraciones, 12 módulos de pruebas, scripts operativos y un workflow de GitHub Actions.
+
+## 2. Arquitectura observada
+
+- **Frontend:** HTML, CSS y JavaScript nativo, Bootstrap 5.3, Bootstrap Icons, Coloris y QRCode. No hay bundler ni framework SPA.
+- **Backend:** FastAPI, Pydantic 2, mysql-connector-python, PyJWT, Passlib/Bcrypt, SlowAPI, Google Auth y pywebpush.
+- **Datos:** MySQL 8/InnoDB. El esquema principal está en `db/fase1_citas.sql`; las evoluciones están en `db/migraciones/`.
+- **Hosting:** frontend estático y Pages Functions en Cloudflare Pages; API FastAPI en Render; MySQL en Aiven.
+- **Pruebas:** pytest + TestClient + MySQL 8 en GitHub Actions.
+
+### Mapa de componentes
+
+| Componente | Responsabilidad |
+|---|---|
+| `main.py` | Construcción FastAPI, CORS, compresión, rate limiting y registro de routers |
+| `auth.py` | Login, JWT, validación de usuario, Google Login y cambio de contraseña |
+| `database.py` | Configuración y pool MySQL |
+| `models.py` | Contratos Pydantic y validación |
+| `disponibilidad.py` | Cálculo de horarios libres y conflictos |
+| `routers/publico.py` | Página pública, reserva, consulta, cancelación y reprogramación por token |
+| `routers/panel.py` | Agenda y operaciones del propietario |
+| `routers/admin.py` | Administración global de negocios |
+| `routers/registro.py` | Alta autoservicio con Google y periodo de prueba |
+| `push.py` | Envío Web Push |
+| `helpers.py` | Comprobación de roles |
+| `web/js/` | Lógica del panel, autenticación, catálogo, agenda, página pública y notificaciones |
+| `functions/` | Rutas cortas públicas, panel por negocio, metadatos sociales y manifest dinámico |
+
+## 3. Flujos funcionales reconstruidos
+
+### Autenticación
+1. El frontend envía correo/contraseña a `POST /login`, o credencial Google a `POST /auth/google`.
+2. El backend valida la identidad y emite JWT firmado con HS256.
+3. Las peticiones privadas envían el JWT como Bearer.
+4. `get_current_user` verifica firma/expiración y contrasta usuario, negocio, rol y `token_version` con MySQL.
+5. Los roles efectivos proceden de la base de datos.
+
+### Alta de negocio
+- El superadmin puede crear negocio y dueño desde `/admin/negocios`.
+- El registro autoservicio valida Google y crea negocio, dueño, prestador inicial, servicios iniciales y horarios en una transacción.
+- El periodo inicial se calcula a 15 días.
+
+### Reserva pública
+1. El cliente consulta `GET /publico/{slug}`.
+2. Selecciona servicio, prestador, fecha y hora.
+3. `GET /publico/{slug}/horas_libres` calcula disponibilidad en el servidor.
+4. `POST /publico/{slug}/agendar` vuelve a validar negocio, teléfono, servicio, prestador, límite de reservas y disponibilidad.
+5. La operación abre transacción READ COMMITTED y bloquea la fila del prestador con `FOR UPDATE`.
+6. Inserta la cita, conserva el precio y emite token aleatorio de 32 caracteres hexadecimales.
+7. Tras el commit, intenta enviar aviso push al propietario.
+
+### Cancelación y reprogramación
+- El cliente opera mediante token de cita.
+- El propietario opera mediante endpoints autenticados y filtrados por negocio.
+- La reprogramación pública sigue el orden de bloqueo prestador → cita.
+- La duración y precio guardados en la cita permiten conservar condiciones históricas al editar posteriormente el catálogo.
+
+### Notificaciones
+- Web Push notifica nuevas citas, cancelaciones y reprogramaciones al propietario.
+- El recordatorio al cliente abre WhatsApp con un texto preparado; el envío depende de una acción manual.
+- No existe evidencia de envío automático de WhatsApp.
+
+## 4. Modelo de datos observado
+
+Tablas del esquema y migraciones:
+
+- `negocios`: tenant, slug, apariencia, estado, vencimiento y plan.
+- `usuarios`: identidad, hash de contraseña, rol, token_version y Google subject.
+- `prestadores`: equipo por negocio.
+- `servicios`: catálogo actual.
+- `prestador_servicios`: relación entre profesionales y servicios.
+- `horarios`: turnos semanales.
+- `bloqueos`: intervalos excepcionales.
+- `citas`: reserva, estado, token, horario, precio histórico y marca de recordatorio.
+- `imagenes`: logo/portada en BLOB.
+- `push_suscripciones`: suscripciones de dispositivos.
+- `telefonos_bloqueados`: bloqueo de números por negocio.
+
+Las claves foráneas principales enlazan por IDs; no todas las relaciones incorporan una garantía compuesta que obligue a que los IDs relacionados pertenezcan al mismo negocio. El backend comprueba buena parte de estas relaciones, pero conviene reforzar la integridad en MySQL mediante una migración compatible.
+
+## 5. Controles ya existentes
+
+- Consultas SQL parametrizadas en los flujos inspeccionados.
+- Contraseñas con Bcrypt y longitud máxima compatible con Bcrypt.
+- JWT firmado, expiración y versión de token.
+- Google ID token verificado en servidor.
+- Roles admin/dueno/prestador.
+- Filtros tenant en endpoints del panel.
+- Validación de IDs de servicios/prestadores al asignarlos.
+- Transacciones y bloqueo del prestador en reserva.
+- Índice UNIQUE para impedir misma hora de inicio activa.
+- Validación de contenido MIME por firma para imágenes; SVG rechazado.
+- Validación de URL de endpoints Web Push.
+- CORS por lista de orígenes configurada.
+- Rate limiting para operaciones sensibles.
+- Pruebas existentes de aislamiento, concurrencia, auth, catálogo, imágenes y push.
+
+## 6. Riesgos y oportunidades priorizados
+
+| Prioridad | Hallazgo | Consecuencia / trabajo requerido |
+|---|---|---|
+| Alta | Rate limiting en memoria | Los contadores se reinician y no se comparten entre procesos/instancias. Definir estrategia distribuida solo cuando la topología lo requiera. |
+| Alta | Integridad tenant parcialmente en aplicación | Se añade migración 008 con claves foráneas compuestas para que negocio, prestador y servicio de una cita coincidan también en MySQL. La migración exige prevalidación de datos existentes. |
+| Alta | Pruebas de concurrencia limitadas al entorno de test | Ampliar pruebas de conflictos entre operaciones públicas, panel y cambios de horario. |
+| Alta | Subida de imágenes valida firma pero no decodifica/normaliza al guardar | Decodificar, limitar dimensiones/píxeles y re-encodear antes de persistir. |
+| Media | Pool de conexiones fijo por proceso | Documentar cálculo de conexiones totales según workers y límite de Aiven. |
+| Media | Dependencia del backend en helpers privados de otro router | Extraer lógica de dominio compartida a un módulo neutral, sin refactor masivo. |
+| Media | Zona horaria fija UTC-6 | Hacer explícita la zona horaria del negocio antes de vender fuera de una sola zona. |
+| Media | Cabeceras HTTP limitadas | Diseñar CSP/HSTS y otras cabeceras según dominios, Google Identity, fuentes y Pages Functions. |
+| Media | JWT de larga duración | Revisar duración, renovación y estrategia de revocación para sesiones de negocio y admin. |
+| Media | Recordatorios no automáticos | Mantener la comunicación comercial precisa; automatizar solo tras definir proveedor, consentimiento y costo. |
+| Media | Imágenes BLOB en MySQL | Evaluar costo/crecimiento frente a object storage; no migrar sin medición. |
+| Media | README indica restauración no probada | Probar recuperación y documentar RPO/RTO antes de producción comercial. |
+| Baja | `db/fase1_citas.sql` incluye datos demo | Separar esquema limpio y seed de desarrollo antes de estandarizar onboarding de desarrolladores. |
+| Baja | Código frontend usa funciones globales y HTML dinámico | Mejorar consistencia y accesibilidad gradualmente sin introducir build tool por moda. |
+
+## 7. Cambios iniciales realizados en esta rama
+
+Commit `aed218e7099e0e0b56a90e2683e517207ddac095`:
+
+- Se eliminó la caché de autenticación local. La versión del token y el estado del usuario/negocio se contrastan con MySQL en cada petición autenticada; esto permite revocación inmediata también con varias instancias.
+- Se eliminó la dependencia `cachetools` y el mecanismo de invalidación de caché asociado.
+- `GET /salud` ahora comprueba conectividad con `SELECT 1`, no revela el número de negocios y devuelve 503 si la base no está disponible.
+
+**Impacto a vigilar:** validar el costo de una lectura SQL adicional por petición autenticada mediante pruebas de carga antes de aumentar workers. No se ha conectado ni modificado Aiven.
+
+## 8. Límites de verificación
+
+- El árbol de 82 archivos se obtuvo directamente de GitHub y no estaba truncado.
+- La auditoría estática se basa en el código versionado; no se inspeccionaron secretos ni configuración privada de Render, Cloudflare o Aiven.
+- No se ejecutó pytest localmente en esta sesión: no hay conexión al MySQL de pruebas del usuario ni se debe utilizar producción.
+- No se ha probado carga real, restauración de respaldos, accesibilidad con lectores de pantalla ni comportamiento en dispositivos físicos.
+- La aprobación de GitHub Actions debe verificarse por SHA del commit nuevo; una ejecución de un commit anterior no valida esta rama actual.
+
+## 9. Segunda iteración: integridad multi-tenant y carga de imágenes
+
+Commit `6a8528b`:
+- Las imágenes subidas se decodifican con Pillow, se limitan a 4096 px por lado y 16 MP, se rechazan archivos animados y se vuelven a codificar sin metadatos.
+- Las pruebas usan PNG real y verifican rechazo de contenido falso y dimensiones excesivas.
+
+Migración `008_integridad_multi_tenant_citas.sql`:
+- Agrega claves únicas compuestas a prestadores y servicios.
+- Agrega claves foráneas compuestas desde citas para evitar que una cita mezcle negocio A con prestador o servicio de negocio B.
+- Incluye consultas de prevalidación. No se ejecutó en ninguna base del usuario.
+
+
+## Evolución: variantes, extras y cotizaciones
+
+En la rama `evolucion-profesional-agenda-ya` se añadió la migración 009:
+`servicios.padre_id` permite variantes sin cambiar la referencia histórica
+`citas.servicio_id`; `servicio_extras` guarda extras por servicio principal y
+`cita_extras` conserva nombre, precio y minutos contratados como snapshot. El backend
+calcula precio y duración, firma cotizaciones HMAC-SHA256 de hasta 30 minutos y vuelve
+a validar los importes en la transacción de reserva. El panel ya dispone de operaciones
+para administrar variantes y extras, y el flujo público permite seleccionarlos.
+
+Pendiente antes de desplegar: aplicar migración 009 manualmente, configurar
+`COTIZACION_SECRET` en Render, completar pruebas manuales en móvil y validar el flujo
+completo en un entorno de staging. No se ha modificado `main` ni Aiven.
