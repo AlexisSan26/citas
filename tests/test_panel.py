@@ -247,11 +247,8 @@ def test_crud_servicio(client, negocio, dueno):
     assert ceja["precio"] == 60 and ceja["activo"] is False
 
 
-@pytest.mark.parametrize("datos", [
-    {"nombre": "X", "precio": -1, "duracion_min": 30},
-    {"nombre": "X", "precio": 10, "duracion_min": 7},
-    {"nombre": "", "precio": 10, "duracion_min": 30},
-])
+test_placeholder_mysql = None
+
 def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
     """Las reglas críticas del catálogo también se aplican fuera de la API."""
     with pytest.raises(IntegrityError):
@@ -278,6 +275,11 @@ def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
         )
 
 
+@pytest.mark.parametrize("datos", [
+    {"nombre": "X", "precio": -1, "duracion_min": 30},
+    {"nombre": "X", "precio": 10, "duracion_min": 7},
+    {"nombre": "", "precio": 10, "duracion_min": 30},
+])
 def test_servicio_invalido(client, dueno, datos):
     assert client.post("/panel/servicios", json=datos, headers=dueno["headers"]).status_code == 422
 
