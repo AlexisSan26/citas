@@ -307,3 +307,28 @@ a múltiples instancias se debe decidir un backend compartido, cuotas por tenant
 y operación, confianza en proxies, alertas de 429 y monitoreo de saturación.
 Los límites por IP también pueden afectar usuarios legítimos detrás de NAT,
 por lo que no se deben endurecer sin observar tráfico real.
+
+
+
+## Superficie pública y validación de entradas
+
+La ficha pública entrega nombre, WhatsApp, Instagram, dirección, apariencia,
+catálogo/precios/duraciones, extras, prestadores activos, IDs de catálogo y días
+de trabajo. No entrega email del dueño, hash de contraseña, teléfonos de clientes
+ni datos privados de citas. Los datos de contacto son visibles por diseño para
+facilitar reservas; el dueño debe conocerlo al publicar su página.
+
+Los tokens de cita se validan como 32 caracteres hexadecimales minúsculos
+(128 bits aleatorios). Los extras por cotización están limitados a 20; el token
+de cotización a 8192 caracteres. El servidor valida tenant y recalcula precio,
+duración y extras; el frontend no es autoridad de esos valores. Los modelos
+Pydantic limitan campos de nombre, teléfono, hora, precios y duraciones.
+
+Las imágenes se almacenan por tenant y tipo permitido. La URL se versiona con
+un parámetro aleatorio al reemplazarla, lo que evita que el cache de un año
+mantenga la imagen anterior bajo la misma URL. Mantener este versionado si se
+cambia el mecanismo de almacenamiento.
+
+La revisión estática no equivale a fuzzing o prueba de carga. La superficie
+pública debe seguir cubierta por pruebas negativas de tenant y pruebas de
+entradas malformadas.
