@@ -534,3 +534,8 @@ Al cerrar sesión, el navegador revoca primero la suscripción push local median
 ### Validación de longitud de contraseñas
 
 Los modelos de login, cambio de contraseña, alta de negocio y administración deben mantener límites de longitud compatibles con la política de contraseñas del proyecto (8 a 72 caracteres para nuevas contraseñas; hasta 72 para contraseñas existentes enviadas a verificación). El campo `password_actual` del cambio de contraseña también tiene máximo de 72; el formulario del panel limita los tres campos en el navegador. Las pruebas de modelos cubren valores vacíos y fuera de rango. Esta validación de entrada no sustituye la política de renovación/revocación de sesiones ni una revisión de la configuración real de `SECRET_KEY`.
+
+
+## Fallos temporales al verificar credenciales de Google
+
+Los endpoints POST /auth/google y POST /auth/google/registro diferencian una credencial inválida (ValueError, HTTP 401) de errores de transporte/proveedor reconocidos por google-auth (GoogleAuthError, HTTP 503 y Retry-After: 5). El mensaje HTTP no incluye detalles internos. No hay reintentos automáticos ni creación de cuenta cuando el proveedor no pudo verificar la identidad. Las pruebas automatizadas cubren ambos endpoints simulando la indisponibilidad.
