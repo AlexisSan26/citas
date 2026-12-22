@@ -266,6 +266,7 @@ def test_html_publico_no_contiene_estilos_inline():
         html = (web / nombre).read_text(encoding="utf-8")
         assert not re.search(r"<style\b", html, flags=re.IGNORECASE), nombre
         assert not re.search(r"\sstyle\s*=", html, flags=re.IGNORECASE), nombre
+        assert not re.search(r"<script\b(?![^>]*\bsrc=)[^>]*>", html, flags=re.IGNORECASE), nombre
 
     assert 'href="/css/landing.css"' in (web / "index.html").read_text(encoding="utf-8")
     assert 'href="/css/privacidad.css"' in (web / "privacidad.html").read_text(encoding="utf-8")
