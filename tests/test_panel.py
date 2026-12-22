@@ -651,3 +651,43 @@ def test_apariencia_rechaza_whatsapp_de_otro_negocio(client, negocio, dueno, cre
     assert respuesta.status_code == 409, respuesta.text
     despues = client.get("/panel/apariencia", headers=dueno["headers"]).json()
     assert despues["whatsapp"] == antes["whatsapp"]
+
+
+def test_cambiar_password_revoca_tokens_anteriores_y_entrega_sesion_nueva(
+        client, dueno, sql):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM, pwd_context
+
+    actual = "clave-anterior-123"
+    nueva = "clave-nueva-segura-456"
+    sql("UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash(actual), dueno["id_usuario"]))
+    version_antes = sql(
+        "SELECT token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )["token_version"]
+    token_anterior = dueno["headers"]["Authorization"].split()[1]
+
+    respuesta = client.put("/yo/password", headers=dueno["headers"], json={
+        "password_actual": actual, "password_nueva": nueva,
+    })
+    assert respuesta.status_code == 200, respuesta.text
+    token_nuevo = respuesta.json()["access_token"]
+    version_despues = sql(
+        "SELECT token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )["token_version"]
+    assert version_despues == version_antes + 1
+
+    viejo = client.get("/panel/agenda", headers={
+        "Authorization": f"Bearer {token_anterior}",
+    })
+    nuevo = client.get("/panel/agenda", headers={
+        "Authorization": f"Bearer {token_nuevo}",
+    })
+    assert viejo.status_code == 401
+    assert nuevo.status_code == 200
+
+    claims = jwt.decode(token_nuevo, SECRET_KEY, algorithms=[ALGORITHM])
+    assert claims["rol"] == "dueno"
+    assert claims["token_version"] == version_despues
