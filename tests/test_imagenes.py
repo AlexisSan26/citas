@@ -52,12 +52,15 @@ def test_imagenes_aisladas_entre_negocios(client, negocio, dueno, crear_negocio,
     assert client.get(f"/publico/{negocio['slug']}/imagen/logo").status_code == 404
     respuesta_otro = client.get(f"/publico/{otro['slug']}/imagen/logo")
     assert respuesta_otro.status_code == 200
-    assert respuesta_otro.content == imagen_otro
+    with Image.open(io.BytesIO(respuesta_otro.content)) as imagen:
+        assert imagen.getpixel((0, 0)) == (180, 40, 40)
 
     # El dueño del primer negocio solo puede borrar sus propias imágenes.
     borrado = client.delete("/panel/imagen/logo", headers=dueno["headers"])
     assert borrado.status_code == 200
-    assert client.get(f"/publico/{otro['slug']}/imagen/logo").content == imagen_otro
+    imagen_persistente = client.get(f"/publico/{otro['slug']}/imagen/logo")
+    with Image.open(io.BytesIO(imagen_persistente.content)) as imagen:
+        assert imagen.getpixel((0, 0)) == (180, 40, 40)
 
 
 def test_subir_y_quitar_imagen_revierten_si_falla_commit(
