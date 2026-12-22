@@ -56,3 +56,15 @@ def test_credencial_invalida(client, monkeypatch):
         raise ValueError("firma")
     monkeypatch.setattr("auth._verificar_google", falla)
     assert _entrar(client).status_code == 401
+
+def test_error_temporal_de_google_responde_503(client, monkeypatch):
+    from google.auth.exceptions import GoogleAuthError
+
+    def falla(c):
+        raise GoogleAuthError("servicio no disponible")
+
+    monkeypatch.setattr("auth._verificar_google", falla)
+    respuesta = _entrar(client)
+    assert respuesta.status_code == 503
+    assert respuesta.headers["retry-after"] == "5"
+    assert respuesta.json()["detail"] == "Google no está disponible temporalmente. Intenta de nuevo."
