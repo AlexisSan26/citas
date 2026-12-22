@@ -19,3 +19,9 @@ def test_registro_en_prueba_y_sin_repetir(client, sql, monkeypatch):
 
 def test_campo_trampa(client, monkeypatch):
     assert _registrar(client, monkeypatch, web="bot").status_code == 400
+
+def test_registro_rechaza_whatsapp_de_otro_negocio(client, monkeypatch):
+    primero = _registrar(client, monkeypatch, "primero@gmail.com", slug="primero")
+    assert primero.status_code == 200, primero.text
+    segundo = _registrar(client, monkeypatch, "segundo@gmail.com", slug="segundo")
+    assert segundo.status_code == 409, segundo.text
