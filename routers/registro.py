@@ -35,6 +35,9 @@ def registrar(request: Request, datos: Registro):
         info = auth._verificar_google(datos.credential)
     except ValueError:
         raise HTTPException(status_code=401, detail="Tu sesión de Google venció. Vuelve a entrar.")
+    except auth.GoogleAuthError as exc:
+        raise HTTPException(status_code=503, detail="Google no está disponible temporalmente. Intenta de nuevo.",
+                            headers={"Retry-After": "5"}) from exc
     email = (info.get("email") or "").strip().lower()
     propio = email.endswith("@gmail.com") or info.get("hd")
     if not info.get("sub") or info.get("email_verified") is not True or not propio:
