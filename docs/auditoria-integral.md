@@ -1180,3 +1180,20 @@ La inspección estática de los módulos no detectó manejadores HTML inline en 
 
 Los scripts y estilos inline restantes, así como las dependencias externas y orígenes dinámicos, siguen impidiendo activar una CSP estricta. No se modificó `web/_headers`, Cloudflare, Render, Aiven ni `main`. Respaldos y recuperación permanecen reservados para el último bloque.
 
+
+
+## 48. Extracción de estilos inline del frontend
+
+Se extrajeron los dos bloques style que quedaban en las páginas HTML auditadas:
+
+- El estilo de la portada pasó a web/css/landing.css; el único atributo style de la portada se sustituyó por la clase .preguntas-titulo.
+- El estilo del aviso de privacidad pasó a web/css/privacidad.css.
+- index.html y privacidad.html ahora enlazan sus hojas CSS del mismo origen.
+
+La revisión de index.html, privacidad.html, panel.html, admin.html y cita.html encontró cero bloques style, cero atributos style, cero bloques script inline y cero atributos de evento HTML. Se agregó una prueba automatizada que protege la ausencia de estilos inline y comprueba los enlaces a las nuevas hojas CSS.
+
+La extracción conserva los estilos y reglas visuales existentes; no cambia la lógica de negocio. La prueba nueva aún requiere ejecución CI. El último CI exitoso disponible precede a esta tanda y no se debe usar como evidencia de aprobación de estos cambios.
+
+### Estado CSP
+
+Las páginas HTML auditadas ya no necesitan unsafe-inline en style-src por sus bloques o atributos de estilo. Esto no significa que CSP esté lista: todavía se debe revisar la totalidad de los recursos externos, imágenes, fuentes, conexiones, frames, worker y recursos dinámicos; y validar el comportamiento real con Google, PWA, panel, reserva y API. No se cambió web/_headers, Cloudflare, Render ni ninguna cabecera de producción.
