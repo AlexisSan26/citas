@@ -48,10 +48,8 @@ const cita = (estado, fecha = hoy(), t = token) => ({
 
 test("una cita cancelada de hoy permanece y aparece como Cancelada", async () => {
     const e = entorno({ respuestas: [cita("cancelada")] });
-    const lista = await e.contexto.sincronizarMisCitas();
-    assert.equal(lista[0].estado, "cancelada");
-    assert.deepEqual(e.tokens(), [token]);
     await e.contexto.abrirMisCitas();
+    assert.deepEqual(e.tokens(), [token]);
     assert.match(e.nodos["mis-citas-lista"].innerHTML, /Cancelada/);
     assert.equal(e.boton.classList.oculto, false);
 });
