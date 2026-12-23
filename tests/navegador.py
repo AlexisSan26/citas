@@ -13,6 +13,7 @@ SITIO = "http://localhost:5500"
 API = "127.0.0.1:8000"
 BOOTSTRAP_URL = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
 TOKEN = "a" * 32
+JWT_DUENO = "x.eyJyb2wiOiJkdWVubyIsImlkX3VzdWFyaW8iOjF9.x"
 VARIANTE = {"id": 2, "padre_id": 1, "nombre": "Corte largo", "precio": 120, "duracion_min": 30, "activo": True}
 EXTRA = {"id": 8, "servicio_id": 1, "nombre": "Peinado", "precio": 25, "duracion_min": 15, "activo": True}
 RAIZ = {"id": 1, "padre_id": None, "nombre": "Corte", "precio": 100, "duracion_min": 30, "activo": True}
@@ -31,6 +32,10 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     errores = []
     page.on("pageerror", lambda error: errores.append(str(error)))
     cita = {}
+    estado = {"apariencia": {"nombre": "Estudio Norte", "slug": "salon", "mensaje_bienvenida": "Hola"},
+              "horarios": [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}],
+              "sesion_expirada": False, "guardado_falla": False, "peticiones_yo": 0}
+    escrituras = []
 
     def atender(route):
         r = route.request
@@ -44,11 +49,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             return route.fulfill(path=bootstrap_css, content_type="text/css")
         if u.netloc != API:
             return route.abort()
-        headers = {"Access-Control-Allow-Origin": SITIO, "Access-Control-Allow-Methods": "GET, POST",
+        headers = {"Access-Control-Allow-Origin": SITIO, "Access-Control-Allow-Methods": "GET, POST, PUT",
                    "Access-Control-Allow-Headers": "Content-Type, Authorization"}
         if r.method == "OPTIONS":
             return route.fulfill(status=204, headers=headers)
-        carga = r.post_data_json if r.method == "POST" else None
+        carga = r.post_data_json if r.method in ("POST", "PUT") else None
         ruta = u.path
         if ruta == "/publico/salon":
             datos = {"nombre": "Estudio Norte", "plantilla": "clasica", "color_principal": "#285bc9",
@@ -78,7 +83,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         elif ruta == f"/cita/{TOKEN}":
             datos = cita
         elif ruta == "/yo":
-            datos = {"nombre_negocio": "Estudio Norte", "slug": "salon"}
+            estado["peticiones_yo"] += 1
+            if estado["sesion_expirada"]:
+                return route.fulfill(status=401, json={"detail": "Sesión expirada"}, headers=headers)
+            datos = {"nombre_negocio": estado["apariencia"]["nombre"], "slug": "salon",
+                     "email": "dueno@example.org"}
         elif ruta == "/panel/agenda":
             datos = [cita] if parse_qs(u.query).get("fecha") == [cita.get("fecha")] else []
         elif ruta == "/panel/prestadores":
@@ -86,9 +95,17 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         elif ruta == "/panel/servicios":
             datos = [RAIZ, VARIANTE]
         elif ruta == "/panel/apariencia":
-            datos = {"mensaje_bienvenida": "Hola"}
+            if r.method == "PUT":
+                escrituras.append(ruta)
+                if estado["guardado_falla"]:
+                    return route.fulfill(status=409, json={"detail": "No se guardó"}, headers=headers)
+                estado["apariencia"].update(carga)
+            datos = estado["apariencia"]
         elif ruta == "/panel/prestadores/4/horarios":
-            datos = [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}]
+            if r.method == "PUT":
+                escrituras.append(ruta)
+                estado["horarios"] = carga
+            datos = estado["horarios"]
         else:
             return route.fulfill(status=404, json={"detail": "Ruta sin respuesta de prueba"}, headers=headers)
         return route.fulfill(json=datos, headers=headers)
@@ -116,13 +133,58 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#cita-msg")).to_contain_text("cambiamos tu cita")
 
     # Este JWT de prueba solo activa la interfaz; todas las respuestas de la API son simuladas.
-    page.evaluate("localStorage.setItem('citas_token','x.eyJyb2wiOiJkdWVubyJ9.x')")
+    page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
     page.goto(SITIO + "/panel.html")
     page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
     expect(page.locator("#agenda-lista")).to_contain_text("Ana")
     expect(page.locator("#agenda-servicio-libre")).to_have_value("2")
     expect(page.locator("#agenda-horas-libres button").first).to_be_visible()
     assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
+    # La navegación usa los mismos cargadores que el menú. Los guardados se disparan con los botones.
+    page.evaluate('irA("enlace")')
+    expect(page.locator("#enlace-url")).to_have_value(SITIO + "/cita.html?n=salon")
+    assert estado["peticiones_yo"] == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1'))") == {
+        "nombre_negocio": "Estudio Norte", "slug": "salon", "logo_url": None,
+    }
+
+    page.evaluate('irA("apariencia")')
+    guardar = page.locator("#btn-guardar-apariencia")
+    expect(guardar).to_be_enabled()
+    page.locator("#ap-nombre").fill("Nombre nuevo")
+    estado["guardado_falla"] = True
+    guardar.click()
+    expect(page.locator("#toast")).to_have_text("No se guardó")
+    expect(page.locator("#ap-nombre")).to_have_value("Nombre nuevo")
+    assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1')).nombre_negocio") == "Estudio Norte"
+    estado["guardado_falla"] = False
+    guardar.click()
+    expect(page.locator("#toast")).to_have_text("Apariencia guardada")
+    assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1')).nombre_negocio") == "Nombre nuevo"
+
+    estado["apariencia"]["mensaje_bienvenida"] = "Editado desde otro dispositivo"
+    page.locator("#ap-nombre").fill("Borrador")
+    guardar.click()
+    expect(page.locator("#toast")).to_contain_text("La apariencia cambió en otro dispositivo")
+    expect(page.locator("#ap-nombre")).to_have_value("Borrador")
+    assert escrituras == ["/panel/apariencia"] * 2
+
+    page.evaluate('irA("horarios")')
+    guardar_horario = page.locator("#btn-guardar-horarios")
+    expect(guardar_horario).to_be_enabled()
+    hora = page.locator('#horarios-semana [type="time"]').first
+    hora.fill("10:00")
+    estado["horarios"][0]["hora_fin"] = "18:00"
+    guardar_horario.click()
+    expect(page.locator("#toast")).to_contain_text("El horario cambió en otro dispositivo")
+    expect(hora).to_have_value("10:00")
+    assert escrituras == ["/panel/apariencia"] * 2
+
+    estado["sesion_expirada"] = True
+    page.evaluate("iniciarPanel()")
+    expect(page.locator("#pantalla-login")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('citas_ficha:1')") is None
+    assert page.evaluate("localStorage.getItem('citas_token')") is None
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")

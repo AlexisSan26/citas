@@ -48,9 +48,7 @@ function _prepararVentana(titulo, fecha) {
 
 async function abrirNuevaCita(seleccion = {}) {
     try {
-        const [servicios, prestadores, extras] = await Promise.all([
-            api("/panel/servicios"), api("/panel/prestadores"), api("/panel/servicios/extras"),
-        ]);
+        const [servicios, prestadores, extras] = await leerVariosCachePanel(["/panel/servicios", "/panel/prestadores", "/panel/servicios/extras"]);
         _extrasCita = extras.filter(e => e.activo);
         _srvCita = serviciosReservablesPanel(servicios);
         _prestCita = prestadores.filter(p => p.activo);

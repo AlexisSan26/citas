@@ -63,6 +63,7 @@ function ponerLogoNegocio(url) {
     ["barra-logo", "menu-logo"].forEach(id => {
         const img = document.getElementById(id);
         if (src) img.src = src;
+        else img.removeAttribute("src");
         img.classList.toggle("d-none", !src);
     });
     document.getElementById("menu-icono").classList.toggle("d-none", !!src);
@@ -77,6 +78,14 @@ function ponerLogoNegocio(url) {
 }
 
 // ───────── Sesión ─────────
+function sincronizarSesionEntrePestanas(e) {
+    if (e.key !== TOKEN_KEY && e.key !== null) return;
+    // La otra pestaña ya cambió su sesión. La nueva página validará el token.
+    sesionCachePanel = null;
+    mostrarLogin();
+    location.reload();
+}
+
 function rolDelToken() {
     try {
         const payload = localStorage.getItem(TOKEN_KEY).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -88,8 +97,36 @@ function mostrarLogin() {
     document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";
-    document.title = "Agenda Ya";
-    ponerLogoNegocio(null);
+    pintarFichaPanel(null);
+    _servicios = _extras = _prestadores = _serviciosDePrestadores = [];
+    _apGuardado = _apServidor = null;
+    _apGuardando = _horGuardando = false;
+    _apServicios = [];
+    CAMPOS_AP.forEach(id => { document.getElementById(id).value = ""; });
+    for (const tipo of ["logo", "portada"]) {
+        _pintarImagen(tipo, null);
+    }
+    _horGuardado = _horServidor = null;
+    _horEditando = _horPreseleccion = "";
+    _horario = _propios = {};
+    _dias = _general = [];
+    _citasAgenda = _equipoLibre = _serviciosLibres = _srvCita = _prestCita = _extrasCita = [];
+    _citasRecordatorios = _telefonosBloqueados = [];
+    ++_recPeticion;
+    ++_horasCitaReq;
+    _citaMover = null;
+    _contenidoAgenda = "";
+    ++_agendaReq;
+    ++_horasLibresReq;
+    for (const id of ["servicios-lista", "prestadores-lista", "horarios-prestador", "horarios-semana",
+                      "agenda-prestador", "agenda-lista", "agenda-horas-libres", "onboarding-lista",
+                      "rec-lista", "telefonos-lista"]) {
+        document.getElementById(id).textContent = "";
+    }
+    document.getElementById("horarios-prestador").disabled = false;
+    document.getElementById("onboarding-panel").hidden = true;
+    document.querySelectorAll(".pantalla.activa, .modal-fondo.abierto").forEach(el => el.classList.remove("activa", "abierto"));
+    delete document.body.dataset.pantalla;
 }
 
 function cerrarSesion() {
@@ -99,6 +136,7 @@ function cerrarSesion() {
         try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
         quitarAvisosDeEsteDispositivo(token);
     }
+    cerrarCachePanel();
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     cerrarMenu();
     mostrarLogin();
@@ -135,16 +173,30 @@ async function iniciarSesion(evento) {
     }
 }
 
+function pintarFichaPanel(yo) {
+    document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
+    document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";
+    ponerLogoNegocio(yo?.logo_url);
+    ponerNegocioEnDireccion(yo?.slug);
+    if (!yo || document.body.dataset.pantalla === "enlace") abrirEnlace(yo);
+}
+
 async function iniciarPanel() {
-    if (!localStorage.getItem(TOKEN_KEY) || rolDelToken() !== "dueno") { mostrarLogin(); return; }
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || rolDelToken() !== "dueno") {
+        cerrarCachePanel();
+        mostrarLogin();
+        return;
+    }
+    if (sesionCachePanel && sesionCachePanel.token !== token) mostrarLogin();
+    const sesion = iniciarCachePanel(token);
+    pintarFichaPanel(fichaPanel() || fichaGuardadaPanel(sesion));
     try {
-        const yo = await api("/yo");
-        document.getElementById("nombre-negocio").textContent = yo.nombre_negocio;
-        document.title = `${yo.nombre_negocio} · Agenda Ya`;
-        ponerLogoNegocio(yo.logo_url);
-        ponerNegocioEnDireccion(yo.slug);
+        const yo = await leerCachePanel("/yo", { forzar: true });
+        if (!cachePanelVigente(sesion)) return;
+        pintarFichaPanel(yo);
     } catch (e) {
-        if (e.message === "Sesión expirada") return;   // el 401 ya mandó al login (cerrarSesion)
+        if (!cachePanelVigente(sesion)) return;   // el 401 ya mandó al login
         mostrarErrorArranque(e);
         return;
     }
@@ -210,9 +262,15 @@ const PANTALLAS = {
 
 function irA(nombre) {
     const [titulo, cargador] = PANTALLAS[nombre];
-    // Salir de Apariencia sin guardar perdería los cambios: se pregunta antes.
-    if (document.body.dataset.pantalla === "apariencia" && nombre !== "apariencia" && hayCambiosApariencia()
-        && !confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
+    const anterior = document.body.dataset.pantalla;
+    if (anterior !== nombre && anterior === "apariencia" && hayCambiosApariencia()) {
+        if (!confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
+        _pintarFormularioAp(_apServidor);
+    }
+    if (anterior !== nombre && anterior === "horarios" && hayCambiosHorarios()) {
+        if (!confirm("Tienes cambios sin guardar en Horarios. ¿Salir sin guardar?")) { cerrarMenu(); return; }
+        _horGuardado = _horServidor = null;
+    }
     document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
     document.getElementById("pantalla-" + nombre).classList.add("activa");
     document.querySelectorAll(".menu-item").forEach(b => {
@@ -265,8 +323,12 @@ async function guardarCambiarPassword() {
 
     boton.disabled = true;
     try {
+        const sesion = sesionCachePanel;
         const datos = await api("/yo/password", "PUT", { password_actual: actual, password_nueva: nueva });
-        if (datos.access_token) localStorage.setItem(TOKEN_KEY, datos.access_token);  // la sesión sigue viva con el token nuevo
+        if (datos.access_token && cachePanelVigente(sesion)) {
+            localStorage.setItem(TOKEN_KEY, datos.access_token);
+            sesion.token = datos.access_token;
+        }
         cerrarModal("modal-pwd");
         mostrarToast("Contraseña actualizada");
         if (typeof sincronizarAvisos === "function") sincronizarAvisos();   // el servidor borró los avisos: este celular se vuelve a registrar
@@ -277,4 +339,7 @@ async function guardarCambiarPassword() {
 }
 
 // ───────── Arranque ─────────
-iniciarPanel();
+document.addEventListener("DOMContentLoaded", () => {
+    window.addEventListener("storage", sincronizarSesionEntrePestanas);
+    iniciarPanel();
+});

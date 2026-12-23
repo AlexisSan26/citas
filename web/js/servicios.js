@@ -4,12 +4,19 @@ let _extras = [];
 
 async function cargarServicios() {
     const lista = document.getElementById("servicios-lista");
-    lista.innerHTML = '<div class="vacio">Cargando…</div>';
-    try {
-        [_servicios, _extras] = await Promise.all([api("/panel/servicios"), api("/panel/servicios/extras")]);
+    const sesion = sesionCachePanel;
+    const rutas = ["/panel/servicios", "/panel/servicios/extras"];
+    const pintar = (servicios, extras) => {
+        [_servicios, _extras] = [servicios, extras];
         lista.innerHTML = _htmlServicios();
+    };
+    const guardado = pintarCachePanel(rutas, pintar);
+    if (!guardado) lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    try {
+        const datos = await leerVariosCachePanel(rutas);
+        if (cachePanelVigente(sesion) && (!guardado || datos[0] !== _servicios || datos[1] !== _extras)) pintar(...datos);
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "servicios");
+        if (!guardado && cachePanelVigente(sesion)) lista.innerHTML = htmlEstadoError(e.message, "servicios");
     }
 }
 
@@ -84,8 +91,8 @@ async function guardarVariante() {
         return;
     }
     try {
-        if (id) await api(`/panel/servicios/variantes/${id}`, "PUT", datos);
-        else await api(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+        if (id) await escribirPanel(`/panel/servicios/variantes/${id}`, "PUT", datos);
+        else await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
         cerrarModal("modal-variante");
         mostrarToast(id ? "Variante actualizada" : "Variante creada");
         cargarServicios();
@@ -122,8 +129,8 @@ async function guardarExtra() {
         return;
     }
     try {
-        if (id) await api(`/panel/servicios/extras/${id}`, "PUT", datos);
-        else await api(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+        if (id) await escribirPanel(`/panel/servicios/extras/${id}`, "PUT", datos);
+        else await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
         cerrarModal("modal-extra");
         mostrarToast(id ? "Extra actualizado" : "Extra creado");
         cargarServicios();
@@ -183,8 +190,8 @@ async function guardarServicio() {
     boton.disabled = true;
     try {
         const datos = { nombre, precio, duracion_min: duracion, activo };
-        if (id) await api(`/panel/servicios/${id}`, "PUT", datos);
-        else await api("/panel/servicios", "POST", datos);
+        if (id) await escribirPanel(`/panel/servicios/${id}`, "PUT", datos);
+        else await escribirPanel("/panel/servicios", "POST", datos);
         cerrarModal("modal-servicio");
         mostrarToast(id ? "Servicio actualizado" : "Servicio creado");
         cargarServicios();
@@ -199,7 +206,7 @@ async function alternarServicio(id) {
     const s = _servicios.find(x => x.id === id);
     if (!s) return;
     try {
-        await api(`/panel/servicios/${id}`, "PUT",
+        await escribirPanel(`/panel/servicios/${id}`, "PUT",
             { nombre: s.nombre, precio: s.precio, duracion_min: s.duracion_min, activo: !s.activo });
         mostrarToast(s.activo ? "Servicio desactivado" : "Servicio activado");
     } catch (e) {

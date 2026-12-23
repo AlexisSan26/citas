@@ -10,48 +10,99 @@ let _general = [];   // horario normal
 let _propios = {};   // días con un horario distinto: { 5: [{ini, fin}], ... }
 let _horPreseleccion = "";   // persona elegida con el botón «Horario» de «Mi equipo»
 
+let _horEditando = "";
+let _horServidor = null;
+let _horGuardado = null;
+let _horGuardando = false;
+
+function _firmaHorario() {
+    _armarHorario();
+    return JSON.stringify(_horario);
+}
+
+function hayCambiosHorarios() {
+    return _horGuardado !== null && _firmaHorario() !== _horGuardado;
+}
+
 async function abrirHorarios() {
+    const sesion = sesionCachePanel;
     const sel = document.getElementById("horarios-prestador");
-    const elegido = _horPreseleccion || sel.value;
+    const preseleccion = _horPreseleccion;
+    const elegido = preseleccion || sel.value;
     _horPreseleccion = "";
-    try {
-        const prestadores = await api("/panel/prestadores");
-        if (!prestadores.length) {
-            sel.innerHTML = "";
-            document.getElementById("horarios-semana").innerHTML =
-                '<div class="vacio">Primero agrega a alguien en la pantalla «Mi equipo».</div>';
-            document.getElementById("btn-guardar-horarios").classList.add("oculto");
-            return;
-        }
+    let pintados;
+    const pintar = prestadores => {
+        const pintadosAntes = pintados;
+        pintados = prestadores;
+        const anterior = sel.value;
+        // Mantén seleccionada a la persona que se está editando durante el refresco.
+        if (hayCambiosHorarios() && !prestadores.some(p => String(p.id) === _horEditando)) return;
         sel.innerHTML = prestadores.map(p =>
             `<option value="${p.id}">${esc(p.nombre)}${p.activo ? "" : " (inactivo)"}</option>`).join("");
-        if (elegido && prestadores.some(p => String(p.id) === elegido)) sel.value = elegido;
-        document.getElementById("btn-guardar-horarios").classList.remove("oculto");
-        cargarHorarios();
+        const preferido = preseleccion && !pintadosAntes ? elegido : anterior || elegido;
+        if (prestadores.some(p => String(p.id) === preferido)) sel.value = preferido;
+        const boton = document.getElementById("btn-guardar-horarios");
+        boton.classList.toggle("oculto", !sel.value);
+        if (!sel.value) {
+            ++_horReq;
+            _horEditando = "";
+            _horGuardado = _horServidor = null;
+            document.getElementById("horarios-semana").innerHTML =
+                '<div class="vacio">Primero agrega a alguien en la pantalla «Mi equipo».</div>';
+        } else if (!anterior || sel.value !== _horEditando || !hayCambiosHorarios()) {
+            cargarHorarios();
+        }
+    };
+    if (!pintarCachePanel(["/panel/prestadores"], pintar) && !hayCambiosHorarios()) {
+        document.getElementById("btn-guardar-horarios").disabled = true;
+        document.getElementById("horarios-semana").textContent = "Cargando…";
+    }
+    try {
+        const prestadores = await leerCachePanel("/panel/prestadores");
+        if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "horarios") return;
+        if (!pintados || JSON.stringify(pintados) !== JSON.stringify(prestadores)) pintar(prestadores);
     } catch (e) {
-        document.getElementById("horarios-semana").innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        if (!pintados && cachePanelVigente(sesion)) document.getElementById("horarios-semana").textContent = e.message;
     }
 }
 
 async function cargarHorarios() {
-    const id = document.getElementById("horarios-prestador").value;
-    if (!id) return;
+    const sel = document.getElementById("horarios-prestador");
+    const id = sel.value;
+    if (!id || _horGuardando) return;
+    if (id !== _horEditando && hayCambiosHorarios() && !confirm("Tienes cambios sin guardar en Horarios. ¿Cambiar de persona sin guardar?")) {
+        sel.value = _horEditando;
+        return;
+    }
+    if (id !== _horEditando) _horGuardado = _horServidor = null;
+    _horEditando = id;
+    const sesion = sesionCachePanel;
     const peticion = ++_horReq;
+    const vigente = () => peticion === _horReq && cachePanelVigente(sesion) && document.body.dataset.pantalla === "horarios";
     const cont = document.getElementById("horarios-semana");
-    cont.innerHTML = '<div class="vacio">Cargando…</div>';
     const boton = document.getElementById("btn-guardar-horarios");
-    boton.disabled = true;   // hasta que cargue, para no guardar encima el horario de otro prestador
-    try {
-        const filas = await api(`/panel/prestadores/${id}/horarios`);
-        if (peticion !== _horReq) return;
+    boton.disabled = true;
+    const pintar = filas => {
+        if (hayCambiosHorarios()) return;
         _horario = {};
         filas.forEach(f => (_horario[f.dia_semana] ||= []).push({ ini: f.hora_inicio, fin: f.hora_fin }));
         _separarHorario();
+        _horGuardado = _firmaHorario();
+        _horServidor = JSON.stringify(filas);
         _pintarHorarios();
+    };
+    const ruta = `/panel/prestadores/${id}/horarios`;
+    const guardado = pintarCachePanel([ruta], pintar);
+    if (!guardado && !_horServidor) cont.innerHTML = '<div class="vacio">Cargando…</div>';
+    try {
+        const filas = await leerCachePanel(ruta, { forzar: true });
+        if (!vigente()) return;
+        if (!guardado || _horServidor !== JSON.stringify(filas)) pintar(filas);
         boton.disabled = false;
     } catch (e) {
-        if (peticion !== _horReq) return;
-        cont.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        if (!vigente()) return;
+        if (guardado || _horServidor) mostrarToast(e.message, true);
+        else cont.textContent = e.message;
     }
 }
 
@@ -201,26 +252,40 @@ function _validarHorario() {
 }
 
 async function guardarHorarios() {
-    const id = document.getElementById("horarios-prestador").value;
-    if (!id) return;
-    _armarHorario();
+    const sel = document.getElementById("horarios-prestador");
+    const id = sel.value;
+    const boton = document.getElementById("btn-guardar-horarios");
+    if (!id || id !== _horEditando || boton.disabled || !_horServidor) return;
+    const firma = _firmaHorario();
     const error = _validarHorario();
     if (error) { mostrarToast(error, true); return; }
 
     const rangos = [];
     for (let d = 0; d < 7; d++) {
-        (_horario[d] || []).forEach(r => rangos.push({ dia_semana: d, hora_inicio: r.ini, hora_fin: r.fin }));
+        const turnos = [...(_horario[d] || [])].sort((a, b) => a.ini.localeCompare(b.ini));
+        turnos.forEach(r => rangos.push({ dia_semana: d, hora_inicio: r.ini, hora_fin: r.fin }));
     }
-    const boton = document.getElementById("btn-guardar-horarios");
-    boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const req = _horReq;
+    const ruta = `/panel/prestadores/${id}/horarios`;
+    _horGuardando = sel.disabled = boton.disabled = true;
     try {
-        const r = await api(`/panel/prestadores/${id}/horarios`, "PUT", rangos);
+        const filas = await leerCachePanel(ruta, { forzar: true });
+        if (!cachePanelVigente(sesion) || req !== _horReq || document.body.dataset.pantalla !== "horarios" || firma !== _firmaHorario()) return;
+        if (JSON.stringify(filas) !== _horServidor) {
+            throw new Error("El horario cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Horarios para cargar la versión actual.");
+        }
+        const r = await escribirPanel(ruta, "PUT", rangos);
+        if (req !== _horReq) return;
+        _horGuardado = firma;
+        _horServidor = JSON.stringify(rangos);
+        leerCachePanel(ruta).catch(() => {});
         mostrarToast("Horario guardado. Las citas ya agendadas no cambian");
         mostrarAfectadas(r.citas_en_conflicto,
             "Quedaron fuera del horario nuevo y no se cancelaron. Toca «Ver» para moverlas o cancelarlas.");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
-        boton.disabled = false;
+        if (cachePanelVigente(sesion)) _horGuardando = sel.disabled = boton.disabled = false;
     }
 }

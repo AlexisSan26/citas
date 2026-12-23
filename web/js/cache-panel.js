@@ -1,0 +1,145 @@
+// Solo lo que cambia poco se guarda. La ficha pública es lo único persistente.
+const PREFIJO_FICHA_PANEL = "citas_ficha:";
+const EDAD_CACHE_PANEL = 60_000;
+const CATALOGO_PANEL = ["/panel/prestadores", "/panel/servicios", "/panel/servicios/extras"];
+const RUTA_HORARIOS_PANEL = /^\/panel\/prestadores\/\d+\/horarios$/;
+let sesionCachePanel = null;
+
+function usuarioCachePanel(token) {
+    try {
+        const id = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).id_usuario;
+        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    } catch (e) { return null; }
+}
+
+function borrarFichasPanel(excepto = null) {
+    try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+            const clave = localStorage.key(i);
+            if (clave?.startsWith(PREFIJO_FICHA_PANEL) && clave !== excepto) localStorage.removeItem(clave);
+        }
+    } catch (e) {}  // El panel también funciona si el navegador bloquea el almacenamiento.
+}
+
+function iniciarCachePanel(token) {
+    if (sesionCachePanel?.token === token) return sesionCachePanel;
+    const usuario = usuarioCachePanel(token);
+    const clave = usuario === null ? null : PREFIJO_FICHA_PANEL + usuario;
+    borrarFichasPanel(clave);
+    sesionCachePanel = { token, clave, datos: new Map(), ficha: null, onboarding: null };
+    return sesionCachePanel;
+}
+
+function cerrarCachePanel() {
+    sesionCachePanel = null;
+    borrarFichasPanel();
+}
+
+function cachePanelVigente(sesion) {
+    return !!sesion && sesion === sesionCachePanel && sesion.token === localStorage.getItem(TOKEN_KEY);
+}
+
+function fichaPanel() {
+    return cachePanelVigente(sesionCachePanel) ? sesionCachePanel.ficha : null;
+}
+
+function proyectarFichaPanel(datos) {
+    return {
+        nombre_negocio: typeof datos.nombre_negocio === "string" ? datos.nombre_negocio : "",
+        slug: typeof datos.slug === "string" ? datos.slug : "",
+        logo_url: typeof datos.logo_url === "string" ? datos.logo_url : null,
+    };
+}
+
+function fichaGuardadaPanel(sesion) {
+    if (!cachePanelVigente(sesion) || !sesion.clave) return null;
+    try {
+        const datos = JSON.parse(localStorage.getItem(sesion.clave));
+        return datos ? proyectarFichaPanel(datos) : null;
+    } catch (e) { return null; }
+}
+
+function guardarFichaPanel(sesion, datos) {
+    if (!cachePanelVigente(sesion)) return;
+    sesion.ficha = proyectarFichaPanel(datos);
+    if (!sesion.clave) return;
+    try { localStorage.setItem(sesion.clave, JSON.stringify(sesion.ficha)); } catch (e) {}
+}
+
+function datoCachePanel(ruta) {
+    return cachePanelVigente(sesionCachePanel) ? sesionCachePanel.datos.get(ruta)?.valor : undefined;
+}
+
+function pintarCachePanel(rutas, pintar) {
+    const datos = rutas.map(datoCachePanel);
+    if (datos.includes(undefined)) return false;
+    pintar(...datos);
+    return true;
+}
+
+function leerCachePanel(ruta, { forzar = false } = {}) {
+    if (!CATALOGO_PANEL.includes(ruta) && ruta !== "/panel/apariencia" && !RUTA_HORARIOS_PANEL.test(ruta) && ruta !== "/yo") {
+        return api(ruta);
+    }
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return Promise.reject(new Error("Sesión expirada"));
+    let entrada = sesion.datos.get(ruta);
+    if (!entrada) {
+        entrada = {};
+        sesion.datos.set(ruta, entrada);
+    }
+    if (entrada.peticion) return entrada.peticion;
+    if (!forzar && entrada.valor !== undefined && Date.now() - entrada.fecha <= EDAD_CACHE_PANEL) {
+        return Promise.resolve(entrada.valor);
+    }
+    entrada.peticion = api(ruta).then(datos => {
+        if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+        // Un cambio guardado mientras esperábamos invalida también esta respuesta.
+        if (sesion.datos.get(ruta) !== entrada) return leerCachePanel(ruta);
+        if (ruta === "/yo") {
+            guardarFichaPanel(sesion, datos);
+            return sesion.ficha;
+        }
+        if (sesion.onboarding === true && entrada.valor !== undefined &&
+            JSON.stringify(entrada.valor) !== JSON.stringify(datos)) sesion.onboarding = null;
+        entrada.valor = datos;
+        entrada.fecha = Date.now();
+        return datos;
+    }).finally(() => { delete entrada.peticion; });
+    return entrada.peticion;
+}
+
+async function leerVariosCachePanel(rutas) {
+    const sesion = sesionCachePanel;
+    while (cachePanelVigente(sesion)) {
+        const datos = await Promise.all(rutas.map(ruta => leerCachePanel(ruta)));
+        if (cachePanelVigente(sesion) && rutas.every((ruta, i) => datoCachePanel(ruta) === datos[i])) return datos;
+    }
+    throw new Error("Sesión expirada");
+}
+
+async function guardarCambioPanel(ruta, enviar) {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    const resultado = await enviar();
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    sesion.onboarding = null;
+    if (ruta === "/panel/apariencia" || ruta.startsWith("/panel/imagen/")) {
+        sesion.datos.delete("/panel/apariencia");
+        sesion.datos.delete("/yo");
+    } else if (RUTA_HORARIOS_PANEL.test(ruta)) {
+        sesion.datos.delete(ruta);
+    } else {
+        CATALOGO_PANEL.forEach(dato => sesion.datos.delete(dato));
+        for (const dato of sesion.datos.keys()) {
+            if (RUTA_HORARIOS_PANEL.test(dato) && ruta.startsWith("/panel/prestadores")) {
+                sesion.datos.delete(dato);
+            }
+        }
+    }
+    return resultado;
+}
+
+function escribirPanel(ruta, metodo, datos) {
+    return guardarCambioPanel(ruta, () => api(ruta, metodo, datos));
+}

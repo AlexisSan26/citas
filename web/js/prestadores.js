@@ -3,17 +3,24 @@ let _prestadores = [];
 let _serviciosDePrestadores = [];   // todos los servicios del negocio (para las casillas del formulario)
 
 async function _traerServiciosParaPrestadores() {
-    _serviciosDePrestadores = await api("/panel/servicios");
+    _serviciosDePrestadores = await leerCachePanel("/panel/servicios");
 }
 
 async function cargarPrestadores() {
     const lista = document.getElementById("prestadores-lista");
-    lista.innerHTML = '<div class="vacio">Cargando…</div>';
-    try {
-        [_prestadores] = await Promise.all([api("/panel/prestadores"), _traerServiciosParaPrestadores()]);
+    const sesion = sesionCachePanel;
+    const rutas = ["/panel/prestadores", "/panel/servicios"];
+    const pintar = (prestadores, servicios) => {
+        [_prestadores, _serviciosDePrestadores] = [prestadores, servicios];
         lista.innerHTML = _htmlPrestadores();
+    };
+    const guardado = pintarCachePanel(rutas, pintar);
+    if (!guardado) lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    try {
+        const datos = await leerVariosCachePanel(rutas);
+        if (cachePanelVigente(sesion) && (!guardado || datos[0] !== _prestadores || datos[1] !== _serviciosDePrestadores)) pintar(...datos);
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "prestadores");
+        if (!guardado && cachePanelVigente(sesion)) lista.innerHTML = htmlEstadoError(e.message, "prestadores");
     }
 }
 
@@ -89,8 +96,8 @@ async function guardarPrestador() {
     try {
         const datos = { nombre, activo, servicio_ids };
         let r = {};
-        if (id) r = await api(`/panel/prestadores/${id}`, "PUT", datos);
-        else await api("/panel/prestadores", "POST", datos);
+        if (id) r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", datos);
+        else await escribirPanel("/panel/prestadores", "POST", datos);
         cerrarModal("modal-prestador");
         mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
         cargarPrestadores();
@@ -109,7 +116,7 @@ async function alternarPrestador(id) {
     if (!p) return;
     if (p.activo && !confirm(`¿Desactivar a ${p.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
     try {
-        const r = await api(`/panel/prestadores/${id}`, "PUT",
+        const r = await escribirPanel(`/panel/prestadores/${id}`, "PUT",
             { nombre: p.nombre, activo: !p.activo, servicio_ids: p.servicio_ids });
         mostrarToast(p.activo ? `${p.nombre} ya no recibe citas` : `${p.nombre} vuelve a recibir citas`);
         mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);

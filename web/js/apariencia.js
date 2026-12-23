@@ -4,6 +4,9 @@ const CAMPOS_AP = ["ap-nombre", "ap-whatsapp", "ap-mensaje", "ap-instagram", "ap
                    "ap-plantilla", "ap-color-principal", "ap-color-fondo"];
 const FONDO_CLARO = "#ffffff";
 let _apGuardado = null;   // lo último cargado o guardado, para saber si hay cambios sin guardar
+let _apServidor = null;
+let _apReq = 0;
+let _apGuardando = false;
 let _apListo = false;   // los escuchas de la vista previa se agregan una sola vez
 let _apImagenes = { logo: null, portada: null };   // direcciones de las imágenes guardadas, para la vista previa
 let _apServicios = [];                              // servicios activos del negocio (si no hay, se muestran de ejemplo)
@@ -32,33 +35,63 @@ function _pintarMuestrasColor() {   // cada campo se pinta de su color y muestra
     });
 }
 
+function _firmaFormularioAp() {
+    return JSON.stringify(CAMPOS_AP.map(id => document.getElementById(id).value));
+}
+
+function _pintarFormularioAp(a) {
+    document.getElementById("ap-nombre").value = a.nombre || "";
+    document.getElementById("ap-whatsapp").value = _whatsappBonito(a.whatsapp);
+    document.getElementById("ap-mensaje").value = a.mensaje_bienvenida || "";
+    document.getElementById("ap-instagram").value = a.instagram || "";
+    document.getElementById("ap-direccion").value = a.direccion || "";
+    _marcarPlantilla(a.plantilla || "clasica");
+    document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
+    document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
+    _apServidor = a;
+    _apGuardado = _firmaFormularioAp();
+    _pintarPreview();
+}
+
 async function abrirApariencia() {
+    const sesion = sesionCachePanel;
+    const req = ++_apReq;
+    const vigente = () => cachePanelVigente(sesion) && req === _apReq && document.body.dataset.pantalla === "apariencia";
     const marco = document.getElementById("ap-marco");
-    if (!marco.getAttribute("src")) marco.src = marco.dataset.src;   // se carga hasta que el dueño abre esta pantalla
-    try {
-        const a = await api("/panel/apariencia");
-        document.getElementById("ap-nombre").value = a.nombre || "";
-        document.getElementById("ap-whatsapp").value = _whatsappBonito(a.whatsapp);
-        document.getElementById("ap-mensaje").value = a.mensaje_bienvenida || "";
-        document.getElementById("ap-instagram").value = a.instagram || "";
-        document.getElementById("ap-direccion").value = a.direccion || "";
-        _marcarPlantilla(a.plantilla || "clasica");
-        document.getElementById("ap-color-principal").value = a.color_principal || "#b8891a";
-        document.getElementById("ap-color-fondo").value = a.color_fondo || FONDO_CLARO;
-        try {
-            _apServicios = (await api("/panel/servicios")).filter(s => s.activo)
-                .map(s => ({ id: s.id, nombre: s.nombre, duracion_min: s.duracion_min, precio: s.precio }));
-        } catch (e) { _apServicios = []; }   // sin servicios a la mano se usan los de ejemplo
-        _apGuardado = JSON.stringify(_leerApariencia());
-        _pintarPreview();
+    if (!marco.getAttribute("src")) marco.src = marco.dataset.src;
+    if (!_apListo) {
+        CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
+        _apListo = true;
+    }
+
+    const boton = document.getElementById("btn-guardar-apariencia");
+    boton.disabled = true;
+    const pintar = a => {
+        if (!hayCambiosApariencia()) _pintarFormularioAp(a);
         _pintarImagen("logo", a.logo_url);
         _pintarImagen("portada", a.portada_url);
-        if (!_apListo) {
-            CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
-            _apListo = true;
-        }
+    };
+    const guardado = pintarCachePanel(["/panel/apariencia"], pintar);
+    const controles = document.querySelectorAll("#ap-sec-datos input, #ap-sec-diseno input, #ap-sec-diseno button");
+    controles.forEach(el => { el.disabled = !guardado && !_apServidor; });
+    const pintarServicios = servicios => {
+        _apServicios = servicios.filter(s => s.activo)
+            .map(({ id, nombre, duracion_min, precio }) => ({ id, nombre, duracion_min, precio }));
+        _enviarVistaPrevia();
+    };
+    pintarCachePanel(["/panel/servicios"], pintarServicios);
+    leerCachePanel("/panel/servicios").then(servicios => {
+        if (vigente()) pintarServicios(servicios);
+    }).catch(() => {});   // sin servicios disponibles se mantiene la vista previa actual
+
+    try {
+        const a = await leerCachePanel("/panel/apariencia", { forzar: true });
+        if (!vigente()) return;
+        pintar(a);
+        controles.forEach(el => { el.disabled = false; });
+        boton.disabled = _apGuardando;
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (vigente()) mostrarToast(e.message, true);
     }
 }
 
@@ -89,7 +122,7 @@ function elegirPlantilla(cual) {
 }
 
 function hayCambiosApariencia() {
-    return _apGuardado !== null && JSON.stringify(_leerApariencia()) !== _apGuardado;
+    return _apGuardado !== null && _firmaFormularioAp() !== _apGuardado;
 }
 
 window.addEventListener("beforeunload", e => { if (hayCambiosApariencia()) e.preventDefault(); });
@@ -193,33 +226,76 @@ function _leerApariencia() {   // devuelve { datos } o { error }
 }
 
 async function guardarApariencia() {
+    const boton = document.getElementById("btn-guardar-apariencia");
+    if (boton.disabled || !_apServidor) return;
     const { datos, error } = _leerApariencia();
     if (error) { mostrarToast(error, true); return; }
-    const boton = document.getElementById("btn-guardar-apariencia");
-    boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const firma = _firmaFormularioAp();
+    const ruta = "/panel/apariencia";
+    _apGuardando = boton.disabled = true;
     try {
-        await api("/panel/apariencia", "PUT", datos);
-        _apGuardado = JSON.stringify({ datos });
-        document.getElementById("nombre-negocio").textContent = datos.nombre;   // el menú muestra el nombre nuevo
-        document.title = `${datos.nombre} · Agenda Ya`;
+        const actual = await leerCachePanel(ruta, { forzar: true });
+        if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "apariencia" || firma !== _firmaFormularioAp()) return;
+        if (Object.keys(datos).some(campo => actual[campo] !== _apServidor[campo])) {
+            throw new Error("La apariencia cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Apariencia para cargar la versión actual.");
+        }
+        const logoAntes = _apImagenes.logo;
+        await escribirPanel(ruta, "PUT", datos);
+        if (_apImagenes.logo === logoAntes) _pintarImagen("logo", actual.logo_url);
+        _apGuardado = firma;
+        _apServidor = { ...actual, ...datos, whatsapp: datos.whatsapp ? "52" + datos.whatsapp : null };
+        guardarFichaPanel(sesion, {
+            nombre_negocio: datos.nombre,
+            slug: actual.slug ?? fichaPanel()?.slug,
+            logo_url: _apImagenes.logo,
+        });
+        pintarFichaPanel(fichaPanel());
+        leerCachePanel(ruta).catch(() => {});
         mostrarToast("Apariencia guardada");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
-        boton.disabled = false;
+        if (cachePanelVigente(sesion)) {
+            _apGuardando = false;
+            boton.disabled = false;
+        }
     }
 }
 
+function _actualizarLogoPanel(sesion, tipo, url, actual) {
+    _pintarImagen(tipo, url);
+    if (tipo === "logo") {
+        guardarFichaPanel(sesion, {
+            nombre_negocio: fichaPanel()?.nombre_negocio ?? actual.nombre,
+            slug: actual.slug ?? fichaPanel()?.slug,
+            logo_url: url,
+        });
+        pintarFichaPanel(fichaPanel());
+    }
+    leerCachePanel("/panel/apariencia").catch(() => {});
+}
+
+async function _revisarImagenPanel(sesion, tipo) {
+    if (!_apServidor) throw new Error("Espera a que cargue Apariencia.");
+    const actual = await leerCachePanel("/panel/apariencia", { forzar: true });
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    if ((actual[`${tipo}_url`] || null) !== _apImagenes[tipo]) {
+        _pintarImagen(tipo, actual[`${tipo}_url`]);
+        throw new Error("La imagen cambió en otro dispositivo. Revisa la imagen actual y vuelve a intentarlo.");
+    }
+    return actual;
+}
 
 // ───────── Logo y portada (se guardan al elegir el archivo) ─────────
 const LADO_MAXIMO = { logo: 300, portada: 1080 };   // pixeles del lado más largo
 
 function _pintarImagen(tipo, url) {
     _apImagenes[tipo] = url || null;
-    if (tipo === "logo") ponerLogoNegocio(url);
     _enviarVistaPrevia();
     const img = document.getElementById(`ap-${tipo}-vista`);
     if (url) img.src = url.startsWith("/publico/") ? API_URL + url : url;
+    else img.removeAttribute("src");
     img.classList.toggle("d-none", !url);
     document.getElementById(`ap-${tipo}-quitar`).classList.toggle("d-none", !url);
 }
@@ -254,31 +330,46 @@ function _reducirImagen(archivo, tipo) {
 
 async function subirImagen(tipo, campo) {
     const archivo = campo.files[0];
-    if (!archivo) return;
-    campo.disabled = true;
+    if (!archivo || campo.disabled) return;
+    const sesion = sesionCachePanel;
+    const quitar = document.getElementById(`ap-${tipo}-quitar`);
+    campo.disabled = quitar.disabled = true;
     try {
         const cuerpo = new FormData();
         cuerpo.append("archivo", await _reducirImagen(archivo, tipo), tipo);
-        // No se usa api() porque esa manda JSON
-        const res = await fetch(`${API_URL}/panel/imagen/${tipo}`, { method: "PUT", body: cuerpo });
-        const datos = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : "No se pudo subir la imagen");
-        _pintarImagen(tipo, datos.url);
+        if (!cachePanelVigente(sesion)) return;
+        const actual = await _revisarImagenPanel(sesion, tipo);
+        const ruta = `/panel/imagen/${tipo}`;
+        const datos = await guardarCambioPanel(ruta, async () => {
+            const res = await fetch(API_URL + ruta, { method: "PUT", body: cuerpo });
+            const respuesta = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof respuesta.detail === "string" ? respuesta.detail : "No se pudo subir la imagen");
+            return respuesta;
+        });
+        _actualizarLogoPanel(sesion, tipo, datos.url, actual);
         mostrarToast("Imagen guardada");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
-        campo.disabled = false;
+        campo.disabled = quitar.disabled = false;
         campo.value = "";
     }
 }
 
 async function quitarImagen(tipo) {
+    const sesion = sesionCachePanel;
+    const campo = document.getElementById(`ap-${tipo}-archivo`);
+    const quitar = document.getElementById(`ap-${tipo}-quitar`);
+    if (quitar.disabled) return;
+    campo.disabled = quitar.disabled = true;
     try {
-        await api(`/panel/imagen/${tipo}`, "DELETE");
-        _pintarImagen(tipo, null);
+        const actual = await _revisarImagenPanel(sesion, tipo);
+        await escribirPanel(`/panel/imagen/${tipo}`, "DELETE");
+        _actualizarLogoPanel(sesion, tipo, null, actual);
         mostrarToast("Imagen eliminada");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
+    } finally {
+        campo.disabled = quitar.disabled = false;
     }
 }

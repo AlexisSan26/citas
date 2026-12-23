@@ -63,18 +63,25 @@ async function abrirBloqueos() {
     document.getElementById("bloq-aviso").innerHTML = "";
     if (!document.getElementById("bloq-dia").value) _sugerirRangoBloqueo();
     const sel = document.getElementById("bloq-prestador");
-    const elegido = sel.value;
-    try {
-        const prestadores = (await api("/panel/prestadores")).filter(p => p.activo);
+    const sesion = sesionCachePanel;
+    const pintar = datos => {
+        const elegido = sel.value;
+        const prestadores = datos.filter(p => p.activo);
         sel.innerHTML = prestadores.length
             ? prestadores.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")
             : '<option value="">Primero agrega a alguien a tu equipo</option>';
         if (elegido && prestadores.some(p => String(p.id) === elegido)) sel.value = elegido;
-    } catch (e) {
-        mostrarToast(e.message, true);
-    }
+        pintarResumenBloqueo();
+    };
+    const guardado = pintarCachePanel(["/panel/prestadores"], pintar);
     elegirTipoBloqueo(_bloqTipo);
     cargarBloqueos();
+    try {
+        const equipo = await leerCachePanel("/panel/prestadores");
+        if (cachePanelVigente(sesion)) pintar(equipo);
+    } catch (e) {
+        if (!guardado && cachePanelVigente(sesion)) mostrarToast(e.message, true);
+    }
 }
 
 async function cargarBloqueos() {

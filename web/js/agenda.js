@@ -17,36 +17,60 @@ async function abrirAgenda() {
     const campo = document.getElementById("agenda-fecha");
     if (!campo.value) campo.value = hoyMX();
     cargarAgenda({ actualizarHoras: false });
-    const catalogo = Promise.all([api("/panel/prestadores"), api("/panel/servicios")]);
-    cargarOnboarding(catalogo);
+    const sesion = sesionCachePanel;
+    const rutas = ["/panel/prestadores", "/panel/servicios"];
     const filtro = document.getElementById("agenda-prestador");
-    try {
-        const [prestadores, servicios] = await catalogo;
+    let pintado;
+    const pintar = (prestadores, servicios) => {
+        pintado = [prestadores, servicios];
         const elegido = filtro.value;
         filtro.innerHTML = '<option value="">Todo el equipo</option>' + prestadores.map(p =>
             `<option value="${p.id}">${esc(p.nombre)}${p.activo ? "" : " (inactivo)"}</option>`).join("");
         if (prestadores.some(p => String(p.id) === elegido)) filtro.value = elegido;
         if (filtro.value !== elegido) cargarAgenda({ actualizarHoras: false });
         configurarDisponibilidadAgenda(servicios, prestadores);
+    };
+    pintarCachePanel(rutas, pintar);
+    const completo = sesion.onboarding === true;
+    const catalogo = leerVariosCachePanel(rutas);
+    cargarOnboarding(catalogo);
+    try {
+        const [prestadores, servicios] = await catalogo;
+        if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "agenda") return;
+        if (!pintado || JSON.stringify(pintado) !== JSON.stringify([prestadores, servicios])) pintar(prestadores, servicios);
+        if (completo && sesion.onboarding === null) cargarOnboarding(catalogo);
     } catch (e) {
-        document.getElementById("agenda-horas-estado").textContent = e.message;
+        if (!pintado && cachePanelVigente(sesion)) document.getElementById("agenda-horas-estado").textContent = e.message;
     }
 }
 
-
-let _onboardingReq=0;
-async function cargarOnboarding(catalogo = Promise.all([api("/panel/prestadores"), api("/panel/servicios")])){
- const panel=document.getElementById("onboarding-panel");if(!panel)return;const req=++_onboardingReq;
- try{
-  const [[prestadores,servicios],apariencia,yo]=await Promise.all([catalogo,api("/panel/apariencia"),api("/yo")]);
-  const activos=prestadores.filter(p=>p.activo),horarios=await Promise.all(activos.map(p=>api(`/panel/prestadores/${p.id}/horarios`)));
-  if(req!==_onboardingReq)return;
+let _onboardingReq = 0;
+async function cargarOnboarding(catalogo) {
+ const panel = document.getElementById("onboarding-panel");
+ const sesion = sesionCachePanel;
+ if (!panel || !cachePanelVigente(sesion)) return;
+ if (sesion.onboarding === true) { panel.hidden = true; return; }
+ const req = ++_onboardingReq;
+ const revision = sesion.onboarding ||= {};
+ try {
+  const datos = revision.peticion ||= (async () => {
+      const [[prestadores, servicios], apariencia] = await Promise.all([
+          catalogo || leerVariosCachePanel(CATALOGO_PANEL.slice(0, 2)),
+          leerCachePanel("/panel/apariencia"),
+      ]);
+      const activos = prestadores.filter(p => p.activo);
+      const horarios = await Promise.all(activos.map(p => leerCachePanel(`/panel/prestadores/${p.id}/horarios`)));
+      return { activos, servicios, apariencia, horarios, yo: fichaPanel() };
+  })();
+  const { activos, servicios, apariencia, horarios, yo } = await datos;
+  if (req !== _onboardingReq || !cachePanelVigente(sesion) || sesion.onboarding !== revision) return;
   const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")||(apariencia.tema&&apariencia.tema!=="claro")));
   const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-scissors"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&horarios.length===activos.length&&horarios.every(h=>Array.isArray(h)&&h.length),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"},{ok:!!(yo&&yo.slug),title:"Enlace de reservas",desc:"Tu enlace está disponible para compartir con tus clientes.",dest:"enlace",icon:"bi-link-45deg"}];
-  const done=tasks.filter(x=>x.ok).length;if(done===5){panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 5";
+  const done=tasks.filter(x=>x.ok).length;if(done===5){sesion.onboarding=true;panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 5";
   document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" data-panel-action="onboarding-ir" data-destino="${x.dest}">Configurar</button>`}</div>`).join("");
   if(yo&&yo.slug){const compartir=document.createElement("button");compartir.type="button";compartir.className="btn btn-outline-primary btn-sm mt-2";compartir.innerHTML='<i class="bi bi-share" aria-hidden="true"></i> Ver mi enlace y compartirlo';compartir.addEventListener("click",()=>irA("enlace"));document.getElementById("onboarding-lista").appendChild(compartir)}
- }catch(e){if(req!==_onboardingReq)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" data-panel-action="onboarding-reintentar">Reintentar</button></div>'}
+ }catch(e){if(req!==_onboardingReq || !cachePanelVigente(sesion) || sesion.onboarding !== revision)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" data-panel-action="onboarding-reintentar">Reintentar</button></div>'}
+ finally { delete revision.peticion; }
 }
 
 // Tira de días del formulario de reserva.
@@ -78,18 +102,19 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
         else cargarHorasLibresAgenda();
     }
     const prestador = document.getElementById("agenda-prestador").value;
+    const sesion = sesionCachePanel;
     const peticion = ++_agendaReq;
     mostrarAvisoProximaCita(fecha, []);
     lista.innerHTML = '<div class="vacio">Cargando…</div>';
     try {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
-        if (peticion !== _agendaReq) return;
+        if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
         _citasAgenda = citas;
         mostrarAvisoProximaCita(fecha, citas);
         _contenidoAgenda = _htmlAgenda(fecha, citas);
         lista.innerHTML = _contenidoAgenda;
     } catch (e) {
-        if (peticion !== _agendaReq) return;
+        if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
         lista.innerHTML = htmlEstadoError(e.message, "agenda");
     }
 }
