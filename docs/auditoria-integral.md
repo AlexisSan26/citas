@@ -6,6 +6,22 @@
 **Rama de evolución:** `evolucion-profesional-agenda-ya`  
 **Estado:** auditoría estática inicial; no equivale a certificación de seguridad ni a pruebas de producción.
 
+## Seguimiento de la rama de evolución
+
+Los apartados numerados conservan los hallazgos en el contexto de su inspección. Este cuadro registra el estado posterior a las etapas 3 a 12.
+
+| Área | Evidencia en la rama | Documentación vigente |
+|---|---|---|
+| Seguridad | `674935f` refuerza sesiones, permisos y protección de credenciales. El alta exige el booleano de aceptación en servidor. | [Seguridad y operación](seguridad-y-operacion.md) |
+| MySQL | `ff8830f` añade la migración 014, hace configurable el pool y mejora la consulta de próximas citas. | [Base de datos y comprobaciones](base-de-datos.md) |
+| Backend | `d4fb0be` extrae reglas compartidas de los routers y agrega correlación por petición. | [Componentes y API](arquitectura-actual.md#topología) y [registros](seguridad-y-operacion.md#infraestructura-y-health-checks) |
+| Reservas y catálogo | `0c34a51` alinea disponibilidad y confirmación. `1fc0dbd` integra variantes y extras en la cita manual. | [Operación de reservas](arquitectura-actual.md#operación-de-reservas) |
+| Panel, página pública y móvil | `9c8900b`, `1063df4` y `fbe40ce` actualizan agenda, flujo de reserva y navegación táctil. | [Operación de reservas](arquitectura-actual.md#operación-de-reservas) y [recorrido de navegador](../tests/README.md#navegador) |
+| Avisos | `920156b` distingue la confirmación manual de WhatsApp, mejora el aviso de agenda y ajusta la apertura del panel desde push. | [Entrega y apertura de notificaciones](seguridad-y-operacion.md#entrega-y-apertura-de-notificaciones-push) |
+| Pruebas integrales | `321acae` registra 266 pruebas Python por corrida, 33 de JavaScript y dos recorridos de Chromium con API simulada. | [Guía de pruebas](../tests/README.md) |
+
+Siguen abiertos la verificación de configuración y cuotas de los proveedores, el estado de 014 en Aiven, la restauración aislada de un respaldo real y las pruebas push en dispositivos físicos. El alta autónoma todavía requiere publicar el aviso definitivo y definir la evidencia de aceptación que se conservará. También queda validar CSP y HSTS en los dominios y rutas correspondientes, y medir el sistema bajo carga representativa.
+
 ## 1. Inventario comprobado
 
 El árbol Git recursivo de la rama `evolucion-profesional-agenda-ya` devolvió **94 archivos** sin truncamiento: 91 archivos de texto y 3 iconos PNG.

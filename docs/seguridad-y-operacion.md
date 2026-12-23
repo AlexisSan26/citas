@@ -38,7 +38,7 @@
 
 - No almacenar secretos en el repositorio.
 - No compartir credenciales de Aiven, Render ni Cloudflare.
-- No ejecutar migraciones desde CI.
+- GitHub Actions puede cargar migraciones en su contenedor MySQL desechable. La aplicación de migraciones en Aiven se gestiona fuera de CI.
 - No ejecutar pruebas contra Aiven.
 - Toda migración nueva debe tener precondiciones, impacto, rollback/recuperación y verificación posterior.
 - No declarar seguridad certificada sin pruebas y revisión independiente.
@@ -345,9 +345,9 @@ La aplicación expone dos comprobaciones con alcances distintos:
 
 No cambiar el health-check path de Render sin revisar primero la configuración actual y el comportamiento deseado. Si se utiliza `/salud`, una indisponibilidad de Aiven hará que el check falle aunque el proceso FastAPI siga ejecutándose.
 
-El pool MySQL está fijado en 8 conexiones por proceso, con timeout de conexión de 10 segundos y espera de hasta 8 segundos por una conexión libre. El máximo teórico de conexiones de la aplicación es:
+El pool MySQL admite entre 1 y 32 conexiones por proceso mediante `DB_POOL_SIZE`. Usa 8 por defecto, con timeout de conexión de 10 segundos y espera de hasta 8 segundos por una conexión libre. El máximo teórico de conexiones de la aplicación es:
 
-`8 × número de procesos × número de instancias`
+`DB_POOL_SIZE × procesos por instancia × instancias simultáneas`
 
 Antes de escalar, sumar conexiones de Agenda Ya, Caja Rápida, herramientas administrativas y cualquier otro consumidor de la instancia MySQL compartida; contrastar el total con el límite contratado. No aumentar workers o pool sin esa medición.
 
@@ -355,7 +355,9 @@ No se encontraron manifiestos de Render/Cloudflare versionados en el repositorio
 
 Las Pages Functions esperan hasta 8 segundos por la API para crear metadatos sociales y manifiestos dinámicos. Si la API está dormida o no responde, entregan una respuesta genérica. Web Push es best-effort y no dispone de cola persistente; los recordatorios de WhatsApp al cliente requieren acción manual. No presentar estos canales como entrega garantizada o automatización completa.
 
-No hay métricas, tracing ni alertas integradas en el código versionado. Antes de escalar, instrumentar como mínimo disponibilidad, latencia, errores 5xx/429, agotamiento de pool y fallos push, priorizando opciones de bajo costo. Un monitor externo que haga ping periódico no sustituye estas alertas ni constituye un scheduler de recordatorios.
+El middleware devuelve un `X-Request-ID` nuevo en las respuestas que pasan por él. El logger `api` registra ese identificador, la plantilla de ruta, el estado HTTP y la duración en milisegundos. Para investigar un fallo, busca el identificador de la respuesta en el registro de aplicación. La línea de correlación omite la URL concreta, los parámetros, el cuerpo y las credenciales. Si la suscripción al log se configura por logger, habilita el nivel `INFO` para `api`.
+
+La instrumentación de métricas agregadas, trazas distribuidas y alertas sigue pendiente. El propietario reportó que Render Free recibe un keep-alive externo cada 10 minutos. Esa configuración vive fuera del repositorio y su función es enviar tráfico periódico. Los recordatorios al cliente siguen en el flujo manual del panel.
 
 
 ## Entrega y apertura de notificaciones push
@@ -367,6 +369,14 @@ El service worker enfoca una ventana del panel compatible con el destino o abre 
 La agenda visible señala, dentro de la fecha y el filtro en pantalla, la próxima cita activa que empieza en 15 minutos o menos. Se calcula al consultar la agenda y en sus recargas automáticas. Este aviso es local al panel abierto y no programa mensajes para cuando esté cerrado.
 
 Los recordatorios de WhatsApp muestran citas activas que aún no empiezan y cuentan con número de contacto. Abrir el mensaje deja intacto su estado. Una vez enviado, el dueño puede marcarlo manualmente. El panel envía la fecha y la hora que mostró y el servidor las compara bajo bloqueo antes de guardar. El estado registra una confirmación del dueño, no una confirmación de entrega de WhatsApp.
+
+| Situación | Comprobación |
+|---|---|
+| Avisos del dueño ausentes | Revisar permiso del navegador, suscripción del dispositivo, vigencia del dueño y del negocio y configuración VAPID. Los avisos se originan después de guardar una reserva, cancelación o reprogramación pública. El proveedor push puede caducar una suscripción con 404 o 410. |
+| El mensaje de WhatsApp carece del enlace de la cita | Revisar `URL_PUBLICA`. El mensaje preparado incluye el enlace de gestión cuando esa variable tiene valor. |
+| La marca de enviado devuelve `409` | Recargar Recordatorios y revisar el estado y horario actual de la cita. Reprogramar desde el panel o la página pública restablece la marca para el horario nuevo. |
+
+Los recorridos automatizados simulan la entrega push y cubren la navegación del service worker. Sigue pendiente la prueba con permisos reales en Android, iOS y escritorio.
 
 
 ## Ciclo de vida de conexiones MySQL

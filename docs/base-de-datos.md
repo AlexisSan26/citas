@@ -30,4 +30,8 @@ El índice de la migración 013 ordena por `negocio_id, cliente_telefono, estado
 
 En MySQL 8.0.46 aislado se crearon tablas sintéticas con el índice y la clave compuesta definidos desde el inicio. En dicho conjunto, la consulta anterior usó tres columnas del índice y estimó 2503 filas. La nueva usó las cinco columnas con acceso de rango y estimó dos filas. Se comprobó que el límite excluye una cita que comienza justo a la hora de corte. El motor rechazó relaciones de otro negocio o de un usuario sin negocio, y borró una suscripción al eliminar a su usuario.
 
-Se restauró un dump sintético en otro esquema y se recuperaron 5006 citas y un BLOB con los mismos bytes. Queda pendiente el ensayo desde un respaldo del proveedor y la integración contra un esquema completo con 014. En esta etapa se usaron DDL inicial y datos sintéticos para las comprobaciones del motor.
+Se restauró un dump sintético en otro esquema y se recuperaron 5006 citas y un BLOB con los mismos bytes. En esta etapa se usaron DDL inicial y datos sintéticos para las comprobaciones del motor. Sigue pendiente la restauración controlada de un respaldo del proveedor.
+
+## Verificación de la etapa 12
+
+La [suite de integración](../tests/README.md#api-y-mysql) ejecutó 266 pruebas en MySQL 8.0.46 local con el esquema completo definido desde cero, incluida la clave compuesta de 014. La prueba de suscripciones comprueba el rechazo de un vínculo entre negocios y el borrado en cascada. Otras 266 pruebas pasaron al crear un segundo esquema a partir de las definiciones del primero. Ambas corridas usaron datos sintéticos. El historial de migraciones se valida por separado en el contenedor de CI. El estado de 014 en Aiven está por confirmar.
