@@ -8,10 +8,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-import auth
-import push
 from cotizaciones import CotizacionInvalida, crear_cotizacion, leer_cotizacion
-from main import _origenes_cors
 from models import (CambioPassword, LoginRequest, NegocioNuevo, PasswordDueno,
                     TokenData, validar_endpoint_push)
 
@@ -31,7 +28,9 @@ def test_limite_en_bytes_en_todos_los_flujos(valor):
     assert PasswordDueno(password="á" * 36).password == "á" * 36
 
 
-def test_claves_independientes_y_sin_relleno(monkeypatch):
+def test_claves_independientes_y_sin_relleno(_test_schema_listo, monkeypatch):
+    import auth
+
     for clave in ("", " " * 40, "a" * 31):
         monkeypatch.setenv("SECRET_KEY", clave)
         with pytest.raises(RuntimeError):
@@ -62,6 +61,8 @@ def test_produccion_exige_ca_antes_de_conectar(monkeypatch):
 
 
 def _jwt(**cambios):
+    import auth
+
     datos = dict(id_usuario=9, id_negocio=2, token_version=0, exp=int(time.time()) + 60)
     datos.update(cambios)
     return jwt.encode({k: v for k, v in datos.items() if v != "omitir"}, auth.SECRET_KEY, algorithm=auth.ALGORITHM)
@@ -72,7 +73,9 @@ def _jwt(**cambios):
     {"id_usuario": True}, {"id_usuario": 0}, {"id_negocio": "omitir"},
     {"id_negocio": False}, {"token_version": False}, {"token_version": -1},
 ])
-def test_jwt_invalido_no_consulta_mysql(monkeypatch, cambios):
+def test_jwt_invalido_no_consulta_mysql(_test_schema_listo, monkeypatch, cambios):
+    import auth
+
     conexion = Mock()
     monkeypatch.setattr(auth, "conectar_bd", conexion)
     with pytest.raises(HTTPException) as error:
@@ -84,7 +87,9 @@ def test_jwt_invalido_no_consulta_mysql(monkeypatch, cambios):
 @pytest.mark.parametrize("rol,negocio,version", [
     ("dueno", 7, 0), ("dueno", 2, 1), ("admin", 2, 0), ("dueno", None, 0)
 ])
-def test_rechaza_tenant_version_o_rol_incoherentes(monkeypatch, rol, negocio, version):
+def test_rechaza_tenant_version_o_rol_incoherentes(_test_schema_listo, monkeypatch, rol, negocio, version):
+    import auth
+
     conexion = Mock()
     monkeypatch.setattr(auth, "conectar_bd", lambda: conexion)
     conexion.cursor.return_value.fetchone.return_value = dict(
@@ -95,6 +100,8 @@ def test_rechaza_tenant_version_o_rol_incoherentes(monkeypatch, rol, negocio, ve
 
 
 def test_cambio_concurrente_no_reabre_sesion(client, app, monkeypatch):
+    import auth
+
     usuario = TokenData(id_usuario=9, id_negocio=2, rol="dueno", token_version=3)
     monkeypatch.setitem(app.dependency_overrides, auth.get_current_user, lambda: usuario)
     conexion = Mock()
@@ -128,6 +135,8 @@ def test_errores_sin_cuerpo_privado_ni_cache(client, ruta, cuerpo):
 
 @pytest.mark.parametrize("acepta,estado", [(None, 422), ("true", 422), (False, 400)])
 def test_alta_requiere_aceptacion_explicita(client, monkeypatch, acepta, estado):
+    import auth
+
     verificar = Mock()
     monkeypatch.setattr(auth, "_verificar_google", verificar)
     datos = dict(credential="x" * 40, nombre="Tienda", slug="tienda", whatsapp="2281112233")
@@ -138,6 +147,8 @@ def test_alta_requiere_aceptacion_explicita(client, monkeypatch, acepta, estado)
 
 
 def test_cors_restringido(client):
+    from main import _origenes_cors
+
     for origen in ("*", "http://panel.example", "https://*.example", "https://a@b.mx", "https://b.mx/path"):
         with pytest.raises(RuntimeError):
             _origenes_cors(origen, "production")
@@ -151,6 +162,8 @@ def test_cors_restringido(client):
 
 
 def test_limite_diario_comparte_mayusculas_y_separa_negocios(client, monkeypatch):
+    import auth
+
     monkeypatch.setattr("routers.publico.LIMITE_DIARIO_AGENDAR", "1/day")
     monkeypatch.setattr(auth.limiter, "enabled", True)
     datos = dict(prestador_id=1, servicio_id=1, fecha="2030-01-01", hora="10:00",
@@ -164,6 +177,8 @@ def test_limite_diario_comparte_mayusculas_y_separa_negocios(client, monkeypatch
 
 
 def test_limite_por_operacion_sin_token_en_logs(client, monkeypatch, caplog):
+    import auth
+
     conexion = Mock()
     conexion.cursor.return_value.fetchone.return_value = None
     monkeypatch.setattr("routers.publico.conectar_bd", lambda: conexion)
@@ -179,7 +194,9 @@ def test_limite_por_operacion_sin_token_en_logs(client, monkeypatch, caplog):
         auth.limiter.reset()
 
 
-def test_push_valida_antes_de_enviar_y_no_sigue_redirecciones(monkeypatch):
+def test_push_valida_antes_de_enviar_y_no_sigue_redirecciones(_test_schema_listo, monkeypatch):
+    import push
+
     enviar = Mock()
     monkeypatch.setattr(push.requests, "post", enviar)
     for url in ("https://otro.googleapis.com/ruta", "https://fcm.googleapis.com:8080/ruta",
@@ -196,6 +213,8 @@ def test_push_valida_antes_de_enviar_y_no_sigue_redirecciones(monkeypatch):
 
 @pytest.mark.parametrize("rol,negocio", [("dueno", 2), ("admin", None), ("prestador", 2)])
 def test_sesion_valida_con_rol_real_y_sin_cache(client, monkeypatch, rol, negocio):
+    import auth
+
     conexion = Mock()
     monkeypatch.setattr(auth, "conectar_bd", lambda: conexion)
     conexion.cursor.return_value.fetchone.side_effect = [

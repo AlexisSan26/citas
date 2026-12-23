@@ -24,6 +24,7 @@ jobs:
       TEST_DB_PORT: 3306
       TEST_DB_USER: root
       TEST_DB_PASSWORD: root
+      TEST_SOURCE_SCHEMA: citas
       MYSQL_PWD: root
     steps:
       - uses: actions/checkout@v4
@@ -36,15 +37,10 @@ jobs:
       - name: Validar sintaxis de JavaScript
         run: |
           for f in web/js/*.js web/sw.js functions/*.js functions/negocio/*.js; do node --check "$f"; done
-      - name: Probar validación de URLs de imágenes
-        run: node --test tests/test_image_url_validation.mjs
-      - name: Probar destinos seguros del service worker
-        run: node --test tests/test_service_worker.mjs
-      - name: Probar cierre local de notificaciones push
-        run: node --test tests/test_push_logout.mjs
+      - name: Ejecutar todas las pruebas JavaScript
+        run: node --test tests/*.mjs
       - name: Cargar el esquema de la base
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
           for f in db/migraciones/*.sql; do mysql -h 127.0.0.1 -uroot citas < "$f"; done
-          mysql -h 127.0.0.1 -uroot -e "CREATE DATABASE IF NOT EXISTS citas_test"
       - run: pytest tests/ -q

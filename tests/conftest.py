@@ -1,143 +1,89 @@
-"""
-Fixtures compartidas (mismo esquema que Caja Rápida).
-
-CÓMO FUNCIONA:
-1. Clona la ESTRUCTURA de tablas (sin datos) desde tu base local `citas`
-   hacia un schema nuevo y vacío llamado `citas_test`.
-2. Cada test crea su propio negocio de prueba por SQL (prestadores, servicios,
-   horarios) y usa la API real vía TestClient para agendar, cancelar, etc.
-3. Al terminar, borra `citas_test` (a menos que pongas KEEP_TEST_DB=1).
-
-NO TOCA Aiven: si el host apunta a Aiven, los tests se niegan a correr.
-"""
-import os
-import sys
+"""Base local desechable para las pruebas de integración de Agenda Ya."""
 import itertools
-from pathlib import Path
+import os
+import re
+import sys
 from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
 import pytest
 from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 load_dotenv()
 
-# Las variables TEST_DB_* (opcionales) apuntan a tu MySQL local sin tocar el .env
-# que usa la app contra Aiven.
-for _var in ("DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD"):
-    if os.getenv(f"TEST_{_var}"):
-        os.environ[_var] = os.environ[f"TEST_{_var}"]
+HOST = os.getenv("TEST_DB_HOST", "127.0.0.1")
+if HOST not in {"127.0.0.1", "localhost", "::1"}:
+    raise RuntimeError("TEST_DB_HOST debe apuntar a un MySQL local aislado.")
 
-if "aivencloud" in (os.getenv("DB_HOST") or ""):
-    raise RuntimeError(
-        "Los tests NO deben correr contra Aiven (la base es compartida con Caja Rápida).\n"
-        "Agrega a tu .env los datos de tu MySQL local:\n"
-        "TEST_DB_HOST=localhost\nTEST_DB_PORT=3306\nTEST_DB_USER=root\nTEST_DB_PASSWORD=tu_password"
-    )
+SOURCE_SCHEMA = os.getenv("TEST_SOURCE_SCHEMA")
+TEST_SCHEMA = os.getenv("TEST_DB_NAME", f"citas_test_{uuid4().hex[:12]}")
+if not re.fullmatch(r"citas_test(?:_[a-z0-9_]{1,52})?", TEST_SCHEMA):
+    raise RuntimeError("TEST_DB_NAME debe ser citas_test o empezar con citas_test_.")
+if SOURCE_SCHEMA is not None and (
+        not re.fullmatch(r"[A-Za-z0-9_]{1,64}", SOURCE_SCHEMA)
+        or SOURCE_SCHEMA.lower() == TEST_SCHEMA):
+    raise RuntimeError("TEST_SOURCE_SCHEMA debe ser un nombre válido distinto del esquema de pruebas.")
 
-SOURCE_SCHEMA = os.getenv("TEST_SOURCE_SCHEMA", "citas")
-TEST_SCHEMA = os.getenv("TEST_DB_NAME", "citas_test")
-
-os.environ["DB_NAME"] = TEST_SCHEMA
-os.environ["DB_SSL_CA"] = ""   # el certificado de Aiven no sirve para el MySQL local
-os.environ.setdefault("ENV", "development")
-os.environ.setdefault("SECRET_KEY", os.getenv("SECRET_KEY") or "clave-solo-para-tests-no-usar-en-produccion")
+os.environ.update(
+    DB_NAME=TEST_SCHEMA, DB_HOST=HOST,
+    DB_PORT=os.getenv("TEST_DB_PORT", "3306"),
+    DB_USER=os.getenv("TEST_DB_USER", "root"),
+    DB_PASSWORD=os.getenv("TEST_DB_PASSWORD", ""),
+    DB_SSL_CA="", ENV="development", DB_POOL_SIZE="8",
+    SECRET_KEY="clave-solo-para-tests-no-usar-en-produccion",
+    ALLOWED_ORIGINS="", VAPID_PUBLIC_KEY="", VAPID_PRIVATE_KEY="",
+    VAPID_SUBJECT="", URL_PUBLICA="", COTIZACION_SECRET="", TELEFONOS_BLOQUEADOS="",
+)
 
 
 def _conexion_admin():
-    """Conexión SIN schema fija, para crear/borrar el schema de prueba."""
     import mysql.connector
-    return mysql.connector.connect(
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT", 3306)),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-    )
+
+    return mysql.connector.connect(host=HOST, port=int(os.environ["DB_PORT"]),
+                                   user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+                                   connection_timeout=5)
+
+
+def _definiciones_tablas(cur):
+    if SOURCE_SCHEMA is None:
+        archivo = Path(__file__).parent / "fixtures" / "esquema_mysql.sql"
+        return [sql.strip() for sql in archivo.read_text(encoding="utf-8").split(";") if sql.strip()]
+
+    cur.execute(f"SHOW FULL TABLES FROM `{SOURCE_SCHEMA}` WHERE Table_type = 'BASE TABLE'")
+    tablas = [nombre for nombre, _tipo in cur.fetchall()]
+    if not tablas:
+        raise RuntimeError(f"El esquema de referencia {SOURCE_SCHEMA} no contiene tablas.")
+    sentencias = []
+    for nombre in tablas:
+        tabla = nombre.replace("`", "``")
+        cur.execute(f"SHOW CREATE TABLE `{SOURCE_SCHEMA}`.`{tabla}`")
+        sentencias.append(cur.fetchone()[1])
+    return sentencias
 
 
 @pytest.fixture(scope="session")
 def _test_schema_listo():
-    conn = _conexion_admin()
-    cur = conn.cursor()
+    creado = False
     try:
-        cur.execute(f"SHOW DATABASES LIKE '{SOURCE_SCHEMA}'")
-        if not cur.fetchone():
-            raise RuntimeError(
-                f"No encontré el schema '{SOURCE_SCHEMA}' en tu MySQL local.\n"
-                f"Corre ahí db/fase1_citas.sql y las migraciones de db/migraciones/,\n"
-                f"o pon el nombre real en tu .env: TEST_SOURCE_SCHEMA=nombre_del_schema"
-            )
-        cur.execute(f"DROP DATABASE IF EXISTS `{TEST_SCHEMA}`")
-        cur.execute(f"CREATE DATABASE `{TEST_SCHEMA}`")
-        cur.execute(f"SHOW FULL TABLES FROM `{SOURCE_SCHEMA}` WHERE Table_type = 'BASE TABLE'")
-        for tabla, _tipo in cur.fetchall():
-            cur.execute(f"CREATE TABLE `{TEST_SCHEMA}`.`{tabla}` LIKE `{SOURCE_SCHEMA}`.`{tabla}`")
-
-        # MySQL CREATE TABLE ... LIKE no copia las claves foráneas. Reponer
-        # explícitamente las dos FK compuestas de la migración 008 en el schema
-        # aislado para que las pruebas validen la integridad multi-tenant real.
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.citas
-              ADD CONSTRAINT fk_test_citas_negocio_prestador
-                FOREIGN KEY (negocio_id, prestador_id)
-                REFERENCES `{TEST_SCHEMA}`.prestadores (negocio_id, id),
-              ADD CONSTRAINT fk_test_citas_negocio_servicio
-                FOREIGN KEY (negocio_id, servicio_id)
-                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
-        """)
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.prestador_servicios
-              ADD CONSTRAINT fk_test_ps_negocio_prestador
-                FOREIGN KEY (negocio_id, prestador_id)
-                REFERENCES `{TEST_SCHEMA}`.prestadores (negocio_id, id)
-                ON DELETE CASCADE,
-              ADD CONSTRAINT fk_test_ps_negocio_servicio
-                FOREIGN KEY (negocio_id, servicio_id)
-                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
-                ON DELETE CASCADE
-        """)
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.servicios
-              ADD CONSTRAINT fk_test_servicios_padre
-                FOREIGN KEY (negocio_id, padre_id)
-                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
-        """)
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.servicio_extras
-              ADD CONSTRAINT fk_test_extras_servicio
-                FOREIGN KEY (negocio_id, servicio_id)
-                REFERENCES `{TEST_SCHEMA}`.servicios (negocio_id, id)
-        """)
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.cita_extras
-              ADD CONSTRAINT fk_test_cita_extras_cita
-                FOREIGN KEY (negocio_id, cita_id)
-                REFERENCES `{TEST_SCHEMA}`.citas (negocio_id, id),
-              ADD CONSTRAINT fk_test_cita_extras_extra
-                FOREIGN KEY (negocio_id, extra_id)
-                REFERENCES `{TEST_SCHEMA}`.servicio_extras (negocio_id, id)
-        """)
-        cur.execute(f"""
-            ALTER TABLE `{TEST_SCHEMA}`.push_suscripciones
-              ADD CONSTRAINT fk_test_push_negocio_usuario
-                FOREIGN KEY (negocio_id, usuario_id)
-                REFERENCES `{TEST_SCHEMA}`.usuarios (negocio_id, id)
-                ON DELETE CASCADE
-        """)
-        conn.commit()
+        with _conexion_admin() as conn, conn.cursor() as cur:
+            definiciones = _definiciones_tablas(cur)
+            # CREATE sin IF NOT EXISTS: si el nombre está ocupado, nunca se borra ese esquema.
+            cur.execute(f"CREATE DATABASE `{TEST_SCHEMA}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+            creado = True
+            conn.database = TEST_SCHEMA
+            # Cargar definiciones de un esquema vacío sin depender del orden de las FK.
+            # Las pruebas usan conexiones nuevas con las comprobaciones activas.
+            cur.execute("SET SESSION FOREIGN_KEY_CHECKS = 0")
+            for sentencia in definiciones:
+                cur.execute(sentencia)
+            cur.execute("SET SESSION FOREIGN_KEY_CHECKS = 1")
+        yield
     finally:
-        cur.close()
-        conn.close()
-
-    yield
-
-    if os.getenv("KEEP_TEST_DB") != "1":
-        conn = _conexion_admin()
-        cur = conn.cursor()
-        cur.execute(f"DROP DATABASE IF EXISTS `{TEST_SCHEMA}`")
-        conn.commit()
-        cur.close()
-        conn.close()
+        if creado and os.getenv("KEEP_TEST_DB") != "1":
+            with _conexion_admin() as conn, conn.cursor() as cur:
+                cur.execute(f"DROP DATABASE `{TEST_SCHEMA}`")
 
 
 @pytest.fixture(scope="session")
@@ -172,7 +118,7 @@ def _sql(query: str, params=(), uno=False):
 
 
 @pytest.fixture
-def sql():
+def sql(_test_schema_listo):
     """sql("SELECT ...", params, uno=True) para revisar la base desde un test."""
     return _sql
 
@@ -207,7 +153,7 @@ _slugs = itertools.count(1)
 
 
 @pytest.fixture
-def crear_negocio():
+def crear_negocio(_test_schema_listo):
     """Fábrica: crear_negocio(activo=1, vence_el=None) -> dict con ids del negocio."""
     def _fabrica(activo: int = 1, vence_el=None) -> dict:
         return _crear_negocio(f"test-{next(_slugs)}", activo, vence_el)
@@ -247,7 +193,7 @@ def _crear_usuario(id_negocio, rol: str = "dueno") -> dict:
 
 
 @pytest.fixture
-def crear_usuario():
+def crear_usuario(_test_schema_listo):
     """Fábrica: crear_usuario(id_negocio, rol="dueno") -> dict con headers."""
     return _crear_usuario
 

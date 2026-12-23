@@ -1,6 +1,5 @@
 """Matriz dinámica mínima: ninguna ruta privada debe quedar sin autenticación."""
 from fastapi.routing import APIRoute
-from auth import get_current_user
 
 
 def _dependencias_recursivas(dependant):
@@ -10,6 +9,8 @@ def _dependencias_recursivas(dependant):
 
 
 def test_todas_las_rutas_privadas_exigen_usuario_autenticado(app):
+    from auth import get_current_user
+
     prefijos_privados = ("/panel", "/admin", "/yo")
     rutas = [
         ruta for ruta in app.routes
@@ -35,6 +36,8 @@ def test_todas_las_rutas_privadas_exigen_usuario_autenticado(app):
 def test_rechazo_http_en_cada_operacion_privada(app, client, monkeypatch):
     """Sin sesión y con ambos roles no permitidos, incluso antes de validar el cuerpo."""
     import re
+
+    from auth import get_current_user
     from models import TokenData
 
     cubiertas = set()

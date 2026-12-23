@@ -3,10 +3,11 @@ import threading
 import time
 import pytest
 from mysql.connector.errors import PoolError
-import database
 
 
 def test_conectar_bd_espera_una_conexion_libre(client):
+    import database
+
     ocupadas = [database.conectar_bd() for _ in range(database.db_pool.pool_size)]
     threading.Timer(0.3, ocupadas[0].close).start()
     inicio = time.monotonic()
@@ -18,6 +19,8 @@ def test_conectar_bd_espera_una_conexion_libre(client):
 
 
 def test_conectar_bd_se_rinde_si_nunca_se_libera(client, monkeypatch):
+    import database
+
     monkeypatch.setattr(database, "ESPERA_POOL_SEG", 0.2)
     ocupadas = [database.conectar_bd() for _ in range(database.db_pool.pool_size)]
     try:
@@ -110,7 +113,7 @@ def test_logs_de_pool_no_exponen_tokens_de_cita(client, monkeypatch, caplog):
     assert "/cita/[TOKEN]" in caplog.text
 
 
-def test_filtro_access_log_redacta_token_de_cita_y_query():
+def test_filtro_access_log_redacta_token_de_cita_y_query(_test_schema_listo):
     import logging
     from main import _RedactarTokenAccessLog
 
@@ -197,8 +200,10 @@ def test_salud_devuelve_conexion_al_pool_si_falla_cierre_cursor(client, monkeypa
     assert "No se pudo cerrar el cursor" in caplog.text
 
 
-def test_cerrar_recursos_devuelve_conexion_si_falla_cierre_cursor(caplog):
+def test_cerrar_recursos_devuelve_conexion_si_falla_cierre_cursor(_test_schema_listo, caplog):
     import logging
+
+    import database
 
     class CursorFalla:
         def close(self):
@@ -218,8 +223,10 @@ def test_cerrar_recursos_devuelve_conexion_si_falla_cierre_cursor(caplog):
     assert "No se pudo cerrar un cursor MySQL" in caplog.text
 
 
-def test_cerrar_recursos_no_interrumpe_si_falla_devolucion_conexion(caplog):
+def test_cerrar_recursos_no_interrumpe_si_falla_devolucion_conexion(_test_schema_listo, caplog):
     import logging
+
+    import database
 
     class ConexionFalla:
         def close(self):
@@ -231,8 +238,10 @@ def test_cerrar_recursos_no_interrumpe_si_falla_devolucion_conexion(caplog):
     assert "No se pudo devolver una conexión MySQL al pool" in caplog.text
 
 
-def test_revertir_transaccion_no_oculta_error_original(caplog):
+def test_revertir_transaccion_no_oculta_error_original(_test_schema_listo, caplog):
     import logging
+
+    import database
 
     class ConexionFalla:
         def rollback(self):
@@ -245,7 +254,9 @@ def test_revertir_transaccion_no_oculta_error_original(caplog):
     assert "No se pudo revertir la transacción durante prueba" in caplog.text
 
 
-def test_revertir_transaccion_devuelve_true_si_funciona():
+def test_revertir_transaccion_devuelve_true_si_funciona(_test_schema_listo):
+    import database
+
     class Conexion:
         revertida = False
 
@@ -258,7 +269,9 @@ def test_revertir_transaccion_devuelve_true_si_funciona():
 
 
 
-def test_es_error_bloqueo_mysql_identifica_deadlock_y_timeout():
+def test_es_error_bloqueo_mysql_identifica_deadlock_y_timeout(_test_schema_listo):
+    import database
+
     class ErrorMySQL:
         def __init__(self, errno):
             self.errno = errno

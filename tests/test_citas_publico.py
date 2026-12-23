@@ -557,14 +557,14 @@ def test_extra_de_otro_negocio_no_se_acepta_en_cotizacion(
 
 # ─── Contención real en MySQL (solo schema aislado de pruebas) ─────────────────
 def _conexion_mysql_test():
-    """Conexión directa al esquema aislado de CI, nunca a configuración de producción."""
+    """Conexión directa al esquema aislado de pruebas, nunca a configuración de producción."""
     import os
     return mysql.connector.connect(
-        host=os.getenv("TEST_DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("TEST_DB_PORT", "3306")),
-        user=os.getenv("TEST_DB_USER", "root"),
-        password=os.getenv("TEST_DB_PASSWORD", "root"),
-        database="citas_test",
+        host=os.environ["DB_HOST"],
+        port=int(os.environ["DB_PORT"]),
+        user=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        database=os.environ["DB_NAME"],
         autocommit=False,
     )
 
@@ -575,7 +575,7 @@ def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
     barrera = threading.Barrier(2)
     primero = negocio["id"]
 
-    # El segundo registro se crea solo en el schema citas_test.
+    # El segundo registro se crea solo en el esquema efímero.
     segundo = sql(
         "INSERT INTO negocios (nombre, slug, whatsapp, activo) VALUES (%s, %s, %s, 1)",
         ("Negocio deadlock", f"deadlock-{primero}", f"52999{primero:06d}")

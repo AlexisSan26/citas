@@ -3,13 +3,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from auth import get_current_user
 from models import TokenData
-from routers import panel
 
 
 @pytest.fixture
 def panel_recordatorios(app, monkeypatch):
+    from auth import get_current_user
+    from routers import panel
+
     conexion = Mock()
     monkeypatch.setitem(app.dependency_overrides, get_current_user,
                         lambda: TokenData(id_negocio=2, id_usuario=4, rol="dueno", token_version=0))
