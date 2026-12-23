@@ -668,31 +668,43 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     }
 }
 
-/* Nueva cita: mostrar las 14 fechas completas en una cuadrícula adaptable.
-   Evita dejar una tarjeta cortada al borde del modal en pantallas estrechas. */
+/* Nueva cita: una sola fila desplazable, con altura suficiente para no cortar
+   el borde inferior ni el foco/sombra de las tarjetas. */
 #modal-cita #cit-dias {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    align-items: stretch;
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: flex-start;
     gap: .4rem;
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    overflow: visible;
-    padding: 0;
+    min-height: 82px;
+    height: auto;
+    box-sizing: border-box;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 2px 12px;
+    margin-bottom: .5rem;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+}
+#modal-cita #cit-dias::-webkit-scrollbar {
+    display: none;
 }
 #modal-cita #cit-dias .dia-ficha {
-    width: 100%;
-    min-width: 0;
-    min-height: 62px;
+    flex: 0 0 54px;
+    width: 54px;
+    min-width: 54px;
+    height: 64px;
+    min-height: 64px;
+    box-sizing: border-box;
     padding: .35rem 2px;
-    flex: initial;
-    scroll-snap-align: unset;
     white-space: nowrap;
 }
 #modal-cita #cit-dias .dia-ficha small {
-    font-size: clamp(.62rem, 2.5vw, .72rem);
+    font-size: .72rem;
 }
 #modal-cita #cit-dias .dia-ficha b {
-    font-size: clamp(1rem, 4vw, 1.15rem);
+    font-size: 1.15rem;
 }
