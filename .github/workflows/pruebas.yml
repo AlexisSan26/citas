@@ -43,7 +43,11 @@ jobs:
       - name: Ejecutar todas las pruebas JavaScript
         run: node --test tests/*.mjs
       - name: Cargar el esquema de la base
-        if: github.event_name != 'workflow_dispatch'
+        if: >-
+          github.event_name != 'workflow_dispatch' &&
+          github.ref_name != 'main' &&
+          github.base_ref != 'main' &&
+          !startsWith(github.ref_name, 'integracion-')
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
           for f in db/migraciones/*.sql; do mysql -h 127.0.0.1 -uroot citas < "$f"; done

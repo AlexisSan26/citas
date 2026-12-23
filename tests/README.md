@@ -29,7 +29,9 @@ existente en el mismo MySQL local. GitHub Actions usa esta opción para verifica
 la estructura generada por su paso habitual de migraciones en el servicio MySQL
 desechable del workflow. La suite copia solo las definiciones de tablas, incluidas
 sus llaves foráneas y restricciones. El flujo local predeterminado prescinde de
-ese paso.
+ese paso. En GitHub Actions, las ejecuciones manuales, los pushes a ramas
+`integracion-*` y los pushes y PR dirigidos a `main` también usan el esquema
+del fixture directamente.
 
 ## JavaScript
 
