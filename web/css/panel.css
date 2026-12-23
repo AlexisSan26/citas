@@ -691,3 +691,16 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     min-width: 54px;
     scroll-snap-align: start;
 }
+
+/* Evita que la barra nativa de desplazamiento se dibuje sobre el borde
+   inferior de las fichas de día en el modal de nueva cita. El gesto horizontal
+   sigue disponible en móvil y escritorio. */
+#modal-cita #cit-dias {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+#modal-cita #cit-dias::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
