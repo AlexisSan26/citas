@@ -13,7 +13,8 @@ SITIO = "http://localhost:5500"
 API = "127.0.0.1:8000"
 BOOTSTRAP_URL = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
 TOKEN = "a" * 32
-JWT_DUENO = "x.eyJyb2wiOiJkdWVubyIsImlkX3VzdWFyaW8iOjF9.x"
+JWT_DUENO = "x.eyJyb2wiOiJkdWVubyIsImlkX3VzdWFyaW8iOjEsImlkX25lZ29jaW8iOjd9.x"
+JWT_RENOVADO = JWT_DUENO[:-1] + "y"
 VARIANTE = {"id": 2, "padre_id": 1, "nombre": "Corte largo", "precio": 120, "duracion_min": 30, "activo": True}
 EXTRA = {"id": 8, "servicio_id": 1, "nombre": "Peinado", "precio": 25, "duracion_min": 15, "activo": True}
 RAIZ = {"id": 1, "padre_id": None, "nombre": "Corte", "precio": 100, "duracion_min": 30, "activo": True}
@@ -87,7 +88,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             if estado["sesion_expirada"]:
                 return route.fulfill(status=401, json={"detail": "Sesión expirada"}, headers=headers)
             datos = {"nombre_negocio": estado["apariencia"]["nombre"], "slug": "salon",
-                     "email": "dueno@example.org"}
+                     "email": "dueno@example.org", "logo_url": estado["apariencia"].get("logo_url")}
         elif ruta == "/panel/agenda":
             datos = [cita] if parse_qs(u.query).get("fecha") == [cita.get("fecha")] else []
         elif ruta == "/panel/prestadores":
@@ -151,7 +152,27 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.evaluate('irA("apariencia")')
     guardar = page.locator("#btn-guardar-apariencia")
     expect(guardar).to_be_enabled()
+    # El logo actualizado en otro dispositivo debe llegar también a la barra y a la ficha.
+    logo = "/publico/salon/imagen/logo?v=nuevo"
+    estado["apariencia"]["logo_url"] = logo
+    page.evaluate('irA("enlace"); irA("apariencia")')
+    expect(page.locator("#ap-logo-vista")).to_have_attribute("src", f"http://{API}{logo}")
+    expect(page.locator("#barra-logo")).to_have_attribute("src", f"http://{API}{logo}")
+    assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1')).logo_url") == logo
+
+    # Una nueva credencial de la misma cuenta se valida en /yo y mantiene el borrador.
+    otra_pestana = ctx.new_page()
+    otra_pestana.goto(SITIO + "/privacidad.html")
     page.locator("#ap-nombre").fill("Nombre nuevo")
+    page.evaluate("window.documentoAntesDeRenovar = true")
+    with page.expect_response(lambda r: urlsplit(r.url).path == "/yo" and r.request.method == "GET"
+                              and r.request.headers.get("authorization") == f"Bearer {JWT_RENOVADO}"):
+        otra_pestana.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_RENOVADO)
+    page.wait_for_function("(token) => sesionCachePanel?.token === token && !sesionCachePanel.renovacionPendiente",
+                           arg=JWT_RENOVADO)
+    assert page.evaluate("window.documentoAntesDeRenovar && hayCambiosApariencia()")
+    expect(page.locator("#ap-nombre")).to_have_value("Nombre nuevo")
+    otra_pestana.close()
     estado["guardado_falla"] = True
     guardar.click()
     expect(page.locator("#toast")).to_have_text("No se guardó")

@@ -5,11 +5,15 @@ const CATALOGO_PANEL = ["/panel/prestadores", "/panel/servicios", "/panel/servic
 const RUTA_HORARIOS_PANEL = /^\/panel\/prestadores\/\d+\/horarios$/;
 let sesionCachePanel = null;
 
-function usuarioCachePanel(token) {
+function datosTokenPanel(token) {
     try {
-        const id = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).id_usuario;
-        return Number.isSafeInteger(id) && id > 0 ? id : null;
+        return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
     } catch (e) { return null; }
+}
+
+function usuarioCachePanel(token) {
+    const id = datosTokenPanel(token)?.id_usuario;
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function borrarFichasPanel(excepto = null) {
@@ -116,6 +120,18 @@ async function leerVariosCachePanel(rutas) {
         if (cachePanelVigente(sesion) && rutas.every((ruta, i) => datoCachePanel(ruta) === datos[i])) return datos;
     }
     throw new Error("Sesión expirada");
+}
+
+async function registroActualPanel(ruta, id, sesion) {
+    // El guardado requiere una lectura iniciada después de la acción del dueño.
+    const pendiente = sesion?.datos.get(ruta)?.peticion;
+    if (pendiente) await pendiente.catch(() => {});
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    const registros = await leerCachePanel(ruta, { forzar: true });
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    const registro = registros.find(r => r.id === id);
+    if (!registro) throw new Error("Este registro ya no está disponible. Actualiza la lista.");
+    return registro;
 }
 
 async function guardarCambioPanel(ruta, enviar) {

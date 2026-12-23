@@ -88,6 +88,7 @@ async function abrirApariencia() {
         const a = await leerCachePanel("/panel/apariencia", { forzar: true });
         if (!vigente()) return;
         pintar(a);
+        sincronizarFichaApariencia(sesion, a);
         controles.forEach(el => { el.disabled = false; });
         boton.disabled = _apGuardando;
     } catch (e) {
@@ -245,12 +246,7 @@ async function guardarApariencia() {
         if (_apImagenes.logo === logoAntes) _pintarImagen("logo", actual.logo_url);
         _apGuardado = firma;
         _apServidor = { ...actual, ...datos, whatsapp: datos.whatsapp ? "52" + datos.whatsapp : null };
-        guardarFichaPanel(sesion, {
-            nombre_negocio: datos.nombre,
-            slug: actual.slug ?? fichaPanel()?.slug,
-            logo_url: _apImagenes.logo,
-        });
-        pintarFichaPanel(fichaPanel());
+        sincronizarFichaApariencia(sesion, { ..._apServidor, logo_url: _apImagenes.logo });
         leerCachePanel(ruta).catch(() => {});
         mostrarToast("Apariencia guardada");
     } catch (e) {
@@ -263,15 +259,25 @@ async function guardarApariencia() {
     }
 }
 
+function sincronizarFichaApariencia(sesion, actual) {
+    if (!cachePanelVigente(sesion)) return;
+    const ficha = fichaPanel();
+    guardarFichaPanel(sesion, {
+        nombre_negocio: actual.nombre ?? ficha?.nombre_negocio,
+        slug: actual.slug ?? ficha?.slug,
+        logo_url: Object.hasOwn(actual, "logo_url") ? actual.logo_url : ficha?.logo_url,
+    });
+    pintarFichaPanel(fichaPanel());
+}
+
 function _actualizarLogoPanel(sesion, tipo, url, actual) {
     _pintarImagen(tipo, url);
     if (tipo === "logo") {
-        guardarFichaPanel(sesion, {
-            nombre_negocio: fichaPanel()?.nombre_negocio ?? actual.nombre,
-            slug: actual.slug ?? fichaPanel()?.slug,
+        sincronizarFichaApariencia(sesion, {
+            ...actual,
+            nombre: fichaPanel()?.nombre_negocio ?? actual.nombre,
             logo_url: url,
         });
-        pintarFichaPanel(fichaPanel());
     }
     leerCachePanel("/panel/apariencia").catch(() => {});
 }
@@ -282,6 +288,7 @@ async function _revisarImagenPanel(sesion, tipo) {
     if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
     if ((actual[`${tipo}_url`] || null) !== _apImagenes[tipo]) {
         _pintarImagen(tipo, actual[`${tipo}_url`]);
+        if (tipo === "logo") sincronizarFichaApariencia(sesion, actual);
         throw new Error("La imagen cambió en otro dispositivo. Revisa la imagen actual y vuelve a intentarlo.");
     }
     return actual;

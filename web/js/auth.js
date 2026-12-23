@@ -78,19 +78,50 @@ function ponerLogoNegocio(url) {
 }
 
 // ───────── Sesión ─────────
+function esRenovacionPanel(sesion, token) {
+    if (!sesion?.ficha || !usuarioCachePanel(token)) return false;
+    const anterior = datosTokenPanel(sesion.token);
+    const nuevo = datosTokenPanel(token);
+    return anterior?.rol === "dueno" && nuevo.rol === "dueno" &&
+        Number.isSafeInteger(nuevo.id_negocio) && nuevo.id_negocio > 0 &&
+        anterior.id_usuario === nuevo.id_usuario && anterior.id_negocio === nuevo.id_negocio;
+}
+
+async function validarRenovacionPanel(sesion, token) {
+    // Conserva los borradores de la misma cuenta mientras /yo verifica la nueva credencial.
+    sesion.datos.delete("/yo");
+    sesion.token = token;
+    sesion.renovacionPendiente = token;
+    const vigente = () => cachePanelVigente(sesion) && sesion.renovacionPendiente === token;
+    try {
+        const yo = await api("/yo");
+        if (!vigente()) return;
+        sesion.renovacionPendiente = null;
+        guardarFichaPanel(sesion, yo);
+        pintarFichaPanel(fichaPanel());
+        document.getElementById("pantalla-error").classList.add("oculto");
+    } catch (e) {
+        if (vigente()) mostrarErrorArranque(e);
+    }
+}
+
 function sincronizarSesionEntrePestanas(e) {
     if (e.key !== TOKEN_KEY && e.key !== null) return;
-    // La otra pestaña ya cambió su sesión. La nueva página validará el token.
+    const sesion = sesionCachePanel;
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (e.newValue !== null && sesion?.token === token) return;
+    if (e.newValue !== null && esRenovacionPanel(sesion, token)) {
+        validarRenovacionPanel(sesion, token);
+        return;
+    }
+    // Un cierre o un cambio de cuenta descarta los datos del dueño anterior.
     sesionCachePanel = null;
     mostrarLogin();
     location.reload();
 }
 
 function rolDelToken() {
-    try {
-        const payload = localStorage.getItem(TOKEN_KEY).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        return JSON.parse(atob(payload)).rol || null;
-    } catch (e) { return null; }
+    return datosTokenPanel(localStorage.getItem(TOKEN_KEY))?.rol || null;
 }
 
 function mostrarLogin() {
@@ -113,6 +144,8 @@ function mostrarLogin() {
     _citasAgenda = _equipoLibre = _serviciosLibres = _srvCita = _prestCita = _extrasCita = [];
     _citasRecordatorios = _telefonosBloqueados = [];
     ++_recPeticion;
+    ++_telefonosReq;
+    for (const id of ["tel-bloq-numero", "tel-bloq-motivo"]) document.getElementById(id).value = "";
     ++_horasCitaReq;
     _citaMover = null;
     _contenidoAgenda = "";
@@ -220,6 +253,12 @@ function mostrarErrorArranque(e) {
 
 function reintentarPanel() {
     document.getElementById("pantalla-error").classList.add("oculto");
+    const token = localStorage.getItem(TOKEN_KEY);
+    const sesion = sesionCachePanel;
+    if (sesion?.renovacionPendiente === token || sesion?.token !== token && esRenovacionPanel(sesion, token)) {
+        validarRenovacionPanel(sesion, token);
+        return;
+    }
     iniciarPanel();
 }
 

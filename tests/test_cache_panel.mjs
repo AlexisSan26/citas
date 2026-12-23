@@ -202,3 +202,86 @@ test("citas, horas libres, recordatorios y números bloqueados se consultan siem
     }
     assert.deepEqual(caso.llamadas.map(([, ruta]) => ruta), rutas.flatMap(ruta => [ruta, ruta]));
 });
+
+test("desactivar un servicio usa el precio y duración vigentes aunque haya un refresco pendiente", async () => {
+    const caso = preparar();
+    const antiguo = { id: 3, nombre: "Corte", precio: 100, duracion_min: 30, activo: true };
+    const actualizado = { ...antiguo, nombre: "Corte nuevo", precio: 180, duracion_min: 45 };
+    const anterior = respuestaPendiente();
+    caso.contexto.mostrarToast = () => {};
+    caso.ejecutar(readFileSync(new URL("../web/js/servicios.js", import.meta.url), "utf8"));
+    caso.contexto.mostrado = antiguo;
+    caso.ejecutar("_servicios = [mostrado]; cargarServicios = () => {}");
+    caso.respuestas.set(`GET ${servicios}`, () => anterior.promise);
+    const refresco = caso.leer(servicios);
+    let enviado;
+    caso.contexto.api = async (ruta, metodo, carga) => {
+        if (metodo === "PUT") {
+            enviado = { ruta, ...carga };
+            return {};
+        }
+        assert.equal(ruta, servicios);
+        return [actualizado];
+    };
+    const cambio = caso.contexto.alternarServicio(antiguo.id);
+    anterior.resolve([antiguo]);
+    await Promise.all([refresco, cambio]);
+    assert.deepEqual(enviado, {
+        ruta: `${servicios}/3`, nombre: "Corte nuevo", precio: 180, duracion_min: 45, activo: false,
+    });
+});
+
+test("desactivar equipo conserva asignaciones vigentes y evita repetir un cambio ya aplicado", async () => {
+    const caso = preparar();
+    const antiguo = { id: 4, nombre: "Sofía", activo: true, servicio_ids: [1] };
+    let remoto = { ...antiguo, nombre: "Sofía R.", servicio_ids: [2, 3] };
+    const escrituras = [];
+    Object.assign(caso.contexto, {
+        mostrarToast: () => {},
+        mostrarAfectadas: () => {},
+        confirm: () => true,
+        mostrado: antiguo,
+        async api(ruta, metodo, cuerpo) {
+            if (metodo === "PUT") {
+                escrituras.push({ ruta, ...cuerpo });
+                remoto = { ...remoto, ...cuerpo };
+                return {};
+            }
+            return [remoto];
+        },
+    });
+    caso.ejecutar(readFileSync(new URL("../web/js/prestadores.js", import.meta.url), "utf8"));
+    caso.ejecutar("_prestadores = [mostrado]; cargarPrestadores = () => {}");
+    await caso.contexto.alternarPrestador(antiguo.id);
+    await caso.contexto.alternarPrestador(antiguo.id);
+    assert.deepEqual(escrituras, [
+        { ruta: `${equipo}/4`, nombre: "Sofía R.", activo: false, servicio_ids: [2, 3] },
+    ]);
+});
+
+test("números bloqueados descarta respuestas anteriores a un cierre o cambio de cuenta", async () => {
+    for (const otraCuenta of [false, true]) {
+        const caso = preparar();
+        const anterior = respuestaPendiente();
+        const lista = { innerHTML: "", textContent: "" };
+        const ruta = "/panel/telefonos_bloqueados";
+        Object.assign(caso.contexto, { document: { getElementById: () => lista }, esc: String });
+        caso.ejecutar(readFileSync(new URL("../web/js/telefonos.js", import.meta.url), "utf8"));
+        caso.respuestas.set(`GET ${ruta}`, () => anterior.promise);
+        const peticion = caso.contexto.abrirTelefonos();
+        caso.contexto.cerrarCachePanel();
+        caso.storage.delete("citas_token");
+        if (otraCuenta) {
+            caso.storage.set("citas_token", token(2));
+            caso.contexto.iniciarCachePanel(token(2));
+            caso.respuestas.set(`GET ${ruta}`, () => [{ id: 8, telefono: "2220000000", motivo: "Cuenta actual" }]);
+            await caso.contexto.abrirTelefonos();
+        }
+        anterior.resolve([{ id: 7, telefono: "1110000000", motivo: "Cuenta anterior" }]);
+        await peticion;
+        const esperados = otraCuenta ? [8] : [];
+        assert.deepEqual(Array.from(caso.ejecutar("_telefonosBloqueados"), t => t.id), esperados);
+        assert.doesNotMatch(lista.innerHTML, /Cuenta anterior/);
+        if (otraCuenta) assert.match(lista.innerHTML, /Cuenta actual/);
+    }
+});

@@ -112,16 +112,21 @@ const AVISO_DESACTIVADO = "Siguen agendadas. Toca «Ver» para cancelarlas y avi
 
 // Los prestadores no se borran (sus citas viejas se conservan): se desactivan y dejan de recibir citas.
 async function alternarPrestador(id) {
-    const p = _prestadores.find(x => x.id === id);
-    if (!p) return;
-    if (p.activo && !confirm(`¿Desactivar a ${p.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
+    const mostrado = _prestadores.find(x => x.id === id);
+    if (!mostrado) return;
+    if (mostrado.activo && !confirm(`¿Desactivar a ${mostrado.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
+    const sesion = sesionCachePanel;
+    const activo = !mostrado.activo;
     try {
-        const r = await escribirPanel(`/panel/prestadores/${id}`, "PUT",
-            { nombre: p.nombre, activo: !p.activo, servicio_ids: p.servicio_ids });
-        mostrarToast(p.activo ? `${p.nombre} ya no recibe citas` : `${p.nombre} vuelve a recibir citas`);
-        mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
+        const actual = await registroActualPanel("/panel/prestadores", id, sesion);
+        if (actual.activo !== activo) {
+            const { nombre, servicio_ids } = actual;
+            const r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", { nombre, activo, servicio_ids });
+            mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
+        }
+        mostrarToast(activo ? `${actual.nombre} vuelve a recibir citas` : `${actual.nombre} ya no recibe citas`);
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     }
-    cargarPrestadores();
+    if (cachePanelVigente(sesion)) cargarPrestadores();
 }

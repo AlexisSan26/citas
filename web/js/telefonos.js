@@ -2,13 +2,23 @@
 // El bloqueo vale solo en su negocio y no cancela citas que ese número ya tenga.
 let _telefonosBloqueados = [];
 
+let _telefonosReq = 0;
+
 async function abrirTelefonos() {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
+    const req = ++_telefonosReq;
+    const vigente = () => req === _telefonosReq && cachePanelVigente(sesion);
     const lista = document.getElementById("telefonos-lista");
+    _telefonosBloqueados = [];
+    lista.textContent = "Cargando…";
     try {
-        _telefonosBloqueados = await api("/panel/telefonos_bloqueados");
+        const telefonos = await api("/panel/telefonos_bloqueados");
+        if (!vigente()) return;
+        _telefonosBloqueados = telefonos;
         lista.innerHTML = _htmlTelefonos();
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "telefonos");
+        if (vigente()) lista.innerHTML = htmlEstadoError(e.message, "telefonos");
     }
 }
 
@@ -33,12 +43,15 @@ function _htmlTelefonos() {
 }
 
 async function bloquearTelefono(telefono, motivo) {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return false;
     try {
         await api("/panel/telefonos_bloqueados", "POST", { telefono, motivo: motivo || null });
+        if (!cachePanelVigente(sesion)) return false;
         mostrarToast("Número bloqueado");
         return true;
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
         return false;
     }
 }
@@ -47,7 +60,8 @@ async function bloquearDesdeFormulario() {
     const campo = document.getElementById("tel-bloq-numero");
     const motivo = document.getElementById("tel-bloq-motivo");
     if (!campo.value.trim()) { mostrarToast("Escribe el número a bloquear", true); return; }
-    if (await bloquearTelefono(campo.value, motivo.value.trim())) {
+    const sesion = sesionCachePanel;
+    if (await bloquearTelefono(campo.value, motivo.value.trim()) && cachePanelVigente(sesion)) {
         campo.value = "";
         motivo.value = "";
         abrirTelefonos();
@@ -64,11 +78,13 @@ async function bloquearDesdeCita(id) {
 
 async function desbloquearTelefono(id) {
     if (!confirm("¿Desbloquear este número? Podrá volver a agendar.")) return;
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
     try {
         await api(`/panel/telefonos_bloqueados/${id}`, "DELETE");
-        mostrarToast("Número desbloqueado");
+        if (cachePanelVigente(sesion)) mostrarToast("Número desbloqueado");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     }
-    abrirTelefonos();
+    if (cachePanelVigente(sesion)) abrirTelefonos();
 }
