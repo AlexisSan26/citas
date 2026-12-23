@@ -359,3 +359,16 @@ html.vista-previa body { pointer-events: none; }
     #resumen-desplegable[open] .seleccion-detalle { padding-bottom: .65rem; }
     .hora { min-height: 48px; }
 }
+
+/* El avance de la reserva permanece visible mientras el cliente se desplaza
+   entre servicios, profesional, fecha, hora y confirmación. */
+.reserva-progreso {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: .55rem .25rem .4rem;
+    margin-top: -.55rem;
+    background: var(--fondo);
+    border-bottom: 1px solid var(--linea);
+    box-shadow: 0 5px 12px color-mix(in srgb, var(--texto) 7%, transparent);
+}
