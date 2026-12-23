@@ -170,6 +170,11 @@ button { font: inherit; color: inherit; }
 }
 .opcion strong { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .opcion small { display: block; color: var(--suave); }
+.estado-mis-citas { margin-top: .2rem; font-weight: 700; }
+.estado-mis-citas-activa { color: #0f7a45 !important; }
+.estado-mis-citas-cancelada { color: var(--rojo) !important; }
+.estado-mis-citas-completada { color: #2459a6 !important; }
+.estado-mis-citas-no_llego { color: #946200 !important; }
 .opcion .precio { font-weight: 750; white-space: nowrap; }
 .opcion:hover, .opcion.sel { border-color: var(--principal); background: var(--acento-suave); }
 .grupo-servicio { padding: .8rem; border: 1px solid var(--linea); border-radius: var(--radio); }
