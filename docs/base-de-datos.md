@@ -1,0 +1,37 @@
+# Base de datos de Agenda Ya
+
+## Capacidad de conexiones
+
+`DB_POOL_SIZE` reserva entre 1 y 32 conexiones por proceso. El valor predeterminado es 8. El conector abre el pool al arrancar, así que la capacidad debe incluir también los procesos nuevos mientras conviven con los de un despliegue anterior.
+
+Calcular `DB_POOL_SIZE × workers por instancia × instancias simultáneas`. Sumar las conexiones de Caja Rápida si comparte el servidor, las de herramientas y tareas y un margen operativo. Comparar con la cuota real del servicio MySQL. Por ejemplo, 4 conexiones por proceso, 2 workers y hasta 3 instancias simultáneas reservan 24 conexiones para Agenda Ya. Contrastar con latencias, saturación del pool y respuestas 503 antes de ajustar ese valor.
+
+## Consulta de próximas citas
+
+El índice de la migración 013 ordena por `negocio_id, cliente_telefono, estado, fecha, hora_inicio`. La consulta usa igualdades en las primeras tres columnas y distingue fechas posteriores de horas posteriores dentro de la fecha actual. Una cita que empieza exactamente a la hora de corte queda fuera. Para verificar el plan en un entorno aislado, ejecutar `EXPLAIN FORMAT=JSON` con datos representativos y comparar `key`, `used_key_parts` y filas estimadas con la consulta anterior. El optimizador elige el plan según las estadísticas de cada instancia.
+
+## Migración 014 de suscripciones push
+
+- Confirmar MySQL 8 con InnoDB, migraciones 001 a 013, respaldo recuperable y `@@SESSION.foreign_key_checks = 1`.
+- Ejecutar por separado la consulta inicial de 014. Debe devolver cero filas. Si hay suscripciones incompatibles, verificar su origen y resolverlas antes de instalar la clave. La migración no reasigna usuarios ni elimina datos.
+- Programar una ventana con escrituras de suscripciones y cambios de usuario suspendidos. Asegurar capacidad de almacenamiento y tiempo para el DDL. MySQL puede reconstruir tablas o bloquear escrituras al validar la clave. Cada `ALTER TABLE` confirma por separado.
+- Revisar `SHOW CREATE TABLE usuarios` y `SHOW CREATE TABLE push_suscripciones`. Confirmar el índice único padre, el índice hijo, ambas columnas de la clave foránea y `ON DELETE CASCADE`. Repetir la consulta de prevalidación.
+- Si falla el segundo `ALTER`, comprobar si el índice único padre quedó aplicado. Después de corregir la causa, retomar desde el paso faltante. Para revertir una aplicación completa, quitar primero `fk_push_negocio_usuario` y después `idx_push_negocio_usuario` de `push_suscripciones`. Por último, quitar `uq_usuarios_negocio_id` de `usuarios`. Las claves de la migración 003 conservan su comportamiento.
+
+## Respaldos y restauración
+
+1. Verificar con el proveedor qué respaldos están disponibles, la retención y el instante más reciente recuperable. Registrar la evidencia y el responsable.
+2. Para un respaldo lógico, usar `mysqldump --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF` con TLS verificado y credenciales fuera del comando. Indicar el esquema como argumento posicional sin `--databases`, para poder restaurar bajo otro nombre. Evitar DDL durante la captura. Guardar el dump cifrado y con acceso restringido.
+3. Restaurar en una instancia MySQL 8 aislada con un esquema vacío y una cuenta limitada a ese esquema. Comprobar el destino antes de importar. Mantener deshabilitados los envíos push y demás integraciones externas.
+4. Comparar conteos por tabla y negocio, comprobar claves foráneas y validar que las imágenes BLOB se recuperan. Probar lectura de agenda y una reserva de prueba sobre la copia. Registrar fecha de corte, duración, errores y verificaciones. Eliminar la copia de prueba cuando termine el plazo acordado.
+5. Medir el tiempo desde el inicio de la restauración hasta que la copia supera las verificaciones. Comparar ese tiempo con el RTO acordado y la antigüedad del punto recuperable con el RPO acordado. Registrar los objetivos junto con los resultados del ensayo.
+
+## Verificación de la etapa 4
+
+En MySQL 8.0.46 aislado se crearon tablas sintéticas con el índice y la clave compuesta definidos desde el inicio. En dicho conjunto, la consulta anterior usó tres columnas del índice y estimó 2503 filas. La nueva usó las cinco columnas con acceso de rango y estimó dos filas. Se comprobó que el límite excluye una cita que comienza justo a la hora de corte. El motor rechazó relaciones de otro negocio o de un usuario sin negocio, y borró una suscripción al eliminar a su usuario.
+
+Se restauró un dump sintético en otro esquema y se recuperaron 5006 citas y un BLOB con los mismos bytes. En esta etapa se usaron DDL inicial y datos sintéticos para las comprobaciones del motor. Sigue pendiente la restauración controlada de un respaldo del proveedor.
+
+## Verificación de la etapa 12
+
+La [suite de integración](../tests/README.md#api-y-mysql) ejecutó 266 pruebas en MySQL 8.0.46 local con el esquema completo definido desde cero, incluida la clave compuesta de 014. La prueba de suscripciones comprueba el rechazo de un vínculo entre negocios y el borrado en cascada. Otras 266 pruebas pasaron al crear un segundo esquema a partir de las definiciones del primero. Ambas corridas usaron datos sintéticos. El historial de migraciones se valida por separado en el contenedor de CI. El estado de 014 en Aiven está por confirmar.

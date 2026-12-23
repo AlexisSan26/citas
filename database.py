@@ -1,5 +1,6 @@
 import os
 import time
+import logging
 import mysql.connector
 import mysql.connector.pooling
 from mysql.connector.errors import PoolError
@@ -17,7 +18,9 @@ db_config = {
     'time_zone': '-06:00',
 }
 
-# Si se indica el certificado de Aiven, se comprueba que el servidor sea el verdadero
+# En el servidor nunca degradar la conexión a TLS sin verificar la identidad.
+if os.getenv("ENV") != "development" and not os.getenv("DB_SSL_CA"):
+    raise RuntimeError("DB_SSL_CA es obligatorio fuera de desarrollo.")
 if os.getenv('DB_SSL_CA'):
     _ca = os.getenv('DB_SSL_CA')
     if not os.path.isfile(_ca):
@@ -28,9 +31,20 @@ if os.getenv('DB_SSL_CA'):
     db_config.update(ssl_ca=_ca, ssl_verify_cert=True, ssl_verify_identity=True)
 
 # ─── Pool de conexiones ───────────────────────────────────────────────────────
+def _tamano_pool() -> int:
+    maximo = mysql.connector.pooling.CNX_POOL_MAXSIZE
+    try:
+        tamano = int(os.getenv("DB_POOL_SIZE", "8"))
+    except ValueError as exc:
+        raise RuntimeError(f"DB_POOL_SIZE debe ser un entero entre 1 y {maximo}.") from exc
+    if not 1 <= tamano <= maximo:
+        raise RuntimeError(f"DB_POOL_SIZE debe ser un entero entre 1 y {maximo}.")
+    return tamano
+
+
 db_pool = mysql.connector.pooling.MySQLConnectionPool(
     pool_name="citaspool_saas",
-    pool_size=8,
+    pool_size=_tamano_pool(),
     pool_reset_session=True,
     connection_timeout=10,
     **db_config
@@ -51,3 +65,36 @@ def conectar_bd():
             if time.monotonic() >= limite:
                 raise
             time.sleep(0.05)
+
+
+def cerrar_recursos(cursor, conexion):
+    """Cierra el cursor y devuelve la conexión aunque falle una de las limpiezas."""
+    if cursor is not None:
+        try:
+            cursor.close()
+        except Exception:
+            logging.getLogger("database").exception("No se pudo cerrar un cursor MySQL")
+    if conexion is not None:
+        try:
+            conexion.close()
+        except Exception:
+            logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
+
+
+def es_error_bloqueo_mysql(error):
+    """Identifica deadlock (1213) y lock wait timeout (1205) de MySQL."""
+    return getattr(error, "errno", None) in (1205, 1213)
+
+
+def revertir_transaccion(conexion, contexto="operación MySQL"):
+    """Intenta revertir sin ocultar la excepción original si el rollback también falla."""
+    if conexion is None:
+        return False
+    try:
+        conexion.rollback()
+        return True
+    except Exception:
+        logging.getLogger("database").exception(
+            "No se pudo revertir la transacción durante %s", contexto
+        )
+        return False

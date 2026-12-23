@@ -7,12 +7,12 @@ import logging
 import secrets
 import io
 from urllib.parse import quote
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
@@ -20,12 +20,13 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, Servic
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from routers.publico import (_hhmm, _duracion_servicio, _duracion_cita, _ya_empezo,
-                             _detalle_paquete, NO_DISPONIBLE)
-from cotizaciones import crear_cotizacion, leer_cotizacion, CotizacionInvalida
+from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
+                          duracion_servicio, hhmm, intervalo_cita,
+                          paquete_con_cotizacion, ya_empezo)
+from cotizaciones import crear_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/panel")
+router = APIRouter(prefix="/panel", dependencies=[Depends(_require_dueno)])
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
@@ -35,6 +36,48 @@ def _prestador_del_negocio(cursor, id_negocio: int, prestador_id: int):
     cursor.execute("SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s", (prestador_id, id_negocio))
     if not cursor.fetchone():
         raise HTTPException(status_code=404, detail="Prestador no encontrado")
+
+
+def _bloquear_prestador(cursor, id_negocio: int, prestador_id: int):
+    """Serializa cambios de disponibilidad con reservas y reprogramaciones del prestador."""
+    cursor.execute(
+        "SELECT id FROM prestadores WHERE id = %s AND negocio_id = %s FOR UPDATE",
+        (prestador_id, id_negocio)
+    )
+    if not cursor.fetchone():
+        raise HTTPException(status_code=404, detail="Prestador no encontrado")
+
+
+def _bloquear_familia_servicio(cursor, id_negocio: int, servicio_id: int):
+    """Bloquea prestadores afectados y la familia servicio/variantes en orden estable."""
+    cursor.execute(
+        "SELECT padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
+        (servicio_id, id_negocio)
+    )
+    fila = cursor.fetchone()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Servicio no encontrado")
+    raiz_id = int(fila["padre_id"] or servicio_id)
+
+    # Mismo orden de candados que una reserva: primero prestadores, después catálogo.
+    cursor.execute("""
+        SELECT DISTINCT p.id
+        FROM prestadores p
+        JOIN prestador_servicios ps ON ps.prestador_id = p.id AND ps.negocio_id = p.negocio_id
+        JOIN servicios s ON s.id = ps.servicio_id AND s.negocio_id = ps.negocio_id
+        WHERE p.negocio_id = %s AND ps.negocio_id = %s AND (s.id = %s OR s.padre_id = %s)
+        ORDER BY p.id
+    """, (id_negocio, id_negocio, raiz_id, raiz_id))
+    for prestador in cursor.fetchall():
+        _bloquear_prestador(cursor, id_negocio, prestador["id"])
+
+    cursor.execute(
+        "SELECT id FROM servicios WHERE negocio_id = %s AND (id = %s OR padre_id = %s) "
+        "ORDER BY id FOR UPDATE",
+        (id_negocio, raiz_id, raiz_id)
+    )
+    cursor.fetchall()
+    return raiz_id
 
 
 def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
@@ -50,11 +93,16 @@ def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
     return ids
 
 
-def _guardar_servicios_prestador(cursor, prestador_id: int, servicio_ids: list[int]):
-    cursor.execute("DELETE FROM prestador_servicios WHERE prestador_id = %s", (prestador_id,))
+def _guardar_servicios_prestador(cursor, id_negocio: int, prestador_id: int, servicio_ids: list[int]):
+    cursor.execute(
+        "DELETE FROM prestador_servicios WHERE negocio_id = %s AND prestador_id = %s",
+        (id_negocio, prestador_id)
+    )
     for sid in servicio_ids:
-        cursor.execute("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)",
-                       (prestador_id, sid))
+        cursor.execute(
+            "INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)",
+            (id_negocio, prestador_id, sid)
+        )
 
 
 def _a_minutos(hhmm: str) -> int:
@@ -88,8 +136,8 @@ def _fila_cita(c: dict) -> dict:
     return {
         "id": c['id'],
         "fecha": c['fecha'].isoformat(),
-        "hora_inicio": _hhmm(c['hora_inicio']),
-        "hora_fin": _hhmm(c['hora_fin']),
+        "hora_inicio": hhmm(c['hora_inicio']),
+        "hora_fin": hhmm(c['hora_fin']),
         "estado": c['estado'],
         "cliente_nombre": c['cliente_nombre'],
         "cliente_telefono": c['cliente_telefono'],
@@ -141,9 +189,7 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
         citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
         return [_fila_cita(c) for c in citas]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/citas/{id_cita}/estado")
@@ -162,7 +208,7 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita['estado'] == 'cancelada':
             raise HTTPException(status_code=409, detail="La cita ya estaba cancelada")
-        if datos.estado in ('completada', 'no_llego') and not _ya_empezo(cita):
+        if datos.estado in ('completada', 'no_llego') and not ya_empezo(cita):
             raise HTTPException(status_code=409, detail="La cita aún no empieza; no se puede marcar así")
         if datos.estado == 'cancelada' and cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede cancelar una cita activa")
@@ -171,12 +217,21 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
         conexion.commit()
         return {"mensaje": "Cita actualizada", "estado": datos.estado}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al cambiar el estado de la cita")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Agendar y mover citas desde el panel ─────────────────────────────────────
@@ -186,27 +241,43 @@ ANTELACION_PANEL = 1 - PASO_MIN
 
 @router.get("/horas_libres")
 def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id: int | None = None,
-                       user: TokenData = Depends(get_current_user)):
+                       cotizacion: str | None = None, user: TokenData = Depends(get_current_user)):
     """Con cita_id (al reprogramar), esa cita no cuenta como ocupada."""
     _require_dueno(user)
     conexion = conectar_bd()
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        duracion = _duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
-        if cita_id:   # al mover se respeta la duración de la cita
-            cursor.execute("SELECT hora_inicio, hora_fin FROM citas WHERE id = %s AND negocio_id = %s",
-                           (cita_id, user.id_negocio))
+        if cita_id is not None:  # al mover se respeta la duración histórica de esa cita
+            if cotizacion is not None:
+                raise HTTPException(status_code=422, detail="Una cita existente conserva su duración original")
+            cursor.execute(
+                "SELECT prestador_id, servicio_id, estado, hora_inicio, hora_fin FROM citas "
+                "WHERE id = %s AND negocio_id = %s",
+                (cita_id, user.id_negocio),
+            )
             cita = cursor.fetchone()
-            if cita:
-                duracion = _duracion_cita(cita)
+            if not cita:
+                raise HTTPException(status_code=404, detail="Cita no encontrada")
+            if cita["prestador_id"] != prestador_id or cita["servicio_id"] != servicio_id:
+                raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
+            if cita["estado"] != "activa":
+                raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+            # Una cita histórica del servicio padre sigue siendo movible aunque
+            # después se hayan agregado variantes al catálogo.
+            duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+            duracion = duracion_cita(cita)
+        elif cotizacion is not None:
+            paquete = paquete_con_cotizacion(cursor, user.id_negocio, prestador_id, servicio_id, cotizacion)
+            duracion = paquete["duracion_min"]
+        else:
+            # Para una cita nueva, el servicio padre no es seleccionable si tiene variantes.
+            paquete = detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
+            duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_PANEL)}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
-
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -217,7 +288,7 @@ def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_cu
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+        paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
                                    datos.servicio_id, datos.extras_ids)
         payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id), **paquete}
         try:
@@ -227,9 +298,7 @@ def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_cu
         return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
                 "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 @router.post("/citas")
 def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_user)):
@@ -239,41 +308,26 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        extras = []
         if datos.cotizacion_token:
-            try:
-                cotizacion = leer_cotizacion(datos.cotizacion_token)
-            except CotizacionInvalida:
-                raise HTTPException(status_code=422, detail="La cotización no es válida o ya venció")
-            if (cotizacion.get("negocio_id") != int(user.id_negocio)
-                    or cotizacion.get("prestador_id") != datos.prestador_id
-                    or cotizacion.get("servicio_id") != datos.servicio_id):
-                raise HTTPException(status_code=422, detail="La cotización no corresponde a esta reserva")
-            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
-                                       datos.servicio_id, [e["id"] for e in cotizacion.get("extras", [])],
-                                       bloquear=True)
-            for campo in ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras"):
-                if paquete[campo] != cotizacion.get(campo):
-                    raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+            paquete = paquete_con_cotizacion(cursor, user.id_negocio, datos.prestador_id,
+                                              datos.servicio_id, datos.cotizacion_token, bloquear=True)
         else:
-            paquete = _detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
-                                       datos.servicio_id, bloquear=True)
-        extras = paquete["extras"]
+            paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
+                                      datos.servicio_id, bloquear=True)
         duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
                                           antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio.time(), fin.time(), secrets.token_hex(16),
+              datos.cliente_telefono, datos.fecha, inicio, fin, secrets.token_hex(16),
               paquete["precio_total"]))
         id_cita = cursor.lastrowid
-        for extra in extras:
+        for extra in paquete["extras"]:
             cursor.execute("""
                 INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)
                 VALUES (%s, %s, %s, %s, %s, %s)
@@ -282,15 +336,24 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         conexion.commit()
         return {"mensaje": "Cita agendada", "id": id_cita}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al agendar cita desde el panel")
+        raise HTTPException(status_code=500, detail="No se pudo agendar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/citas/{id_cita}/reprogramar")
@@ -309,30 +372,41 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         # Mismo orden de candados que la página pública: primero prestador, luego cita
-        _duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
-        duracion = _duracion_cita(cita)
+        duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
         cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
-        if cursor.fetchone()['estado'] != 'activa':
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+        duracion = duracion_cita(cita)
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                                           excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
-        inicio = datetime.strptime(datos.hora, "%H:%M")
-        fin = inicio + timedelta(minutes=duracion)
+        inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0 "
-                       "WHERE id = %s", (datos.fecha, inicio.time(), fin.time(), id_cita))
+                       "WHERE id = %s", (datos.fecha, inicio, fin, id_cita))
         conexion.commit()
         return {"mensaje": "Cita reprogramada"}
     except IntegrityError:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al reprogramar cita desde el panel")
+        raise HTTPException(status_code=500, detail="No se pudo reprogramar la cita")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Recordatorios ────────────────────────────────────────────────────────────
@@ -341,7 +415,10 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
     """Citas activas del día con el enlace de WhatsApp y el mensaje ya escrito.
     El dueño toca el botón, se abre WhatsApp y después marca «enviado»."""
     _require_dueno(user)
-    dia = fecha or ahora_mx().date()
+    ahora = ahora_mx()
+    dia = fecha or ahora.date()
+    if dia < ahora.date():
+        return []
     url_publica = os.getenv("URL_PUBLICA", "").rstrip("/")
     conexion = conectar_bd()
     cursor = None
@@ -351,9 +428,13 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
         fila_negocio = cursor.fetchone()
         negocio = fila_negocio['nombre']
         slug = fila_negocio['slug']
-        cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> '' ORDER BY c.hora_inicio",
-                       (user.id_negocio, dia))
-        hoy = ahora_mx().date()
+        consulta = SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> ''"
+        parametros = (user.id_negocio, dia)
+        hoy = ahora.date()
+        if dia == hoy:
+            consulta += " AND c.hora_inicio > %s"
+            parametros += (ahora.time(),)
+        cursor.execute(consulta + " ORDER BY c.hora_inicio", parametros)
         cuando = "hoy" if dia == hoy else "mañana" if dia == hoy + timedelta(days=1) \
             else f"el {DIAS[dia.weekday()]} {dia.day:02d}/{dia.month:02d}"
         resultado = []
@@ -362,35 +443,45 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
                        f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
             if url_publica:
-                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}?t={c['token']}"
+                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}#t={c['token']}"
             fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
             resultado.append(fila)
         return resultado
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/recordatorios/{id_cita}/enviado")
-def marcar_recordatorio(id_cita: int, user: TokenData = Depends(get_current_user)):
+def marcar_recordatorio(id_cita: int, seleccion: Reprogramacion | None = None,
+                         user: TokenData = Depends(get_current_user)):
+    """Registra la confirmación manual para el horario que mostró el panel."""
     _require_dueno(user)
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute(
+            "SELECT fecha, hora_inicio, estado, cliente_telefono FROM citas "
+            "WHERE id = %s AND negocio_id = %s FOR UPDATE", (id_cita, user.id_negocio)
+        )
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita["estado"] != "activa" or not cita["cliente_telefono"] or ya_empezo(cita):
+            raise HTTPException(status_code=409, detail="La cita ya no está disponible para recordar")
+        if seleccion and (seleccion.fecha != cita["fecha"] or seleccion.hora != hhmm(cita["hora_inicio"])):
+            raise HTTPException(status_code=409, detail="La cita cambió de horario. Revisa el nuevo recordatorio.")
+
         cursor.execute("UPDATE citas SET recordatorio_enviado = 1 WHERE id = %s AND negocio_id = %s",
                        (id_cita, user.id_negocio))
-        if cursor.rowcount == 0:
-            cursor.execute("SELECT 1 FROM citas WHERE id = %s AND negocio_id = %s", (id_cita, user.id_negocio))
-            if not cursor.fetchone():
-                raise HTTPException(status_code=404, detail="Cita no encontrada")
         conexion.commit()
         return {"mensaje": "Recordatorio marcado como enviado"}
+    except Exception:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Servicios ────────────────────────────────────────────────────────────────
@@ -405,9 +496,7 @@ def listar_servicios(user: TokenData = Depends(get_current_user)):
                        "WHERE negocio_id = %s ORDER BY activo DESC, nombre", (user.id_negocio,))
         return [{**s, "precio": float(s['precio']), "activo": bool(s['activo'])} for s in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/servicios")
@@ -423,9 +512,7 @@ def crear_servicio(datos: ServicioDatos, user: TokenData = Depends(get_current_u
         conexion.commit()
         return {"mensaje": "Servicio creado", "id": cursor.lastrowid}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/{id_servicio}")
@@ -435,21 +522,31 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
-        cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s", (id_servicio, user.id_negocio))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Servicio no encontrado")
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
         cursor.execute("UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
                        "WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
                         id_servicio, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Servicio actualizado"}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al actualizar servicio")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar el servicio")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
-
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -461,11 +558,21 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
         cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
                        (id_servicio, user.id_negocio))
         padre = cursor.fetchone()
         if not padre or padre["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
+        # La lectura inicial pudo ocurrir antes de esperar por el candado. Revalidar
+        # el estado actual del padre después de adquirir los locks.
+        cursor.execute(
+            "SELECT activo FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NULL FOR UPDATE",
+            (id_servicio, user.id_negocio))
+        padre_actual = cursor.fetchone()
+        if not padre_actual or not padre_actual["activo"]:
+            raise HTTPException(status_code=409, detail="Activa el servicio principal antes de agregar variantes")
         cursor.execute(
             "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -473,10 +580,22 @@ def crear_variante_servicio(id_servicio: int, datos: ServicioVarianteDatos,
              datos.duracion_min, datos.activo))
         conexion.commit()
         return {"mensaje": "Variante creada", "id": cursor.lastrowid}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al crear variante")
+        raise HTTPException(status_code=500, detail="No se pudo crear la variante")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/variantes/{id_variante}")
@@ -486,20 +605,36 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
+                       (id_variante, user.id_negocio))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Variante no encontrada")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_variante)
         cursor.execute(
             "UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
             "WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
             (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
              id_variante, user.id_negocio))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Variante no encontrada")
         conexion.commit()
         return {"mensaje": "Variante actualizada"}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al actualizar variante")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar la variante")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/servicios/extras")
@@ -515,9 +650,7 @@ def listar_extras_servicios(user: TokenData = Depends(get_current_user)):
             (user.id_negocio,))
         return [{**e, "precio": float(e["precio"]), "activo": bool(e["activo"])} for e in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/servicios/{id_servicio}/extras")
@@ -528,11 +661,21 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
         cursor.execute("SELECT id, padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
                        (id_servicio, user.id_negocio))
         servicio = cursor.fetchone()
         if not servicio or servicio["padre_id"] is not None:
             raise HTTPException(status_code=404, detail="Servicio principal no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
+        # Revalidar después de esperar por los locks: no crear extras bajo un padre
+        # que fue desactivado concurrentemente.
+        cursor.execute(
+            "SELECT activo FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NULL FOR UPDATE",
+            (id_servicio, user.id_negocio))
+        servicio_actual = cursor.fetchone()
+        if not servicio_actual or not servicio_actual["activo"]:
+            raise HTTPException(status_code=409, detail="Activa el servicio principal antes de agregar extras")
         cursor.execute(
             "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min, activo) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -540,10 +683,22 @@ def crear_extra_servicio(id_servicio: int, datos: ServicioExtraDatos,
              datos.duracion_min, datos.activo))
         conexion.commit()
         return {"mensaje": "Extra creado", "id": cursor.lastrowid}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al crear extra")
+        raise HTTPException(status_code=500, detail="No se pudo crear el extra")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/servicios/extras/{id_extra}")
@@ -553,20 +708,37 @@ def actualizar_extra_servicio(id_extra: int, datos: ServicioExtraDatos,
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute("SELECT servicio_id FROM servicio_extras WHERE id = %s AND negocio_id = %s",
+                       (id_extra, user.id_negocio))
+        extra = cursor.fetchone()
+        if not extra:
+            raise HTTPException(status_code=404, detail="Extra no encontrado")
+        _bloquear_familia_servicio(cursor, user.id_negocio, extra["servicio_id"])
         cursor.execute(
             "UPDATE servicio_extras SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
             "WHERE id = %s AND negocio_id = %s",
             (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
              id_extra, user.id_negocio))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Extra no encontrado")
         conexion.commit()
         return {"mensaje": "Extra actualizado"}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al actualizar extra")
+        raise HTTPException(status_code=500, detail="No se pudo actualizar el extra")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 # ─── Prestadores ──────────────────────────────────────────────────────────────
 @router.get("/prestadores")
@@ -581,8 +753,8 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
         prestadores = cursor.fetchall()
         cursor.execute("""
             SELECT ps.prestador_id, ps.servicio_id FROM prestador_servicios ps
-            JOIN prestadores p ON p.id = ps.prestador_id
-            WHERE p.negocio_id = %s
+            JOIN prestadores p ON p.id = ps.prestador_id AND p.negocio_id = ps.negocio_id
+            WHERE ps.negocio_id = %s
         """, (user.id_negocio,))
         servicios = {}
         for fila in cursor.fetchall():
@@ -590,9 +762,7 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
         return [{**p, "activo": bool(p['activo']), "servicio_ids": sorted(servicios.get(p['id'], []))}
                 for p in prestadores]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/prestadores")
@@ -607,20 +777,25 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
         cursor.execute("INSERT INTO prestadores (negocio_id, nombre, activo) VALUES (%s, %s, %s)",
                        (user.id_negocio, datos.nombre.strip(), datos.activo))
         prestador_id = cursor.lastrowid
-        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)
         conexion.commit()
         return {"mensaje": "Prestador creado", "id": prestador_id}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
-        conexion.rollback()
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al crear prestador")
         raise HTTPException(status_code=500, detail="Error al crear prestador")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/prestadores/{prestador_id}")
@@ -633,26 +808,33 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction()
         _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        # Sincroniza cambios de estado/asignaciones con reservas y reprogramaciones.
+        _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
         cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.activo, prestador_id, user.id_negocio))
-        _guardar_servicios_prestador(cursor, prestador_id, ids)
+        _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)
         # Al desactivar no se cancela nada: se avisa qué citas quedan para que el dueño decida
         afectadas = [] if datos.activo else [_fila_cita(c) for c in
                                              _citas_pendientes(cursor, user.id_negocio, prestador_id)]
         conexion.commit()
         return {"mensaje": "Prestador actualizado", "citas_en_conflicto": afectadas}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
-        conexion.rollback()
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al actualizar prestador")
         raise HTTPException(status_code=500, detail="Error al actualizar prestador")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Horarios ─────────────────────────────────────────────────────────────────
@@ -666,12 +848,10 @@ def ver_horarios(prestador_id: int, user: TokenData = Depends(get_current_user))
         _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
         cursor.execute("SELECT dia_semana, hora_inicio, hora_fin FROM horarios WHERE prestador_id = %s "
                        "ORDER BY dia_semana, hora_inicio", (prestador_id,))
-        return [{"dia_semana": h['dia_semana'], "hora_inicio": _hhmm(h['hora_inicio']),
-                 "hora_fin": _hhmm(h['hora_fin'])} for h in cursor.fetchall()]
+        return [{"dia_semana": h['dia_semana'], "hora_inicio": hhmm(h['hora_inicio']),
+                 "hora_fin": hhmm(h['hora_fin'])} for h in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/prestadores/{prestador_id}/horarios")
@@ -698,7 +878,9 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction()
-        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
+        # Usa el mismo candado que agendar/reprogramar: evita aceptar reservas
+        # con un horario antiguo mientras se guarda la nueva semana.
+        _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         cursor.execute("DELETE FROM horarios WHERE prestador_id = %s", (prestador_id,))
         for r in rangos:
             cursor.execute("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
@@ -712,16 +894,21 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
         conexion.commit()
         return {"mensaje": "Horario guardado", "citas_en_conflicto": afectadas}
     except HTTPException:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/panel.py")
         raise
-    except Exception:
-        conexion.rollback()
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
         logger.exception("Error al guardar horarios")
         raise HTTPException(status_code=500, detail="Error al guardar horarios")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Bloqueos ─────────────────────────────────────────────────────────────────
@@ -742,9 +929,7 @@ def listar_bloqueos(user: TokenData = Depends(get_current_user)):
         return [{**b, "inicio": b['inicio'].isoformat(timespec="minutes"),
                  "fin": b['fin'].isoformat(timespec="minutes")} for b in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/bloqueos")
@@ -759,7 +944,9 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        _prestador_del_negocio(cursor, user.id_negocio, datos.prestador_id)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        # El bloqueo del prestador serializa este cambio con cualquier reserva.
+        _bloquear_prestador(cursor, user.id_negocio, datos.prestador_id)
         cursor.execute("INSERT INTO bloqueos (prestador_id, inicio, fin, motivo) VALUES (%s, %s, %s, %s)",
                        (datos.prestador_id, inicio, fin, (datos.motivo or "").strip() or None))
         id_bloqueo = cursor.lastrowid
@@ -771,10 +958,22 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
         choques = [_fila_cita(c) for c in cursor.fetchall()]
         conexion.commit()
         return {"mensaje": "Bloqueo creado", "id": id_bloqueo, "citas_en_conflicto": choques}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al crear bloqueo")
+        raise HTTPException(status_code=500, detail="No se pudo crear el bloqueo")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/bloqueos/{id_bloqueo}")
@@ -783,19 +982,40 @@ def borrar_bloqueo(id_bloqueo: int, user: TokenData = Depends(get_current_user))
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        # Primero se identifica el prestador del bloqueo dentro del tenant y se
+        # toma su candado; después se elimina para mantener el orden de locks.
         cursor.execute("""
-            DELETE b FROM bloqueos b JOIN prestadores p ON p.id = b.prestador_id
+            SELECT p.id FROM bloqueos b
+            JOIN prestadores p ON p.id = b.prestador_id
             WHERE b.id = %s AND p.negocio_id = %s
         """, (id_bloqueo, user.id_negocio))
+        fila = cursor.fetchone()
+        if not fila:
+            raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
+        _bloquear_prestador(cursor, user.id_negocio, fila["id"])
+        cursor.execute("DELETE FROM bloqueos WHERE id = %s", (id_bloqueo,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Bloqueo no encontrado")
         conexion.commit()
         return {"mensaje": "Bloqueo eliminado"}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al eliminar bloqueo")
+        raise HTTPException(status_code=500, detail="No se pudo eliminar el bloqueo")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Números bloqueados ───────────────────────────────────────────────────────
@@ -812,9 +1032,7 @@ def listar_telefonos_bloqueados(user: TokenData = Depends(get_current_user)):
         """, (user.id_negocio,))
         return cursor.fetchall()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/telefonos_bloqueados")
@@ -835,9 +1053,7 @@ def bloquear_telefono(datos: TelefonoBloqueado, user: TokenData = Depends(get_cu
         conexion.commit()
         return {"mensaje": "Número bloqueado", "id": id_nuevo, "telefono": datos.telefono}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/telefonos_bloqueados/{id_bloqueado}")
@@ -854,9 +1070,7 @@ def desbloquear_telefono(id_bloqueado: int, user: TokenData = Depends(get_curren
         conexion.commit()
         return {"mensaje": "Número desbloqueado"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Apariencia ───────────────────────────────────────────────────────────────
@@ -875,9 +1089,7 @@ def ver_apariencia(user: TokenData = Depends(get_current_user)):
                        "FROM negocios WHERE id = %s", (user.id_negocio,))
         return cursor.fetchone()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/apariencia")
@@ -900,10 +1112,22 @@ def guardar_apariencia(datos: Apariencia, user: TokenData = Depends(get_current_
         )
         conexion.commit()
         return {"mensaje": "Apariencia guardada"}
+    except IntegrityError:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise HTTPException(status_code=409, detail="Ese WhatsApp ya está registrado en otro negocio")
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Contención MySQL (%s) durante operación transaccional", getattr(exc, "errno", "desconocido"))
+            raise HTTPException(
+                status_code=503,
+                detail="La base de datos está ocupada. Intenta de nuevo en unos segundos.",
+                headers={"Retry-After": "2"},
+            ) from exc
+        logger.exception("Error al guardar apariencia")
+        raise HTTPException(status_code=500, detail="No se pudo guardar la apariencia")
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 
@@ -987,10 +1211,15 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al guardar imagen del negocio %s", user.id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        logger.exception("Error al guardar imagen del negocio %s", user.id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo guardar la imagen") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.delete("/imagen/{tipo}")
@@ -1004,10 +1233,15 @@ def quitar_imagen(tipo: Literal["logo", "portada"], user: TokenData = Depends(ge
         cursor.execute(f"UPDATE negocios SET {tipo}_url = NULL WHERE id = %s", (user.id_negocio,))
         conexion.commit()
         return {"mensaje": "Imagen eliminada"}
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/panel.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al eliminar imagen del negocio %s", user.id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        logger.exception("Error al eliminar imagen del negocio %s", user.id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo eliminar la imagen") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Avisos push (notificaciones en el celular del dueño) ─────────────────────
@@ -1027,20 +1261,33 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
-        # Si el dispositivo ya estaba (mismo endpoint) solo se actualiza, no se duplica
-        cursor.execute("""
-            INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
-            VALUES (%s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE negocio_id = VALUES(negocio_id), usuario_id = VALUES(usuario_id),
-                                    p256dh = VALUES(p256dh), auth = VALUES(auth)
-        """, (user.id_negocio, user.id_usuario, datos.endpoint, datos.keys.p256dh, datos.keys.auth))
+        cursor = conexion.cursor(dictionary=True)
+        # Un endpoint es globalmente único. Nunca transferir su propiedad a otro tenant
+        # por un INSERT duplicado; solo el usuario propietario puede renovar sus llaves.
+        try:
+            cursor.execute("""
+                INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (user.id_negocio, user.id_usuario, datos.endpoint, datos.keys.p256dh, datos.keys.auth))
+        except IntegrityError:
+            cursor.execute(
+                "SELECT negocio_id, usuario_id FROM push_suscripciones WHERE endpoint = %s FOR UPDATE",
+                (datos.endpoint,)
+            )
+            existente = cursor.fetchone()
+            if not existente or (existente["negocio_id"], existente["usuario_id"]) != (
+                    user.id_negocio, user.id_usuario):
+                revertir_transaccion(conexion, "routers/panel.py")
+                raise HTTPException(status_code=409, detail="Ese dispositivo ya está vinculado a otra cuenta")
+            cursor.execute(
+                "UPDATE push_suscripciones SET p256dh = %s, auth = %s WHERE endpoint = %s "
+                "AND negocio_id = %s AND usuario_id = %s",
+                (datos.keys.p256dh, datos.keys.auth, datos.endpoint, user.id_negocio, user.id_usuario)
+            )
         conexion.commit()
         return {"mensaje": "Avisos activados"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/push/desuscribir")
@@ -1050,11 +1297,11 @@ def desuscribir_push(datos: EndpointPush, user: TokenData = Depends(get_current_
     cursor = None
     try:
         cursor = conexion.cursor()
-        cursor.execute("DELETE FROM push_suscripciones WHERE endpoint = %s AND negocio_id = %s",
-                       (datos.endpoint, user.id_negocio))
+        cursor.execute(
+            "DELETE FROM push_suscripciones WHERE endpoint = %s AND negocio_id = %s AND usuario_id = %s",
+            (datos.endpoint, user.id_negocio, user.id_usuario)
+        )
         conexion.commit()
         return {"mensaje": "Avisos desactivados"}
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)

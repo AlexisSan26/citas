@@ -7,7 +7,7 @@ from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import NegocioNuevo
 
 router = APIRouter()
@@ -19,22 +19,28 @@ SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
 
 class Registro(BaseModel):
     credential: str = Field(min_length=20, max_length=4096)
-    nombre: str
-    slug: str
-    tipo: str = "barberia"
+    acepta_privacidad: bool = Field(strict=True)
+    nombre: str = Field(max_length=120)
+    slug: str = Field(max_length=60)
+    tipo: str = Field(default="barberia", max_length=20)
     whatsapp: str = Field(min_length=10, max_length=20)
-    web: str = ""   # campo trampa: una persona no lo ve
+    web: str = Field(default="", max_length=200)   # campo trampa: una persona no lo ve
 
 
 @router.post("/auth/google/registro")
 @auth.limiter.limit("5/day")
 def registrar(request: Request, datos: Registro):
+    if not datos.acepta_privacidad:
+        raise HTTPException(status_code=400, detail="Debes aceptar las condiciones y el aviso de privacidad.")
     if datos.web:
         raise HTTPException(status_code=400, detail="No se pudo crear el negocio")
     try:
         info = auth._verificar_google(datos.credential)
     except ValueError:
         raise HTTPException(status_code=401, detail="Tu sesión de Google venció. Vuelve a entrar.")
+    except auth.GoogleAuthError as exc:
+        raise HTTPException(status_code=503, detail="Google no está disponible temporalmente. Intenta de nuevo.",
+                            headers={"Retry-After": "5"}) from exc
     email = (info.get("email") or "").strip().lower()
     propio = email.endswith("@gmail.com") or info.get("hd")
     if not info.get("sub") or info.get("email_verified") is not True or not propio:
@@ -72,19 +78,19 @@ def registrar(request: Request, datos: Registro):
         for servicio, precio, minutos in SERVICIOS[n.tipo]:
             sid = insertar("INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, %s, %s, %s)",
                            (negocio, servicio, precio, minutos))
-            insertar("INSERT INTO prestador_servicios (prestador_id, servicio_id) VALUES (%s, %s)", (prestador, sid))
+            insertar("INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)", (negocio, prestador, sid))
         for dia in range(6):   # 0 = lunes ... 5 = sábado
             insertar("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "
                      "VALUES (%s, %s, '10:00', '19:00')", (prestador, dia))
         conexion.commit()
         return {"access_token": auth._crear_token(negocio, usuario, "dueno", 0), "token_type": "bearer"}
     except IntegrityError:
-        conexion.rollback()
-        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
-    except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/registro.py")
+        raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/registro.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)

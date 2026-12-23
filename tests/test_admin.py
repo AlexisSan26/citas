@@ -12,7 +12,7 @@ def admin(client, crear_usuario):
 
 def _alta(**cambios):
     i = next(_n)
-    datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": "2281234567",
+    datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
              "email": f"Lola{i}@Test.local", "password": "secreta123", "vence_el": None}
     return {**datos, **cambios}
 
@@ -47,7 +47,7 @@ def test_alta_crea_negocio_y_dueno(client, admin):
     assert client.get("/yo", headers=_sesion(client, n)).json()["slug"] == n["slug"]
     assert client.get(f"/publico/{n['slug']}").status_code == 200
     fila = next(x for x in client.get("/admin/negocios", headers=admin).json() if x["id"] == n["id"])
-    assert fila["email"] == n["email"].lower() and fila["whatsapp"] == "522281234567"
+    assert fila["email"] == n["email"].lower() and fila["whatsapp"] == "52" + n["whatsapp"]
     assert fila["activo"] is True and fila["vencido"] is False
 
 
@@ -57,6 +57,12 @@ def test_alta_repetida_no_deja_nada_a_medias(client, admin, sql):
     nuevo = _alta(email=n["email"].upper())
     assert client.post("/admin/negocios", json=nuevo, headers=admin).status_code == 409
     assert sql("SELECT id FROM negocios WHERE slug = %s", (nuevo["slug"],), uno=True) is None
+
+
+def test_alta_repetida_no_permite_whatsapp(client, admin):
+    n = _crear(client, admin)
+    respuesta = client.post("/admin/negocios", json=_alta(whatsapp=n["whatsapp"]), headers=admin)
+    assert respuesta.status_code == 409, respuesta.text
 
 
 @pytest.mark.parametrize("cambios", [{"slug": "negocio"}, {"slug": "admin"}, {"slug": "el filo"},
@@ -78,12 +84,13 @@ def test_desactivar_cierra_panel_y_pagina_publica(client, admin):
     assert client.get("/panel/agenda", headers=h).status_code == 200
 
 
-def test_vencimiento(client, admin):
+def test_vencimiento(client, admin, sql):
     n = _crear(client, admin)
     h = _sesion(client, n)
     assert client.get("/panel/agenda", headers=h).status_code == 200
     url = f"/admin/negocios/{n['id']}/vence"
     assert client.put(url, json={"vence_el": "2020-01-01"}, headers=admin).status_code == 200
+    assert sql("SELECT plan FROM negocios WHERE id = %s", (n["id"],), uno=True)["plan"] == "pagado"
     assert client.get("/panel/agenda", headers=h).status_code == 402
     assert client.get(f"/publico/{n['slug']}").status_code == 404
     assert client.put(url, json={"vence_el": None}, headers=admin).status_code == 200
@@ -113,6 +120,81 @@ def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql):
     r = client.put(f"/admin/negocios/{n['id']}/password", json={"password": "nueva456"}, headers=admin)
     assert r.status_code == 200, r.text
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,)) == []
+
+
+
+def test_restablecer_password_revierte_hash_sesion_y_push_si_falla_limpieza(
+        client, admin, sql, monkeypatch):
+    from routers import admin as admin_router
+
+    n = _crear(client, admin)
+    sesion = _sesion(client, n)
+    dueno = sql(
+        "SELECT id, password_hash, token_version FROM usuarios WHERE negocio_id = %s AND rol = 'dueno'",
+        (n["id"],), uno=True,
+    )
+    endpoint = f"https://fcm.googleapis.com/fcm/send/rollback-reset-{n['id']}"
+    sql(
+        """INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+           VALUES (%s, %s, %s, 'x', 'y')""",
+        (n["id"], dueno["id"], endpoint),
+    )
+
+    conectar_real = admin_router.conectar_bd
+    rollbacks = []
+
+    class CursorFallaLimpieza:
+        def __init__(self, cursor):
+            self.cursor_real = cursor
+
+        def execute(self, query, params=None):
+            if query.strip().upper().startswith("DELETE FROM PUSH_SUSCRIPCIONES"):
+                raise RuntimeError("fallo inducido al limpiar push")
+            return self.cursor_real.execute(query, params or ())
+
+        def __getattr__(self, nombre):
+            return getattr(self.cursor_real, nombre)
+
+    class ConexionFallaLimpieza:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return CursorFallaLimpieza(self.real.cursor(*args, **kwargs))
+
+        def commit(self):
+            return self.real.commit()
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(admin_router, "conectar_bd", ConexionFallaLimpieza)
+        respuesta = client.put(
+            f"/admin/negocios/{n['id']}/password",
+            json={"password": "nueva456"},
+            headers=admin,
+        )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    actual = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id"],), uno=True,
+    )
+    assert actual["password_hash"] == dueno["password_hash"]
+    assert actual["token_version"] == dueno["token_version"]
+    assert sql(
+        "SELECT id FROM push_suscripciones WHERE endpoint = %s",
+        (endpoint,), uno=True,
+    ) is not None
+    assert client.get("/panel/agenda", headers=sesion).status_code == 200
+    assert _login(client, n).status_code == 200
+    assert _login(client, n, "nueva456").status_code == 401
 
 
 def test_negocio_inexistente(client, admin):
@@ -171,3 +253,29 @@ def test_admin_captura_horarios(client, admin):
     ajeno = f"/admin/negocios/{otro['id']}/prestadores/{pid}/horarios"
     assert client.put(ajeno, json=[], headers=admin).status_code == 404
     assert client.get(url, headers=admin).json() == turnos
+
+def test_esquema_impone_whatsapp_unico_en_mysql(sql):
+    indices = sql("""
+        SELECT NON_UNIQUE, COLUMN_NAME
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'negocios'
+          AND index_name = 'uq_negocios_whatsapp'
+    """)
+    assert indices == [{"NON_UNIQUE": 0, "COLUMN_NAME": "whatsapp"}]
+
+
+
+def test_dueno_no_accede_a_ninguna_consulta_del_superadmin(client, admin):
+    """Todas las rutas GET del router admin deben rechazar a un dueño autenticado."""
+    n = _crear(client, admin)
+    headers_dueno = _sesion(client, n)
+    rutas = [
+        "/admin/negocios",
+        f"/admin/negocios/{n['id']}/catalogo",
+        f"/admin/negocios/{n['id']}/prestadores/{n['id']}/horarios",
+    ]
+
+    for ruta in rutas:
+        respuesta = client.get(ruta, headers=headers_dueno)
+        assert respuesta.status_code == 403, f"{ruta}: {respuesta.status_code} {respuesta.text}"

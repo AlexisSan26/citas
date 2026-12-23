@@ -33,7 +33,7 @@ async function ofrecerAvisoCliente(tipo, cita, nueva = null) {
         let enlaceCita = "";
         if (enlace && cita.token) {
             const url = new URL(enlace);
-            url.searchParams.set("t", cita.token);
+            url.hash = "t=" + encodeURIComponent(cita.token);
             enlaceCita = url.href;
         }
         mensaje = `${saludo} Movimos tu cita de ${cita.servicio}: era el ${antes} y ahora es el `

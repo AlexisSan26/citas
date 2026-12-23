@@ -15,17 +15,20 @@ function urlDeNegocio(slug) {
         : `${window.location.origin}/${encodeURIComponent(slug)}`;
 }
 
-// Agrega el token a cada petición al API (menos el login) y cierra la sesión si expiró.
+// Solo las rutas privadas del panel reciben el JWT. Un 401 anterior no debe cerrar una sesión nueva.
 const originalFetch = window.fetch;
 window.fetch = async (url, options = {}) => {
-    if (typeof url === "string" && url.startsWith(API_URL) && !url.includes("/login")) {
-        const token = localStorage.getItem(TOKEN_KEY);
-        if (token) {
-            options.headers = { ...options.headers, "Authorization": `Bearer ${token}` };
-        }
+    const destino = typeof url === "string" ? new URL(url, window.location.href) : null;
+    const privada = destino && destino.origin === API_URL && !destino.username && !destino.password
+        && /^\/(panel|yo)(\/|$)/.test(destino.pathname);
+    const token = privada && localStorage.getItem(TOKEN_KEY);
+    if (token) {
+        const headers = new Headers(options.headers);
+        headers.set("Authorization", `Bearer ${token}`);
+        options = { ...options, headers };
     }
     const res = await originalFetch(url, options);
-    if (res.status === 401 && typeof url === "string" && !url.includes("/login")) {
+    if (res.status === 401 && token && token === localStorage.getItem(TOKEN_KEY)) {
         if (typeof cerrarSesion === "function") cerrarSesion();
         throw new Error("Sesión expirada");
     }

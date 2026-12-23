@@ -20,13 +20,6 @@ function _pintarVistaPrevia(n) {
     const hex = /^#[0-9a-f]{6}$/i;
     if (!n || !hex.test(n.color_principal) || !hex.test(n.color_fondo) || !Array.isArray(n.servicios)) return;
 
-    // aplicarApariencia solo agrega cosas: se limpia lo que pudo quedar de la vez anterior (logo y portada quitados)
-    $("logo").classList.add("oculto");
-    $("logo").removeAttribute("src");
-    $("portada").classList.add("oculto");
-    $("portada").removeAttribute("src");
-    $("cabecera").classList.remove("con-portada");
-
     _negocio = n;
     aplicarApariencia(n);
     _pintarServicios();

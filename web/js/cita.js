@@ -24,7 +24,9 @@ let _slug = null;
 let _negocio = null;
 const _sel = { servicio: null, servicioRaiz: null, prestador: null, fecha: null, hora: null,
     extrasIds: [], cotizacionToken: null, precioTotal: null, duracionTotal: null };
-let _horasReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
+let _horasReq = 0;
+let _cotizacionReq = 0;
+const MAX_EXTRAS_PUBLICOS = 20;
 
 // ───────── Utilidades ─────────
 function esc(texto) {
@@ -75,11 +77,15 @@ async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
 // ───────── Vistas ─────────
 let _timerLento = null;   // aviso de «tarda más de lo normal»; se cancela en cuanto se muestra cualquier vista
 
-function mostrarVista(id) {
+function mostrarVista(id, enfocar = true) {
     clearTimeout(_timerLento);
     document.querySelectorAll(".vista").forEach(v => v.classList.remove("activa"));
-    $(id).classList.add("activa");
+    const vista = $(id);
+    vista.classList.add("activa");
     window.scrollTo(0, 0);
+    if (enfocar && !document.documentElement.classList.contains("vista-previa")) {
+        vista.querySelector("h2[tabindex]")?.focus({ preventScroll: true });
+    }
 }
 
 function mostrarError(texto, reintentable = false) {
@@ -92,7 +98,15 @@ function _revelar(idPaso) {   // muestra un paso y baja hasta él (cómodo en el
     const paso = $(idPaso);
     const estabaOculto = paso.classList.contains("oculto");
     paso.classList.remove("oculto");
-    if (estabaOculto) paso.scrollIntoView({ behavior: "smooth", block: "start" });
+    actualizarResumenReserva(idPaso.slice("paso-".length));
+    if (idPaso === "paso-dia") actualizarFlechasFechas("tira-dias");
+    if (estabaOculto) {
+        paso.querySelector("h3[tabindex]")?.focus({ preventScroll: true });
+        paso.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+            block: "start",
+        });
+    }
 }
 
 function _ocultarPasos(...ids) {
@@ -103,6 +117,47 @@ function _marcar(contenedor, elemento) {
     $(contenedor).querySelectorAll(".sel").forEach(e => { e.classList.remove("sel"); e.setAttribute("aria-pressed", "false"); });
     elemento.classList.add("sel");
     elemento.setAttribute("aria-pressed", "true");   // la selección no depende solo del color
+}
+
+function servicioElegido() {
+    const raiz = _negocio?.servicios.find(s => s.id === (_sel.servicioRaiz ?? _sel.servicio));
+    if (!raiz) return null;
+    return _sel.servicio === raiz.id ? raiz : raiz.variantes?.find(v => v.id === _sel.servicio) ?? null;
+}
+
+function actualizarResumenReserva(paso) {
+    let anterior = true;
+    document.querySelectorAll("[data-paso-reserva]").forEach(item => {
+        const actual = item.dataset.pasoReserva === paso;
+        if (actual) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+        item.classList.toggle("completo", anterior && !actual);
+        if (actual) anterior = false;
+    });
+
+    const resumen = $("reserva-seleccion");
+    const servicio = servicioElegido();
+    if (!resumen) return;
+    $("seleccion-reserva").classList.toggle("con-seleccion", !!servicio);
+    $("reserva-total-compacto").textContent = servicio && _sel.precioTotal != null ? _dinero(_sel.precioTotal) : "";
+    if (!servicio) {
+        resumen.innerHTML = "<dt>Servicio</dt><dd>Por elegir</dd>";
+        return;
+    }
+    const raiz = _negocio.servicios.find(s => s.id === _sel.servicioRaiz);
+    const extras = raiz?.extras?.filter(e => _sel.extrasIds.includes(e.id)) ?? [];
+    const profesional = _negocio.prestadores?.find(p => p.id === _sel.prestador);
+    const total = _sel.precioTotal;
+    const duracion = _sel.duracionTotal;
+    const filas = [["Servicio", servicio.nombre]];
+    if (extras.length) filas.push(["Extras", extras.map(e => e.nombre).join(", ")]);
+    if (profesional) filas.push(["Profesional", profesional.nombre]);
+    if (_sel.fecha) filas.push(["Fecha", fechaLarga(_sel.fecha)]);
+    if (_sel.hora) filas.push(["Hora", hora12(_sel.hora)]);
+    if (duracion != null) filas.push(["Duración", `${duracion} min`]);
+    if (total != null) filas.push(["Total", _dinero(total)]);
+    resumen.innerHTML = filas.map(([campo, valor]) =>
+        `<dt>${esc(campo)}</dt><dd>${esc(valor)}</dd>`).join("");
 }
 
 // ───────── Apariencia ─────────
@@ -117,34 +172,45 @@ function _aplicarPlantilla(plantilla) {
     hoja.href = `https://fonts.googleapis.com/css2?family=${FUENTES[plantilla]}&display=swap`;
     document.head.appendChild(hoja);
 }
-function _esClaro(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.55;
-}
-
-// Texto del botón: el que más contraste da sobre el color principal (oscuro o blanco), no un simple umbral de brillo.
+// Negro o blanco mantienen al menos 4.5:1 de contraste con cualquier color sólido.
 function _textoSobre(hex) {
-    const lum = h => {
-        const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-            .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    };
-    const l = lum(hex);
-    return (l + 0.05) / (lum("#212529") + 0.05) >= 1.05 / (l + 0.05) ? "#212529" : "#ffffff";
+    const canales = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const lum = 0.2126 * canales[0] + 0.7152 * canales[1] + 0.0722 * canales[2];
+    return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? "#000000" : "#ffffff";
 }
 
-function _urlImagen(url) {   // las imágenes de la base las sirve el backend; si no, solo https
-    if (typeof url !== "string") return null;
-    if (url.startsWith("/publico/")) return API_URL + url;
-    return url.startsWith("https://") ? url : null;
+function _urlImagen(url) {
+    if (typeof url !== "string" || !url || url.trim() !== url) return null;
+    try {
+        const api = new URL(API_URL);
+        const imagen = new URL(url, api);
+        // Solo imágenes de logo/portada servidas por el endpoint público propio.
+        if (imagen.origin !== api.origin || imagen.protocol !== api.protocol
+            || imagen.username || imagen.password || imagen.hash
+            || !/^\/publico\/[a-z0-9-]+\/imagen\/(logo|portada)$/i.test(imagen.pathname)) {
+            return null;
+        }
+        return imagen.href;
+    } catch {
+        return null;
+    }
+}
+
+function _asignarImagenCabecera(id, url) {
+    const imagen = $(id);
+    imagen.classList.toggle("oculto", !url);
+    if (url) imagen.src = url;
+    else imagen.removeAttribute("src");
 }
 
 function aplicarApariencia(n) {
     const raiz = document.documentElement.style;
-    const fondoClaro = _esClaro(n.color_fondo);
+    const textoSobreFondo = _textoSobre(n.color_fondo);
+    const fondoClaro = textoSobreFondo === "#000000";
     raiz.setProperty("--principal", n.color_principal);
     raiz.setProperty("--fondo", n.color_fondo);
-    raiz.setProperty("--texto", fondoClaro ? "#212529" : "#f5f5f5");
+    raiz.setProperty("--texto", textoSobreFondo);
     raiz.setProperty("--boton-texto", _textoSobre(n.color_principal));
     raiz.colorScheme = fondoClaro ? "light" : "dark";
     raiz.setProperty("--rojo", fondoClaro ? "#c0392b" : "#ff8a80");   // el rojo de error necesita ser más claro sobre fondo oscuro
@@ -156,15 +222,12 @@ function aplicarApariencia(n) {
     $("mensaje").textContent = n.mensaje_bienvenida || "Agenda tu cita en línea";
 
     const logo = _urlImagen(n.logo_url);
-    if (logo) { $("logo").src = logo; $("logo").classList.remove("oculto"); }
-    if (logo) $("favicon").href = logo;
+    _asignarImagenCabecera("logo", logo);
+    $("favicon").href = logo || "icons/icon-192.png";
 
     const portada = _urlImagen(n.portada_url);
-    if (portada) {
-        $("portada").src = portada;
-        $("portada").classList.remove("oculto");
-        $("cabecera").classList.add("con-portada");
-    }
+    _asignarImagenCabecera("portada", portada);
+    $("cabecera").classList.toggle("con-portada", !!portada);
 
     const contacto = [];
     if (n.direccion) {
@@ -178,10 +241,20 @@ function aplicarApariencia(n) {
         contacto.push(`<a href="https://wa.me/${esc(n.whatsapp)}" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp"><i class="bi bi-whatsapp" aria-hidden="true"></i></a>`);
     }
     $("contacto").innerHTML = contacto.join("");
+    $("contacto").classList.toggle("oculto", !contacto.length);
     $("cabecera").classList.remove("oculto");
 }
 
 // ───────── Arranque ─────────
+function tokenCitaValido(token) {
+    return typeof token === "string" && /^[0-9a-f]{32}$/.test(token);
+}
+
+function enlaceMiCita(slug, token) {
+    if (!tokenCitaValido(token)) throw new Error("Enlace de cita inválido");
+    return urlDeNegocio(slug) + "#t=" + token;
+}
+
 function _leerUrl() {
     const p = new URLSearchParams(window.location.search);
     let slug = p.get("n");
@@ -189,17 +262,38 @@ function _leerUrl() {
         const partes = window.location.pathname.split("/").filter(Boolean);
         if (partes.length === 1 && !partes[0].includes(".") && !SLUGS_RESERVADOS.includes(partes[0].toLowerCase())) slug = partes[0];
     }
-    return { token: p.get("t"), slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
+    // El fragmento no viaja al servidor web. Los enlaces antiguos siguen abriendo.
+    const fragmento = new URLSearchParams(window.location.hash.slice(1));
+    const token = fragmento.get("t") ?? p.get("t");
+    if (p.has("t") && tokenCitaValido(token)) {
+        p.delete("t");
+        const consulta = p.toString();
+        const ruta = window.location.origin + window.location.pathname + (consulta ? "?" + consulta : "");
+        window.history.replaceState(null, "", ruta + "#t=" + token);
+    }
+    return { token, slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
 }
 
 async function iniciarPagina() {
+    const pantallaAngosta = window.matchMedia("(max-width: 740px)");
+    const ajustarResumen = () => { $("resumen-desplegable").open = !pantallaAngosta.matches; };
+    pantallaAngosta.addEventListener?.("change", ajustarResumen);
+    ajustarResumen();
+    window.addEventListener("resize", () => {
+        actualizarFlechasFechas("tira-dias");
+        actualizarFlechasFechas("rep-tira-dias");
+    });
     if (typeof iniciarVistaPrevia === "function" && iniciarVistaPrevia()) return;   // marco de «Apariencia» (cita-vista-previa.js)
     // Si el servidor estaba dormido tarda en despertar: se avisa para que el cliente no crea que falló.
     _timerLento = setTimeout(() => {
         $("cargando-lento").textContent = "Esto está tardando más de lo normal. Espera un momento y no cierres la página.";
     }, 4000);
     const { token, slug } = _leerUrl();
-    if (token) {   // enlace de «Mi cita» (cita-mi-cita.js)
+    if (token !== null) {   // enlace de «Mi cita» (cita-mi-cita.js)
+        if (!tokenCitaValido(token)) {
+            mostrarError("El enlace de tu cita no es válido.", false);
+            return;
+        }
         if (typeof iniciarMiCita === "function") iniciarMiCita(token);
         else mostrarError("Esta página no está disponible todavía.");
         return;
@@ -216,12 +310,13 @@ async function iniciarPagina() {
     }
     aplicarApariencia(_negocio);
     _pintarServicios();
-    mostrarVista("vista-agendar");
+    mostrarVista("vista-agendar", false);
     actualizarBotonMisCitas();
 }
 
 // ───────── Paso 1: servicio ─────────
 function _pintarServicios() {
+    actualizarResumenReserva("servicio");
     if (!_negocio.servicios.length) {
         $("lista-servicios").innerHTML = '<p class="suave">Este negocio todavía no tiene servicios disponibles para agendar.</p>';
         return;
@@ -229,57 +324,78 @@ function _pintarServicios() {
     $("lista-servicios").innerHTML = _negocio.servicios.map(s => {
         const opciones = s.variantes && s.variantes.length
             ? s.variantes.map(v => `
-                <button type="button" class="opcion" onclick="elegirServicio(${v.id}, this, ${s.id})">
+                <button type="button" class="opcion" data-accion="elegir-servicio" data-id="${v.id}" data-raiz="${s.id}">
                     <span><strong>${esc(v.nombre)}</strong><small>${v.duracion_min} min</small></span>
                     <span class="precio">${_dinero(v.precio)}</span>
                 </button>`).join("")
             : `
-                <button type="button" class="opcion" onclick="elegirServicio(${s.id}, this, ${s.id})">
+                <button type="button" class="opcion" data-accion="elegir-servicio" data-id="${s.id}" data-raiz="${s.id}">
                     <span><strong>${esc(s.nombre)}</strong><small>${s.duracion_min} min</small></span>
                     <span class="precio">${_dinero(s.precio)}</span>
                 </button>`;
-        return `<div class="grupo-servicio">
-            <h3>${esc(s.nombre)}</h3>
-            ${s.variantes && s.variantes.length ? '<p class="suave">Elige la opción que necesitas.</p>' : ''}
-            ${opciones}
-        </div>`;
+        return s.variantes?.length ? `<div class="grupo-servicio">
+            <h4>${esc(s.nombre)}</h4>
+            <div class="opciones">${opciones}</div>
+        </div>` : opciones;
     }).join("");
+}
+
+function _limpiarCotizacionPublica() {
+    ++_cotizacionReq;
+    ++_horasReq;
+    _sel.prestador = _sel.fecha = _sel.hora = null;
+    _sel.cotizacionToken = _sel.precioTotal = _sel.duracionTotal = null;
+    $("estado-cotizacion").textContent = "";
+    _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
+}
+
+function volverAServicios() {
+    _limpiarCotizacionPublica();
+    _sel.servicio = _sel.servicioRaiz = null;
+    _sel.extrasIds = [];
+    _ocultarPasos("paso-prestador");
+    _pintarServicios();
+    $("paso-servicio")?.querySelector?.("h3[tabindex]")?.focus({ preventScroll: true });
 }
 
 function elegirServicio(id, boton, raizId) {
     _marcar("lista-servicios", boton);
     const raiz = _negocio.servicios.find(s => s.id === raizId) || _negocio.servicios.find(s => s.id === id);
     const extras = (raiz && raiz.extras) || [];
+    _limpiarCotizacionPublica();
+    _ocultarPasos("paso-prestador");
     _sel.servicio = id;
     _sel.servicioRaiz = raizId || id;
-    _sel.prestador = _sel.fecha = _sel.hora = null;
     _sel.extrasIds = [];
-    _sel.cotizacionToken = null;
-    _sel.precioTotal = null;
-    _sel.duracionTotal = null;
-    _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
 
     if (!extras.length) {
         _continuarServicio();
         return;
     }
+    actualizarResumenReserva("servicio");
     $("lista-servicios").innerHTML = `
-        <div class="grupo-servicio">
-            <h3>Personaliza tu servicio</h3>
-            <p class="suave">Puedes agregar estos extras. Son opcionales.</p>
+        <div class="grupo-servicio grupo-extras">
+            <h4>Extras para ${esc(servicioElegido()?.nombre)}</h4>
             ${extras.map(e => `
-                <label class="opcion">
+                <label class="opcion opcion-extra">
                     <span><strong>${esc(e.nombre)}</strong><small>+${e.duracion_min} min</small></span>
                     <span><span class="precio">+${_dinero(e.precio)}</span>
                     <input type="checkbox" class="extra-seleccionado" value="${e.id}" aria-label="Agregar ${esc(e.nombre)}"></span>
                 </label>`).join("")}
-            <button type="button" class="boton" onclick="_continuarServicio()">Continuar</button>
-            <button type="button" class="boton-texto" onclick="_pintarServicios()">Volver a servicios</button>
+            <p id="extras-error" class="error" role="alert"></p>
+            <button type="button" class="boton" data-accion="continuar-servicio">Continuar</button>
+            <button type="button" class="boton-texto" data-accion="volver-servicios">Volver a servicios</button>
         </div>`;
 }
 
 function _continuarServicio() {
-    _sel.extrasIds = [...document.querySelectorAll(".extra-seleccionado:checked")].map(e => Number(e.value));
+    const extras = [...document.querySelectorAll(".extra-seleccionado:checked")].map(e => Number(e.value));
+    _limpiarCotizacionPublica();
+    _ocultarPasos("paso-prestador");
+    const error = $("extras-error");
+    if (error) error.textContent = extras.length > MAX_EXTRAS_PUBLICOS ? "Puedes elegir hasta 20 extras." : "";
+    if (extras.length > MAX_EXTRAS_PUBLICOS) return;
+    _sel.extrasIds = extras;
     const quienes = _negocio.prestadores.filter(p =>
         p.servicio_ids.includes(_sel.servicio) || p.servicio_ids.includes(_sel.servicioRaiz));
     if (!quienes.length) {
@@ -288,7 +404,7 @@ function _continuarServicio() {
         return;
     }
     $("lista-prestadores").innerHTML = quienes.map(p => `
-        <button type="button" class="opcion" data-id="${p.id}" aria-pressed="false" onclick="elegirPrestador(${p.id}, this)">
+        <button type="button" class="opcion" aria-pressed="false" data-accion="elegir-prestador" data-id="${p.id}">
             <span><strong>${esc(p.nombre)}</strong></span>
         </button>`).join("");
     _revelar("paso-prestador");
@@ -298,27 +414,29 @@ function _continuarServicio() {
 // ───────── Paso 2: prestador ─────────
 async function elegirPrestador(id, boton) {
     _marcar("lista-prestadores", boton);
+    _limpiarCotizacionPublica();
+    const peticion = _cotizacionReq;
     _sel.prestador = id;
-    _sel.fecha = _sel.hora = null;
-    _sel.cotizacionToken = null;
-    _ocultarPasos("paso-hora", "paso-datos");
     if (_sel.extrasIds.length) {
-        $("lista-horas").innerHTML = '<p class="sin-horas">Calculando precio y duración…</p>';
-        _revelar("paso-hora");
+        actualizarResumenReserva("prestador");
+        $("estado-cotizacion").textContent = "Calculando precio y duración…";
         try {
             const cotizacion = await apiPublica(`/publico/${_slug}/cotizar`, "POST", {
                 prestador_id: id, servicio_id: _sel.servicio, extras_ids: _sel.extrasIds
             });
+            if (peticion !== _cotizacionReq) return;
             _sel.cotizacionToken = cotizacion.cotizacion_token;
             _sel.precioTotal = cotizacion.precio;
             _sel.duracionTotal = cotizacion.duracion_min;
         } catch (e) {
-            $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
+            if (peticion === _cotizacionReq) {
+                $("estado-cotizacion").textContent = e.message;
+            }
             return;
         }
+        $("estado-cotizacion").textContent = "";
     } else {
-        const servicio = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])]
-            .find(s => s.id === _sel.servicio);
+        const servicio = servicioElegido();
         _sel.precioTotal = servicio ? servicio.precio : 0;
         _sel.duracionTotal = servicio ? servicio.duracion_min : 0;
     }
@@ -335,19 +453,43 @@ function _diasQueTrabaja(idTira) {
     return p && p.dias && p.dias.length ? p.dias : null;
 }
 
+function actualizarFlechasFechas(idTira) {
+    const tira = $(idTira);
+    if (!tira || !tira.clientWidth) return;
+    const anterior = document.querySelector(`[data-tira="${idTira}"][data-direccion="-1"]`);
+    const siguiente = document.querySelector(`[data-tira="${idTira}"][data-direccion="1"]`);
+    if (anterior) anterior.disabled = tira.scrollLeft <= 1;
+    if (siguiente) siguiente.disabled = tira.scrollLeft + tira.clientWidth >= tira.scrollWidth - 1;
+}
+
+function desplazarFechas(idTira, direccion) {
+    if (!["tira-dias", "rep-tira-dias"].includes(idTira) || ![-1, 1].includes(direccion)) return;
+    const tira = $(idTira);
+    const dia = tira.querySelector(".dia");
+    if (!dia) return;
+    const distancia = Math.max(dia.offsetWidth, tira.clientWidth - dia.offsetWidth);
+    tira.scrollBy({
+        left: direccion * distancia,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+}
+
 function _pintarDias(idTira, funcion) {
     const hoy = hoyMX();
     const trabaja = _diasQueTrabaja(idTira);
-    $(idTira).innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
+    const tira = $(idTira);
+    tira.innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
         const f = sumarDias(hoy, i);
         const d = new Date(f + "T12:00:00Z");
         const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");
         const mes = d.toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "");
         const cerrado = trabaja && !trabaja.includes((d.getUTCDay() + 6) % 7);
-        return `<button type="button" class="dia" data-fecha="${f}" aria-pressed="false" ${cerrado ? "disabled" : ""}
-                    title="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
-                    onclick="${funcion}('${f}', this)"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
+        return `<button type="button" class="dia" aria-pressed="false" ${cerrado ? "disabled" : ""}
+                    aria-label="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
+                    data-accion="${funcion}" data-fecha="${f}"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
     }).join("");
+    tira.scrollLeft = 0;
+    actualizarFlechasFechas(idTira);
 }
 
 async function _traerHoras(fecha) {
@@ -357,10 +499,11 @@ async function _traerHoras(fecha) {
 }
 
 function _htmlHoras({ horas = [], ocupadas = [] }, funcion) {   // recibe la respuesta de horas_libres
-    const aviso = horas.length ? "" : '<p class="sin-horas">No hay horas libres ese día. Prueba con otro día.</p>';
-    return aviso + [...horas, ...ocupadas].sort().map(h => ocupadas.includes(h)
+    const aviso = horas.length ? "" : '<p class="sin-horas">No hay horas libres ese día. Elige otra fecha.</p>';
+    const leyenda = ocupadas.length ? '<p class="leyenda-horas"><span>Libre</span><span>Ocupado</span></p>' : "";
+    return aviso + leyenda + [...horas, ...ocupadas].sort().map(h => ocupadas.includes(h)
         ? `<button type="button" class="hora ocupada" disabled aria-label="${hora12(h)} ocupada">${hora12(h)}</button>`
-        : `<button type="button" class="hora" data-hora="${h}" aria-pressed="false" onclick="${funcion}('${h}', this)">${hora12(h)}</button>`).join("");
+        : `<button type="button" class="hora" aria-pressed="false" data-accion="${funcion}" data-hora="${h}">${hora12(h)}</button>`).join("");
 }
 
 async function elegirDia(fecha, boton) {
@@ -390,3 +533,9 @@ function elegirHora(hhmm, boton) {
 
 // Espera a que carguen todos los scripts de la página (cita-confirmar.js y cita-mi-cita.js)
 document.addEventListener("DOMContentLoaded", iniciarPagina);
+// Un enlace del mismo negocio puede cambiar solo el fragmento, sin cargar otra página.
+window.addEventListener("hashchange", evento => {
+    if ([evento.oldURL, evento.newURL].some(url => new URLSearchParams(new URL(url).hash.slice(1)).has("t"))) {
+        window.location.reload();
+    }
+});

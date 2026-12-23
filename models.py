@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime
 from urllib.parse import urlparse
 from typing import Annotated, Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 Rol = Literal["admin", "dueno", "prestador"]
 
@@ -11,12 +11,23 @@ Rol = Literal["admin", "dueno", "prestador"]
 class TokenData(BaseModel):
     id_negocio: int | None = None  # None = administrador (Alexis), no pertenece a un negocio
     id_usuario: int
-    rol: str = "dueno"
+    rol: Rol
+    token_version: int
+
+
+def validar_password_bcrypt(valor: str) -> str:
+    if "\x00" in valor or len(valor.encode("utf-8")) > 72:
+        raise ValueError("La contraseña admite hasta 72 bytes UTF-8 y no permite caracteres nulos")
+    return valor
+
+
+PasswordActual = Annotated[str, Field(min_length=1, max_length=72), AfterValidator(validar_password_bcrypt)]
+PasswordNueva = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(validar_password_bcrypt)]
 
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=150)
-    password: str = Field(min_length=1, max_length=72)
+    password: PasswordActual
 
 
 class GoogleLogin(BaseModel):
@@ -24,8 +35,8 @@ class GoogleLogin(BaseModel):
 
 
 class CambioPassword(BaseModel):
-    password_actual: str
-    password_nueva: str = Field(min_length=8, max_length=72)
+    password_actual: PasswordActual
+    password_nueva: PasswordNueva
 
 
 
@@ -39,15 +50,18 @@ class CotizarServicio(BaseModel):
     extras_ids: list[int] = Field(default_factory=list, max_length=20)
 
 
+NombreCatalogo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 class ServicioVarianteDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)
     activo: bool = True
 
 
 class ServicioExtraDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=0, le=480, multiple_of=5)
     activo: bool = True
@@ -60,7 +74,7 @@ class CitaNueva(BaseModel):
     fecha: date
     hora: HoraHHMM
     cliente_nombre: str = Field(min_length=2, max_length=80)
-    cliente_telefono: str
+    cliente_telefono: str = Field(max_length=32)
     campo_extra: str = Field(default="", max_length=200)   # campo trampa: una persona lo deja vacío
 
     @field_validator("cliente_nombre")
@@ -84,7 +98,7 @@ class CitaNueva(BaseModel):
 
 class CitaPanel(CitaNueva):
     """Cita que anota el dueño: el WhatsApp es opcional (cliente que llega sin cita)."""
-    cliente_telefono: str = ""
+    cliente_telefono: str = Field(default="", max_length=32)
 
     @field_validator("cliente_telefono")
     @classmethod
@@ -112,7 +126,7 @@ class PrestadorDatos(BaseModel):
 
 
 class ServicioDatos(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
+    nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)
     activo: bool = True
@@ -132,7 +146,7 @@ class BloqueoNuevo(BaseModel):
 
 
 class TelefonoBloqueado(BaseModel):
-    telefono: str
+    telefono: str = Field(max_length=32)
     motivo: str | None = Field(default=None, max_length=120)
 
     @field_validator("telefono")
@@ -172,7 +186,19 @@ class ClavesPush(BaseModel):
 
 # Servicios de avisos de los navegadores. Se acepta solo https y solo estos dominios: el servidor
 # hace un POST a esa dirección, así un dueño no puede apuntarlo a una dirección interna.
-_PUSH_DOMINIOS = (".googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+_PUSH_DOMINIOS = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def validar_endpoint_push(valor: str) -> str:
+    if "\\" in valor or "#" in valor or any(ord(c) <= 32 or ord(c) == 127 for c in valor):
+        raise ValueError("Dirección de avisos no válida")
+    partes = urlparse(valor)
+    host = partes.hostname or ""
+    if (partes.scheme != "https" or partes.username is not None or partes.port not in (None, 443)
+            or not re.fullmatch(r"[a-z0-9.-]+", host)
+            or not (host == "fcm.googleapis.com" or host.endswith(_PUSH_DOMINIOS))):
+        raise ValueError("Dirección de avisos no válida")
+    return valor
 
 
 class SuscripcionPush(BaseModel):
@@ -182,11 +208,7 @@ class SuscripcionPush(BaseModel):
     @field_validator("endpoint")
     @classmethod
     def _endpoint_permitido(cls, v: str) -> str:
-        partes = urlparse(v)
-        host = partes.hostname or ""
-        if partes.scheme != "https" or not any(host.endswith(d) for d in _PUSH_DOMINIOS):
-            raise ValueError("Dirección de avisos no válida")
-        return v
+        return validar_endpoint_push(v)
 
 
 class EndpointPush(BaseModel):
@@ -205,7 +227,7 @@ class NegocioNuevo(BaseModel):
     tipo: Literal["barberia", "unas", "otro"] = "barberia"
     whatsapp: str | None = None
     email: str = Field(min_length=5, max_length=150)
-    password: str = Field(min_length=8, max_length=72)
+    password: PasswordNueva
     vence_el: date | None = None
 
     @field_validator("nombre")
@@ -249,4 +271,4 @@ class NegocioVence(BaseModel):
 
 
 class PasswordDueno(BaseModel):
-    password: str = Field(min_length=8, max_length=72)
+    password: PasswordNueva

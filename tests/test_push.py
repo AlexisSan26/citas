@@ -10,6 +10,12 @@ LLAVES = {"p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8
           "auth": "tBHItJI5svbpez7KI4CCXg"}
 
 
+@pytest.fixture(autouse=True)
+def limpiar_suscripciones_entre_pruebas(sql):
+    """Cada prueba parte sin endpoints push de otros negocios o casos anteriores."""
+    sql("DELETE FROM push_suscripciones")
+
+
 @pytest.fixture
 def push_activo(app, monkeypatch):
     """Llaves de mentira y envío falso: los tests nunca mandan avisos de verdad."""
@@ -64,6 +70,36 @@ def test_un_dueno_no_quita_avisos_de_otro_negocio(client, dueno, crear_negocio, 
     otro = crear_usuario(crear_negocio()["id"])["headers"]
     client.post("/panel/push/desuscribir", json={"endpoint": ENDPOINT}, headers=otro)
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
+
+def test_un_dueno_no_quita_suscripcion_de_otro_usuario_del_mismo_negocio(
+        client, negocio, dueno, crear_usuario, sql):
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    otro_dueno = crear_usuario(negocio["id"])
+    respuesta = client.post(
+        "/panel/push/desuscribir",
+        json={"endpoint": ENDPOINT},
+        headers=otro_dueno["headers"],
+    )
+    assert respuesta.status_code == 200
+    fila = sql(
+        "SELECT negocio_id, usuario_id FROM push_suscripciones WHERE endpoint = %s",
+        (ENDPOINT,), uno=True,
+    )
+    assert fila["negocio_id"] == negocio["id"]
+    assert fila["usuario_id"] == dueno["id_usuario"]
+
+
+def test_un_dueno_no_puede_reclamar_endpoint_push_de_otro_negocio(
+        client, negocio, dueno, crear_negocio, crear_usuario, sql):
+    assert _suscribir(client, dueno["headers"]).status_code == 200
+    otro_negocio = crear_negocio()
+    otro_dueno = crear_usuario(otro_negocio["id"])
+    respuesta = _suscribir(client, otro_dueno["headers"])
+    assert respuesta.status_code == 409
+    fila = sql("SELECT negocio_id, usuario_id FROM push_suscripciones WHERE endpoint = %s",
+               (ENDPOINT,), uno=True)
+    assert fila["negocio_id"] == negocio["id"]
+    assert fila["usuario_id"] == dueno["id_usuario"]
 
 
 def test_agendar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activo, sql):
@@ -179,3 +215,25 @@ def test_password_incorrecta_no_borra_los_avisos(client, negocio, dueno, sql):
                    headers=dueno["headers"])
     assert r.status_code == 400
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,))   # sigue ahí
+
+def test_mysql_protege_el_tenant_de_la_suscripcion_y_borra_en_cascada(
+        negocio, crear_negocio, crear_usuario, sql):
+    from mysql.connector.errors import IntegrityError
+
+    usuario = crear_usuario(negocio["id"])["id_usuario"]
+    otro_negocio = crear_negocio()["id"]
+    insertar = """
+        INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+        VALUES (%s, %s, %s, 'llave-de-prueba', 'auth-de-prueba')
+    """
+    with pytest.raises(IntegrityError) as error:
+        sql(insertar, (otro_negocio, usuario, ENDPOINT))
+    assert error.value.errno == 1452
+
+    sql(insertar, (negocio["id"], usuario, ENDPOINT))
+    with pytest.raises(IntegrityError) as error:
+        sql("UPDATE push_suscripciones SET negocio_id = %s WHERE endpoint = %s", (otro_negocio, ENDPOINT))
+    assert error.value.errno == 1452
+
+    sql("DELETE FROM usuarios WHERE id = %s", (usuario,))
+    assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,), uno=True) is None

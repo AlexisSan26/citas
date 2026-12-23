@@ -12,12 +12,12 @@ function mostrarRegistro(credential) {
         <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted mb-2">agenda-ya.pages.dev/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">
-        <label class="small mb-2"><input type="checkbox" required> Acepto las <a href="/privacidad" target="_blank">condiciones y el aviso de privacidad</a></label>
+        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required> Acepto las <a href="/privacidad" target="_blank">condiciones y el aviso de privacidad</a></label>
         <div data-msg class="small text-danger mb-2"></div>
         <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
-        <button type="button" class="btn btn-link btn-sm" onclick="location.reload()">Cancelar</button>`;
-    f.slug.oninput = () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); };
-    f.onsubmit = async e => {
+        <button type="button" class="btn btn-link btn-sm" data-accion="cancelar-registro">Cancelar</button>`;
+    f.slug.addEventListener("input", () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); });
+    f.addEventListener("submit", async e => {
         e.preventDefault();
         const msg = f.querySelector("[data-msg]");
         const boton = f.querySelector("button");
@@ -27,7 +27,8 @@ function mostrarRegistro(credential) {
             const res = await originalFetch(`${API_URL}/auth/google/registro`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ credential, ...Object.fromEntries(new FormData(f)) })
+                body: JSON.stringify({ credential, ...Object.fromEntries(new FormData(f)),
+                    acepta_privacidad: f.elements.acepta_privacidad.checked })
             });
             const datos = await res.json();
             if (!res.ok) {
@@ -42,7 +43,8 @@ function mostrarRegistro(credential) {
         } finally {
             boton.disabled = false;
         }
-    };
+    });
+    f.querySelector("[data-accion='cancelar-registro']").addEventListener("click", () => location.reload());
     login.classList.add("d-none");
     login.after(f);
 }

@@ -13,8 +13,10 @@ Se generan una sola vez con: python generar_vapid.py
 import os
 import json
 import logging
+import requests
+from models import validar_endpoint_push
 from pywebpush import webpush, WebPushException
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos
 from disponibilidad import ahora_mx
 
 logger = logging.getLogger(__name__)
@@ -91,13 +93,17 @@ def _suscripciones(negocio_id: int) -> list:
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id, endpoint, p256dh, auth FROM push_suscripciones WHERE negocio_id = %s",
-                       (negocio_id,))
+        cursor.execute("""
+            SELECT s.id, s.endpoint, s.p256dh, s.auth
+            FROM push_suscripciones s
+            JOIN usuarios u ON u.id = s.usuario_id AND u.negocio_id = s.negocio_id
+            JOIN negocios n ON n.id = s.negocio_id
+            WHERE s.negocio_id = %s AND u.activo = 1 AND u.rol = 'dueno' AND n.activo = 1
+              AND (n.vence_el IS NULL OR n.vence_el >= CURRENT_DATE)
+        """, (negocio_id,))
         return cursor.fetchall()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 def _borrar_suscripciones(ids: list):
@@ -109,9 +115,14 @@ def _borrar_suscripciones(ids: list):
         cursor.execute(f"DELETE FROM push_suscripciones WHERE id IN ({','.join(['%s'] * len(ids))})", ids)
         conexion.commit()
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
+
+
+class _TransportePush:
+    """También comprueba los endpoints históricos justo antes de enviar."""
+    @staticmethod
+    def post(url, **kwargs):
+        return requests.post(validar_endpoint_push(url), allow_redirects=False, **kwargs)
 
 
 def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negocio"):
@@ -129,6 +140,7 @@ def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negoc
                 webpush(
                     subscription_info={"endpoint": d["endpoint"], "keys": {"p256dh": d["p256dh"], "auth": d["auth"]}},
                     data=mensaje,
+                    requests_session=_TransportePush(),
                     vapid_private_key=os.getenv("VAPID_PRIVATE_KEY"),
                     # Diccionario nuevo en cada envío: pywebpush le agrega campos y no se puede reusar
                     vapid_claims={"sub": _asunto()},
@@ -143,7 +155,8 @@ def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negoc
                 else:
                     logger.warning("Aviso push rechazado (negocio %s, código %s)", negocio_id, codigo)
             except Exception:
-                logger.exception("Error al enviar aviso push (negocio %s)", negocio_id)
+                # Una excepción de transporte puede incluir la URL privada completa.
+                logger.warning("Error al enviar aviso push (negocio %s)", negocio_id)
 
         if caducadas:
             _borrar_suscripciones(caducadas)

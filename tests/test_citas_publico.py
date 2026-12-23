@@ -5,6 +5,7 @@ aislamiento entre negocios y reservas simultáneas (solo una gana).
 import threading
 from datetime import date, timedelta
 import pytest
+import mysql.connector
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -63,6 +64,26 @@ def test_agendar_ok_y_la_hora_desaparece(client, negocio, fecha_futura, sql):
     assert fila["cliente_telefono"] == "2281112233"  # se guarda solo con dígitos
 
 
+def test_precio_historico_admite_paquetes_y_no_acepta_nulos_ni_negativos(
+        client, negocio, fecha_futura, sql):
+    """El importe total de un paquete válido debe caber y quedar siempre definido."""
+    import mysql.connector
+
+    respuesta = _agendar(client, negocio, fecha_futura, "10:00")
+    assert respuesta.status_code == 200, respuesta.text
+    token = respuesta.json()["token"]
+
+    with pytest.raises(mysql.connector.Error):
+        sql("UPDATE citas SET precio = NULL WHERE token = %s", (token,))
+    with pytest.raises(mysql.connector.Error):
+        sql("UPDATE citas SET precio = -1 WHERE token = %s", (token,))
+
+    # Más de 999,999.99: supera DECIMAL(8,2), pero cabe en DECIMAL(10,2).
+    sql("UPDATE citas SET precio = 2099979.00 WHERE token = %s", (token,))
+    guardado = sql("SELECT precio FROM citas WHERE token = %s", (token,), uno=True)
+    assert float(guardado["precio"]) == 2099979.00
+
+
 def test_cita_doble_se_rechaza(client, negocio, fecha_futura):
     assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 200
     assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 409
@@ -99,7 +120,25 @@ def test_limite_de_citas_por_cliente(client, negocio, fecha_futura):
     assert _agendar(client, negocio, fecha_futura, "13:00").status_code == 200
 
 
-@pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero"])
+def test_concurrencia_limite_citas_por_cliente_no_supera_dos(
+        client, negocio, fecha_futura, sql):
+    """Dos prestadores no pueden aceptar a la vez la última cita permitida."""
+    assert _agendar(client, negocio, fecha_futura, "10:00").status_code == 200
+    codigos = _en_paralelo([
+        lambda: _agendar(client, negocio, fecha_futura, "11:00"),
+        lambda: _agendar(client, negocio, fecha_futura, "10:00", prestador=negocio["mario"]),
+    ])
+    assert codigos.count(200) == 1, codigos
+    assert codigos.count(409) == 1, codigos
+    total = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE negocio_id = %s "
+        "AND cliente_telefono = %s AND estado = 'activa' "
+        "AND TIMESTAMP(fecha, hora_inicio) > NOW()",
+        (negocio["id"], "2281112233"), uno=True)["n"]
+    assert total == 2
+
+
+@pytest.mark.parametrize("telefono", ["12345", "22811122334455", "sin numero", "1" * 100])
 def test_telefono_invalido(client, negocio, fecha_futura, telefono):
     assert _agendar(client, negocio, fecha_futura, "10:00", telefono=telefono).status_code == 422
 
@@ -136,9 +175,9 @@ def test_integridad_sql_impide_cita_con_prestador_o_servicio_de_otro_negocio(
     token = "f" * 32
     consulta = """
         INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                           cliente_telefono, fecha, hora_inicio, hora_fin, token)
+                           cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
         VALUES (%s, %s, %s, 'Intento cruzado', '2281112233',
-                DATE_ADD(CURDATE(), INTERVAL 2 DAY), '10:00', '10:30', %s)
+                DATE_ADD(CURDATE(), INTERVAL 2 DAY), '10:00', '10:30', %s, 150)
     """
     with pytest.raises(mysql.connector.IntegrityError):
         sql(consulta, (negocio["id"], otro["luis"], negocio["corte"], token))
@@ -196,8 +235,8 @@ def test_no_se_modifica_una_cita_que_ya_paso(client, negocio, sql):
     token = "a" * 31 + "1"
     ayer = (date.today() - timedelta(days=1)).isoformat()
     sql("""INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre, cliente_telefono,
-                              fecha, hora_inicio, hora_fin, token)
-           VALUES (%s, %s, %s, 'Pasado', '2281112233', %s, '10:00', '10:30', %s)""",
+                              fecha, hora_inicio, hora_fin, token, precio)
+           VALUES (%s, %s, %s, 'Pasado', '2281112233', %s, '10:00', '10:30', %s, 150)""",
         (negocio["id"], negocio["luis"], negocio["corte"], ayer, token))
     assert client.post(f"/cita/{token}/cancelar").status_code == 409
 
@@ -332,6 +371,18 @@ def test_cotizacion_suma_precio_y_duracion_y_guarda_snapshot(client, negocio, fe
     assert float(snapshot["precio"]) == 25.0
     assert snapshot["duracion_min"] == 15
 
+    # Cambios posteriores al catálogo no deben alterar el precio ni los extras contratados.
+    sql("UPDATE servicios SET precio = 999 WHERE id = %s", (negocio["corte"],))
+    sql("UPDATE servicio_extras SET nombre = 'Nuevo nombre', precio = 999, duracion_min = 90 WHERE id = %s",
+        (extra_id,))
+    historica = client.get(f"/cita/{reserva.json()['token']}")
+    assert historica.status_code == 200, historica.text
+    assert historica.json()["precio"] == 175.0
+    assert historica.json()["hora_fin"] == "10:45"
+    assert historica.json()["extras"] == [
+        {"nombre": "Cejas", "precio": 25.0, "duracion_min": 15}
+    ]
+
 
 def test_cotizacion_se_invalida_si_cambia_el_extra(client, negocio, sql, monkeypatch):
     monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
@@ -351,12 +402,17 @@ def test_cotizacion_se_invalida_si_cambia_el_extra(client, negocio, sql, monkeyp
     assert "cambió" in reserva.json()["detail"]
 
 
-def test_variante_hereda_asignacion_del_servicio_principal(client, negocio, fecha_futura, sql, monkeypatch):
+@pytest.mark.parametrize("asignacion_directa", [False, True])
+def test_variante_hereda_asignacion_del_servicio_principal(
+        client, negocio, fecha_futura, sql, monkeypatch, asignacion_directa):
     monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
     variante = sql(
         "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
         "VALUES (%s, %s, 'Corte degradado', 200, 45)",
         (negocio["id"], negocio["corte"]))
+    if asignacion_directa:
+        sql("INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) VALUES (%s, %s, %s)",
+            (negocio["id"], negocio["luis"], variante))
     cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": variante, "extras_ids": []})
     assert cotizada.status_code == 200, cotizada.text
@@ -370,3 +426,251 @@ def test_variante_hereda_asignacion_del_servicio_principal(client, negocio, fech
     raiz = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
     assert raiz.status_code == 422
+
+
+
+def test_concurrencia_cancelacion_y_nueva_reserva_no_duplica_horario(client, negocio, fecha_futura, sql):
+    """Cancelar y volver a reservar simultáneamente nunca deja dos citas activas."""
+    token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
+    codigos = _en_paralelo([
+        lambda: client.post(f"/cita/{token}/cancelar"),
+        lambda: _agendar(client, negocio, fecha_futura, "10:00", nombre="Nuevo cliente"),
+    ])
+    assert codigos[0] == 200, codigos
+    assert codigos[1] in (200, 409), codigos
+    activas = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE prestador_id = %s AND fecha = %s "
+        "AND hora_inicio = '10:00' AND estado = 'activa'",
+        (negocio["luis"], fecha_futura), uno=True)["n"]
+    assert activas <= 1
+    estado_anterior = sql("SELECT estado FROM citas WHERE token = %s", (token,), uno=True)["estado"]
+    assert estado_anterior == "cancelada"
+
+
+def test_concurrencia_reprogramacion_y_reserva_destino_solo_una_ocupa_horario(
+        client, negocio, fecha_futura, sql):
+    """La reserva nueva y la reprogramación compiten por el mismo prestador/horario."""
+    token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
+    codigos = _en_paralelo([
+        lambda: client.post(f"/cita/{token}/reprogramar",
+                            json={"fecha": fecha_futura, "hora": "14:00"}),
+        lambda: _agendar(client, negocio, fecha_futura, "14:00", nombre="Reserva concurrente"),
+    ])
+    assert codigos.count(200) == 1, codigos
+    assert codigos.count(409) == 1, codigos
+    activas = sql(
+        "SELECT COUNT(*) AS n FROM citas WHERE prestador_id = %s AND fecha = %s "
+        "AND hora_inicio = '14:00' AND estado = 'activa'",
+        (negocio["luis"], fecha_futura), uno=True)["n"]
+    assert activas == 1
+
+
+def test_cotizacion_no_se_puede_reutilizar_en_otro_negocio(
+        client, negocio, crear_negocio, monkeypatch, fecha_futura, sql):
+    """Una cotización firmada queda vinculada al negocio que la emitió."""
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    otro = crear_negocio()
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+
+    disponibilidad = client.get(f"/publico/{otro['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion": token, "fecha": fecha_futura})
+    assert disponibilidad.status_code == 422
+
+    reserva = client.post(f"/publico/{otro['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion_token": token, "fecha": fecha_futura, "hora": "10:00",
+        "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 422
+    assert sql("SELECT COUNT(*) AS n FROM citas WHERE negocio_id = %s", (otro["id"],), uno=True)["n"] == 0
+
+
+def test_cotizacion_no_se_puede_reutilizar_con_otro_servicio(
+        client, negocio, monkeypatch, fecha_futura):
+    """La cotización no autoriza cambiar el servicio después de consultar el precio."""
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": []})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+
+    disponibilidad = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["combo"],
+        "cotizacion": token, "fecha": fecha_futura})
+    assert disponibilidad.status_code == 422
+
+    reserva = client.post(f"/publico/{negocio['slug']}/agendar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["combo"],
+        "cotizacion_token": token, "fecha": fecha_futura, "hora": "10:00",
+        "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+    assert reserva.status_code == 422
+
+
+
+def test_disponibilidad_exige_elegir_variante_si_el_servicio_tiene_hijas(
+        client, negocio, fecha_futura, sql):
+    variante = sql(
+        "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Corte degradado', 200, 45)",
+        (negocio["id"], negocio["corte"]))
+    respuesta = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+    })
+    assert respuesta.status_code == 422
+    assert "variante" in respuesta.json()["detail"]
+
+
+def test_disponibilidad_revalida_servicio_cuando_la_cotizacion_sigue_vigente(
+        client, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    cotizada = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [],
+    })
+    assert cotizada.status_code == 200, cotizada.text
+
+    sql("UPDATE servicios SET activo = 0 WHERE id = %s", (negocio["corte"],))
+    respuesta = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "cotizacion": cotizada.json()["cotizacion_token"], "fecha": fecha_futura,
+    })
+    assert respuesta.status_code == 404
+
+
+def test_extra_de_otro_negocio_no_se_acepta_en_cotizacion(
+        client, negocio, crear_negocio, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-prueba-segura-de-48-caracteres-123")
+    otro = crear_negocio()
+    extra_otro = sql(
+        "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Extra ajeno', 50, 15)",
+        (otro["id"], otro["corte"]),
+    )
+    respuesta = client.post(f"/publico/{negocio['slug']}/cotizar", json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "extras_ids": [extra_otro],
+    })
+    assert respuesta.status_code == 422
+
+
+# ─── Contención real en MySQL (solo schema aislado de pruebas) ─────────────────
+def _conexion_mysql_test():
+    """Conexión directa al esquema aislado de pruebas, nunca a configuración de producción."""
+    import os
+    return mysql.connector.connect(
+        host=os.environ["DB_HOST"],
+        port=int(os.environ["DB_PORT"]),
+        user=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        database=os.environ["DB_NAME"],
+        autocommit=False,
+    )
+
+
+def test_mysql_deadlock_real_devuelve_codigo_1213(negocio, sql):
+    """Provoca un ciclo real de locks entre dos transacciones InnoDB."""
+    from concurrent.futures import ThreadPoolExecutor
+    barrera = threading.Barrier(2)
+    primero = negocio["id"]
+
+    # El segundo registro se crea solo en el esquema efímero.
+    segundo = sql(
+        "INSERT INTO negocios (nombre, slug, whatsapp, activo) VALUES (%s, %s, %s, 1)",
+        ("Negocio deadlock", f"deadlock-{primero}", f"52999{primero:06d}")
+    )
+
+    def transaccion(id_bloqueado, id_solicitado):
+        conexion = _conexion_mysql_test()
+        cursor = conexion.cursor()
+        try:
+            conexion.start_transaction(isolation_level="READ COMMITTED")
+            cursor.execute("SET SESSION innodb_lock_wait_timeout = 5")
+            cursor.execute("SELECT id FROM negocios WHERE id = %s FOR UPDATE", (id_bloqueado,))
+            cursor.fetchone()  # consumir SELECT antes de ejecutar el segundo bloqueo
+            barrera.wait(timeout=5)
+            cursor.execute("UPDATE negocios SET nombre = nombre WHERE id = %s", (id_solicitado,))
+            conexion.commit()
+            return None
+        except mysql.connector.Error as exc:
+            conexion.rollback()
+            return (exc.errno, str(exc), type(exc).__name__)
+        finally:
+            cursor.close()
+            conexion.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        a = executor.submit(transaccion, primero, segundo)
+        b = executor.submit(transaccion, segundo, primero)
+        resultados = [a.result(timeout=10), b.result(timeout=10)]
+
+    assert sum(isinstance(r, tuple) and r[0] == 1213 for r in resultados) == 1, resultados
+    assert resultados.count(None) == 1, resultados
+
+
+def test_mysql_lock_wait_timeout_real_devuelve_codigo_1205(negocio):
+    """Una segunda transacción espera un lock retenido hasta agotar su timeout."""
+    import time
+
+    conexion_bloqueadora = _conexion_mysql_test()
+    cursor_bloqueadora = conexion_bloqueadora.cursor()
+    conexion_espera = _conexion_mysql_test()
+    cursor_espera = conexion_espera.cursor()
+    iniciado = threading.Event()
+    resultado = []
+
+    try:
+        conexion_bloqueadora.start_transaction(isolation_level="READ COMMITTED")
+        cursor_bloqueadora.execute(
+            "SELECT id FROM negocios WHERE id = %s FOR UPDATE", (negocio["id"],)
+        )
+        cursor_espera.execute("SET SESSION innodb_lock_wait_timeout = 2")
+        conexion_espera.start_transaction(isolation_level="READ COMMITTED")
+
+        def esperar_lock():
+            try:
+                iniciado.set()
+                cursor_espera.execute(
+                    "SELECT id FROM negocios WHERE id = %s FOR UPDATE", (negocio["id"],)
+                )
+                resultado.append(None)
+            except mysql.connector.Error as exc:
+                resultado.append(exc.errno)
+            finally:
+                conexion_espera.rollback()
+
+        hilo = threading.Thread(target=esperar_lock)
+        hilo.start()
+        assert iniciado.wait(timeout=3)
+        time.sleep(2.5)
+        conexion_bloqueadora.rollback()
+        hilo.join(timeout=5)
+
+        assert not hilo.is_alive(), "La espera de lock no terminó dentro del límite"
+        assert resultado == [1205], resultado
+    finally:
+        conexion_bloqueadora.rollback()
+        conexion_espera.rollback()
+        cursor_bloqueadora.close()
+        cursor_espera.close()
+        conexion_bloqueadora.close()
+        conexion_espera.close()
+
+
+def test_reserva_y_reprogramacion_publicas_con_fin_a_medianoche(
+        client, negocio, fecha_futura, sql):
+    from datetime import timedelta
+
+    fecha = date.fromisoformat(fecha_futura)
+    siguiente = fecha + timedelta(days=1)
+    sql("UPDATE horarios SET hora_fin = '24:00:00' WHERE prestador_id = %s", (negocio["luis"],))
+    r = _agendar(client, negocio, fecha_futura, "23:30")
+    assert r.status_code == 200, r.text
+    assert r.json()["hora_fin"] == "24:00"
+    token = r.json()["token"]
+    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": siguiente.isoformat(), "hora": "23:30"})
+    assert r.status_code == 200, r.text
+    assert sql("SELECT fecha, hora_fin FROM citas WHERE token = %s", (token,), uno=True) == {
+        "fecha": siguiente, "hora_fin": timedelta(days=1),
+    }

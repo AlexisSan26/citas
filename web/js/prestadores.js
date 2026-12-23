@@ -13,7 +13,7 @@ async function cargarPrestadores() {
         [_prestadores] = await Promise.all([api("/panel/prestadores"), _traerServiciosParaPrestadores()]);
         lista.innerHTML = _htmlPrestadores();
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "cargarPrestadores()");
+        lista.innerHTML = htmlEstadoError(e.message, "prestadores");
     }
 }
 
@@ -35,9 +35,9 @@ function _htmlPrestadores() {
                 ${p.activo ? "" : '<span class="chip">Inactivo</span>'}
             </div>
             <div class="acciones">
-                <button class="btn btn-dark btn-sm" onclick="irAHorario(${p.id})"><i class="bi bi-clock" aria-hidden="true"></i> Horario</button>
-                <button class="btn btn-outline-dark btn-sm" onclick="abrirFormPrestador(${p.id})">Editar</button>
-                <button class="btn btn-outline-secondary btn-sm" onclick="alternarPrestador(${p.id})">${p.activo ? "Desactivar" : "Activar"}</button>
+                <button class="btn btn-dark btn-sm" data-panel-action="prestador-ir-horario" data-id="${p.id}"><i class="bi bi-clock" aria-hidden="true"></i> Horario</button>
+                <button class="btn btn-outline-dark btn-sm" data-panel-action="prestador-editar" data-id="${p.id}">Editar</button>
+                <button class="btn btn-outline-secondary btn-sm" data-panel-action="prestador-alternar" data-id="${p.id}">${p.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`).join("");
 }

@@ -27,13 +27,16 @@ function mostrarToast(mensaje, esError = false) {
     _timerToast = setTimeout(() => { el.className = ""; }, 3000);
 }
 
-function abrirModal(id) { $(id).style.display = "flex"; }
-function cerrarModal(id) { $(id).style.display = "none"; }
+function abrirModal(id) { $(id).classList.add("abierto"); }
+function cerrarModal(id) {
+    $(id).classList.remove("abierto");
+    $(id).querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
+}
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
     const opciones = { method: metodo, headers: {} };
     const token = localStorage.getItem(TOKEN_KEY);
-    if (token) opciones.headers["Authorization"] = `Bearer ${token}`;
+    if (token && ruta !== "/login") opciones.headers["Authorization"] = `Bearer ${token}`;
     if (cuerpo !== null) {
         opciones.headers["Content-Type"] = "application/json";
         opciones.body = JSON.stringify(cuerpo);
@@ -64,7 +67,8 @@ function cerrarSesion() {
     localStorage.removeItem(TOKEN_KEY);
     _negocios = [];
     $("lista").innerHTML = "";
-    document.querySelectorAll(".modal-fondo").forEach(m => m.style.display = "none");
+    document.querySelectorAll(".modal-fondo").forEach(m => cerrarModal(m.id));
+    $("listo-texto").value = "";
     $("login-pass").value = "";
     $("pantalla-login").classList.remove("oculto");
 }
@@ -77,6 +81,7 @@ async function iniciarSesion(evento) {
     try {
         const datos = await api("/login", "POST", { email: $("login-email").value.trim(), password: $("login-pass").value });
         if (datos.rol !== "admin") { msg.textContent = "Esta sección es solo para el administrador."; return; }
+        $("login-pass").value = "";
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await cargarNegocios();
     } catch (e) {
@@ -115,10 +120,10 @@ function pintarNegocios() {
             <div class="tarjeta-detalle"><a href="/${encodeURIComponent(n.slug)}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
             <div class="tarjeta-detalle">${vence}</div>
             <div class="acciones">
-                <button class="btn btn-sm btn-dark" onclick="abrirCatalogo(${n.id})">Servicios y prestadores</button>
-                <button class="btn btn-sm btn-outline-dark" onclick="abrirVence(${n.id})">Vencimiento</button>
-                <button class="btn btn-sm btn-outline-dark" onclick="abrirPassword(${n.id})">Contraseña</button>
-                <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" onclick="cambiarActivo(${n.id})">${n.activo ? "Desactivar" : "Activar"}</button>
+                <button class="btn btn-sm btn-dark" data-admin-action="abrir-catalogo" data-id="${n.id}">Servicios y prestadores</button>
+                <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Vencimiento</button>
+                <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-password" data-id="${n.id}">Contraseña</button>
+                <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" data-admin-action="cambiar-activo" data-id="${n.id}">${n.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`;
     }).join("");

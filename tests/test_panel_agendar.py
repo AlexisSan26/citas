@@ -64,3 +64,190 @@ def test_la_cita_conserva_precio_y_duracion(client, negocio, dueno, fecha_futura
     assert client.put(f"/panel/citas/{id_cita}/reprogramar", json=mover, headers=h).status_code == 200
     cita = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()[0]
     assert (cita["precio"], cita["hora_fin"]) == (220, "13:00")
+
+
+def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
+    """Cambiar horarios debe serializarse con una reserva que ya bloqueó al prestador."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        rangos = [
+            {"dia_semana": dia, "hora_inicio": "10:00", "hora_fin": "18:00"}
+            for dia in range(7)
+        ]
+
+        def cambiar_horario():
+            iniciado.set()
+            return client.put(
+                f"/panel/prestadores/{negocio['luis']}/horarios",
+                json=rangos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(cambiar_horario)
+        assert iniciado.wait(timeout=2)
+        time.sleep(0.2)  # da tiempo al endpoint para llegar a la operación SQL
+        # Si el endpoint no toma el mismo lock, terminaría antes del commit.
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
+
+
+def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, dueno):
+    """Desactivar o cambiar servicios del prestador debe serializarse con una reserva."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        datos = {"nombre": "Luis", "activo": False, "servicio_ids": [negocio["combo"]]}
+
+        def actualizar():
+            iniciado.set()
+            return client.put(
+                f"/panel/prestadores/{negocio['luis']}",
+                json=datos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(actualizar)
+        assert iniciado.wait(timeout=2)
+        time.sleep(0.2)
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
+
+
+def test_actualizar_servicio_espera_el_candado_del_prestador(client, negocio, dueno):
+    """Cambiar precio/duración de un servicio espera a que termine la reserva."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from database import conectar_bd
+
+    conexion = conectar_bd()
+    cursor = conexion.cursor()
+    iniciado = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        conexion.start_transaction()
+        cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
+        assert cursor.fetchone()
+
+        datos = {
+            "nombre": "Corte + barba actualizado",
+            "precio": 250,
+            "duracion_min": 75,
+            "activo": True,
+        }
+
+        def actualizar():
+            iniciado.set()
+            return client.put(
+                f"/panel/servicios/{negocio['combo']}",
+                json=datos,
+                headers=dueno["headers"],
+            )
+
+        futuro = executor.submit(actualizar)
+        assert iniciado.wait(timeout=2)
+        time.sleep(0.2)
+        assert not futuro.done()
+        conexion.commit()
+        respuesta = futuro.result(timeout=5)
+        assert respuesta.status_code == 200, respuesta.text
+    finally:
+        if conexion.is_connected():
+            conexion.rollback()
+        cursor.close()
+        conexion.close()
+        executor.shutdown(wait=True)
+
+
+def test_disponibilidad_panel_exige_variante_y_hereda_asignacion(
+        client, negocio, dueno, fecha_futura, sql):
+    variante = sql(
+        "INSERT INTO servicios (negocio_id, padre_id, nombre, precio, duracion_min) "
+        "VALUES (%s, %s, 'Corte degradado', 200, 45)",
+        (negocio["id"], negocio["corte"]),
+    )
+    base = "/panel/horas_libres"
+    params = {"prestador_id": negocio["luis"], "fecha": fecha_futura}
+    padre = client.get(base, params={**params, "servicio_id": negocio["corte"]},
+                       headers=dueno["headers"])
+    assert padre.status_code == 422
+    elegida = client.get(base, params={**params, "servicio_id": variante},
+                         headers=dueno["headers"])
+    assert elegida.status_code == 200, elegida.text
+
+
+def test_disponibilidad_panel_no_usa_cita_ajena_a_la_seleccion(
+        client, negocio, dueno, fecha_futura):
+    headers = dueno["headers"]
+    id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=headers).json()["id"]
+    respuesta = client.get("/panel/horas_libres", params={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"],
+        "fecha": fecha_futura, "cita_id": id_cita,
+    }, headers=headers)
+    assert respuesta.status_code == 422
+
+
+def test_horas_panel_respetan_la_cotizacion_y_rechazan_la_cita_inactiva(
+        client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    headers = dueno["headers"]
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-pruebas-de-cotizacion-distinta-del-jwt")
+    extra = sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+                "VALUES (%s, %s, 'Extra', 25, 30)", (negocio["id"], negocio["combo"]))
+    seleccion = {"prestador_id": negocio["luis"], "servicio_id": negocio["combo"]}
+    cotizada = client.post("/panel/cotizar", headers=headers, json={**seleccion, "extras_ids": [extra]})
+    assert cotizada.status_code == 200, cotizada.text
+    token = cotizada.json()["cotizacion_token"]
+    params = {**seleccion, "fecha": fecha_futura}
+    base = client.get("/panel/horas_libres", params=params, headers=headers)
+    completa = client.get("/panel/horas_libres", params={**params, "cotizacion": token}, headers=headers)
+    assert "20:00" in base.json()["horas"]
+    assert completa.status_code == 200, completa.text
+    assert "20:00" not in completa.json()["horas"]
+    r = client.post("/panel/citas", headers=headers, json=_cita(
+        negocio, fecha_futura, "19:30", cotizacion_token=token))
+    assert r.status_code == 200, r.text
+    cita_id = r.json()["id"]
+    assert sql("SELECT hora_fin FROM citas WHERE id = %s", (cita_id,), uno=True)["hora_fin"].total_seconds() == 21 * 3600
+    cancelada = client.put(f"/panel/citas/{cita_id}/estado", headers=headers, json={"estado": "cancelada"})
+    assert cancelada.status_code == 200, cancelada.text
+    horas = client.get("/panel/horas_libres", params={**params, "cita_id": cita_id}, headers=headers)
+    assert horas.status_code == 409

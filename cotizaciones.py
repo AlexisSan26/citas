@@ -18,7 +18,7 @@ class CotizacionInvalida(ValueError):
 
 def _secreto() -> bytes:
     secreto = os.getenv("COTIZACION_SECRET", "")
-    if len(secreto) < 32:
+    if len(secreto.strip()) < 32 or secreto.strip() == os.getenv("SECRET_KEY", "").strip():
         raise CotizacionInvalida("La cotización segura no está configurada")
     return secreto.encode("utf-8")
 
@@ -56,7 +56,7 @@ def leer_cotizacion(token: str) -> dict[str, Any]:
         datos = json.loads(_unb64(cuerpo))
         if not isinstance(datos, dict) or not isinstance(datos.get("exp"), int):
             raise ValueError
-        if datos["exp"] < int(time.time()):
+        if datos["exp"] <= int(time.time()):
             raise ValueError
         return datos
     except CotizacionInvalida:
