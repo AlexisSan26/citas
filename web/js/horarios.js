@@ -94,7 +94,7 @@ function _resumenHorario() {   // junta los días seguidos con el mismo horario
 function _campoHora(clave, i, campo, etiqueta) {
     return `<label class="hor-campo"><span>${etiqueta}</span>
         <input type="time" class="form-control" value="${esc(_turnos(clave)[i][campo])}"
-               onchange="cambiarTurno('${clave}', ${i}, '${campo}', this.value)"></label>`;
+               data-panel-change="horario-turno" data-clave="${clave}" data-indice="${i}" data-campo="${campo}"></label>`;
 }
 
 // Entrada y salida; cada hueco entre dos turnos se muestra como un descanso.
@@ -104,7 +104,7 @@ function _editorHorario(clave) {
         <div class="hor-fila hor-descanso">
             ${_campoHora(clave, i, "fin", "Descansa de")}
             ${_campoHora(clave, i + 1, "ini", "Regresa a las")}
-            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Quitar descanso" onclick="quitarDescanso('${clave}', ${i})"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Quitar descanso" data-panel-action="horario-quitar-descanso" data-clave="${clave}" data-indice="${i}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>`).join("");
     return `
         <div class="hor-fila">
@@ -112,17 +112,17 @@ function _editorHorario(clave) {
             ${_campoHora(clave, t.length - 1, "fin", "Sale")}
         </div>
         ${descansos}
-        <button type="button" class="btn btn-link btn-sm p-0 mt-2" onclick="agregarDescanso('${clave}')">+ Agregar descanso (comida)</button>`;
+        <button type="button" class="btn btn-link btn-sm p-0 mt-2" data-panel-action="horario-agregar-descanso" data-clave="${clave}">+ Agregar descanso (comida)</button>`;
 }
 
 function _pintarHorarios() {
     const trabajados = NOMBRES_DIAS.map((_, d) => d).filter(d => _dias[d]);
     const chips = NOMBRES_DIAS.map((nombre, d) => `
         <button type="button" class="hor-chip ${_dias[d] ? "activo" : ""}" aria-pressed="${_dias[d]}"
-                aria-label="${nombre}" onclick="alternarDia(${d})">${nombre.slice(0, 3)}</button>`).join("");
+                aria-label="${nombre}" data-panel-action="horario-alternar-dia" data-dia="${d}">${nombre.slice(0, 3)}</button>`).join("");
     const chipsDistintos = trabajados.map(d => `
         <button type="button" class="hor-chip ${_propios[d] ? "activo" : ""}" aria-pressed="${!!_propios[d]}"
-                aria-label="${NOMBRES_DIAS[d]} tiene otro horario" onclick="alternarDistinto(${d}, ${!_propios[d]})">${NOMBRES_DIAS[d].slice(0, 3)}</button>`).join("");
+                aria-label="${NOMBRES_DIAS[d]} tiene otro horario" data-panel-action="horario-alternar-distinto" data-dia="${d}" data-distinto="${!_propios[d]}">${NOMBRES_DIAS[d].slice(0, 3)}</button>`).join("");
     const distintos = trabajados.filter(d => _propios[d]).map(d => `
         <div class="hor-distinto"><div class="fw-bold mb-1">${NOMBRES_DIAS[d]}</div>${_editorHorario(String(d))}</div>`).join("");
 

@@ -4,6 +4,7 @@ prestadores, horarios, bloqueos, apariencia, roles y aislamiento entre negocios.
 """
 from urllib.parse import unquote
 import pytest
+from mysql.connector import Error as MySQLError, IntegrityError
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -43,6 +44,34 @@ def test_solo_el_dueno_entra_al_panel(client, negocio, crear_usuario, rol):
     assert client.get("/panel/agenda", headers=usuario["headers"]).status_code == 403
 
 
+
+def test_claim_rol_del_jwt_no_permite_escalar_a_admin(client, dueno):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM
+
+    token_original = dueno["headers"]["Authorization"].split()[1]
+    payload = jwt.decode(token_original, SECRET_KEY, algorithms=[ALGORITHM])
+    payload["rol"] = "admin"
+    token_alterado = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+    respuesta = client.get("/admin/negocios", headers={"Authorization": f"Bearer {token_alterado}"})
+    assert respuesta.status_code == 403
+
+
+def test_claim_negocio_del_jwt_no_puede_cambiar_de_tenant(client, dueno, crear_negocio):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM
+
+    otro_negocio = crear_negocio()
+    token_original = dueno["headers"]["Authorization"].split()[1]
+    payload = jwt.decode(token_original, SECRET_KEY, algorithms=[ALGORITHM])
+    payload["id_negocio"] = otro_negocio["id"]
+    token_alterado = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+    respuesta = client.get("/panel/agenda", headers={"Authorization": f"Bearer {token_alterado}"})
+    assert respuesta.status_code == 401
+
+
 # ─── Agenda y estados ─────────────────────────────────────────────────────────
 def test_agenda_muestra_las_citas_del_dia(client, negocio, dueno, fecha_futura):
     _agendar(client, negocio, fecha_futura, "11:00")
@@ -63,6 +92,128 @@ def test_cancelar_desde_el_panel_libera_la_hora(client, negocio, dueno, fecha_fu
     # una cancelada no se revive
     r = client.put(f"/panel/citas/{id_cita}/estado", json={"estado": "completada"}, headers=dueno["headers"])
     assert r.status_code == 409
+
+
+def test_error_al_confirmar_cambio_de_estado_hace_rollback(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    """Un fallo al confirmar no debe dejar la cita cancelada parcialmente."""
+    import routers.panel as panel
+
+    token = _agendar(client, negocio, fecha_futura, "12:30")["token"]
+    id_cita = _id_cita(sql, token)
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.put(
+        f"/panel/citas/{id_cita}/estado",
+        json={"estado": "cancelada"},
+        headers=dueno["headers"],
+    )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert sql("SELECT estado FROM citas WHERE id = %s", (id_cita,), uno=True)["estado"] == "activa"
+
+
+def test_error_al_crear_bloqueo_hace_rollback(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    """Un fallo al confirmar no debe dejar un bloqueo parcial."""
+    import routers.panel as panel
+
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def start_transaction(self, *args, **kwargs):
+            return self.real.start_transaction(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.post("/panel/bloqueos", headers=dueno["headers"], json={
+        "prestador_id": negocio["luis"],
+        "inicio": f"{fecha_futura}T10:00",
+        "fin": f"{fecha_futura}T11:00",
+        "motivo": "Prueba de rollback",
+    })
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert sql("SELECT COUNT(*) AS n FROM bloqueos WHERE prestador_id = %s AND motivo = %s",
+               (negocio["luis"], "Prueba de rollback"), uno=True)["n"] == 0
+
+
+def test_error_al_actualizar_servicio_hace_rollback(client, negocio, dueno, sql, monkeypatch):
+    """Si falla el commit, el catálogo debe conservar los valores anteriores."""
+    import routers.panel as panel
+
+    antes = sql("SELECT nombre, precio, duracion_min, activo FROM servicios WHERE id = %s",
+                (negocio["corte"],), uno=True)
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def start_transaction(self, *args, **kwargs):
+            return self.real.start_transaction(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    monkeypatch.setattr(panel, "conectar_bd", ConexionFallaCommit)
+    respuesta = client.put(
+        f"/panel/servicios/{negocio['corte']}",
+        headers=dueno["headers"],
+        json={"nombre": "Cambio no persistente", "precio": 999, "duracion_min": 60, "activo": False},
+    )
+
+    despues = sql("SELECT nombre, precio, duracion_min, activo FROM servicios WHERE id = %s",
+                  (negocio["corte"],), uno=True)
+    assert respuesta.status_code == 500
+    assert rollbacks
+    assert despues == antes
 
 
 def test_no_se_marca_completada_ni_no_llego_en_cita_futura(client, negocio, dueno, fecha_futura, sql):
@@ -103,7 +254,7 @@ def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futu
     assert url.startswith("https://wa.me/522281112233?text=")
     texto = unquote(url.split("text=")[1])
     assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
-    assert f"https://citas.ejemplo.mx/{negocio['slug']}?t={token}" in texto
+    assert f"https://citas.ejemplo.mx/{negocio['slug']}#t={token}" in texto
 
     id_cita = _id_cita(sql, token)
     assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200
@@ -122,6 +273,54 @@ def test_crud_servicio(client, negocio, dueno):
     assert r.status_code == 200
     ceja = next(s for s in client.get("/panel/servicios", headers=h).json() if s["id"] == sid)
     assert ceja["precio"] == 60 and ceja["activo"] is False
+
+def test_mysql_impide_borrar_prestador_y_servicio_con_citas_historicas(
+        client, negocio, fecha_futura, sql):
+    """Las citas conservan sus referencias históricas aunque el catálogo cambie."""
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    cita = sql("SELECT id FROM citas WHERE token = %s", (token,), uno=True)
+
+    with pytest.raises(IntegrityError):
+        sql("DELETE FROM prestadores WHERE id = %s", (negocio["luis"],))
+    with pytest.raises(IntegrityError):
+        sql("DELETE FROM servicios WHERE id = %s", (negocio["corte"],))
+
+    # Los intentos fallidos no deben borrar ni alterar la cita.
+    conservada = sql(
+        "SELECT prestador_id, servicio_id, estado FROM citas WHERE id = %s",
+        (cita["id"],), uno=True,
+    )
+    assert conservada == {
+        "prestador_id": negocio["luis"],
+        "servicio_id": negocio["corte"],
+        "estado": "activa",
+    }
+
+
+def test_mysql_impide_valores_invalidos_en_catalogo(negocio, sql):
+    """Las reglas críticas del catálogo también se aplican fuera de la API."""
+    with pytest.raises(MySQLError):
+        sql(
+            "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Precio inválido', -1, 30)",
+            (negocio["id"],),
+        )
+    with pytest.raises(MySQLError):
+        sql(
+            "INSERT INTO servicios (negocio_id, nombre, precio, duracion_min) VALUES (%s, 'Duración inválida', 10, 7)",
+            (negocio["id"],),
+        )
+    with pytest.raises(MySQLError):
+        sql(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+            "VALUES (%s, %s, 'Extra fuera de rango', 100000, 0)",
+            (negocio["id"], negocio["corte"]),
+        )
+    with pytest.raises(MySQLError):
+        sql(
+            "INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+            "VALUES (%s, %s, 'Extra con duración inválida', 10, 7)",
+            (negocio["id"], negocio["corte"]),
+        )
 
 
 @pytest.mark.parametrize("datos", [
@@ -208,14 +407,25 @@ def test_bloqueo_avisa_citas_en_conflicto_y_quita_horas(client, negocio, dueno, 
 # ─── Apariencia ───────────────────────────────────────────────────────────────
 def test_apariencia(client, negocio, dueno):
     h = dueno["headers"]
-    datos = {"nombre": "Barbería Nueva", "whatsapp": "228 123 4567", "tema": "oscuro",
+    datos = {"nombre": "Barbería Nueva", "whatsapp": "228 555 6677", "tema": "oscuro",
              "color_principal": "#112233", "color_fondo": "#000000", "instagram": "@nueva"}
     assert client.put("/panel/apariencia", json=datos, headers=h).status_code == 200
     guardado = client.get("/panel/apariencia", headers=h).json()
-    assert guardado["whatsapp"] == "522281234567"
+    assert guardado["whatsapp"] == "522285556677"
     assert guardado["tema"] == "oscuro" and guardado["slug"] == negocio["slug"]
     malo = {**datos, "color_principal": "red; background:url(x)"}
     assert client.put("/panel/apariencia", json=malo, headers=h).status_code == 422
+
+
+def test_mysql_impide_asignacion_de_servicio_de_otro_negocio(crear_negocio, sql):
+    negocio_a, negocio_b = crear_negocio(), crear_negocio()
+
+    with pytest.raises(IntegrityError):
+        sql(
+            "INSERT INTO prestador_servicios (negocio_id, prestador_id, servicio_id) "
+            "VALUES (%s, %s, %s)",
+            (negocio_a["id"], negocio_a["luis"], negocio_b["corte"])
+        )
 
 
 # ─── Aislamiento entre negocios ───────────────────────────────────────────────
@@ -275,6 +485,84 @@ def test_ip_cliente_ignora_cf_connecting_ip():
 
 
 
+
+def test_cambiar_password_revierte_hash_sesion_y_push_si_falla_limpieza(
+        client, negocio, dueno, sql, monkeypatch):
+    import auth
+    from auth import pwd_context
+
+    password_original = "actual123"
+    password_nueva = "nueva1234"
+    sql(
+        "UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash(password_original), dueno["id_usuario"]),
+    )
+    antes = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )
+    endpoint = f"https://fcm.googleapis.com/fcm/send/rollback-password-{negocio['id']}"
+    sql(
+        """INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
+           VALUES (%s, %s, %s, 'x', 'y')""",
+        (negocio["id"], dueno["id_usuario"], endpoint),
+    )
+
+    conectar_real = auth.conectar_bd
+    rollbacks = []
+
+    class CursorFallaLimpieza:
+        def __init__(self, cursor):
+            self.cursor_real = cursor
+
+        def execute(self, query, params=None):
+            if query.strip().upper().startswith("DELETE FROM PUSH_SUSCRIPCIONES"):
+                raise RuntimeError("fallo inducido al limpiar push")
+            return self.cursor_real.execute(query, params or ())
+
+        def __getattr__(self, nombre):
+            return getattr(self.cursor_real, nombre)
+
+    class ConexionFallaLimpieza:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return CursorFallaLimpieza(self.real.cursor(*args, **kwargs))
+
+        def commit(self):
+            return self.real.commit()
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(auth, "conectar_bd", ConexionFallaLimpieza)
+        respuesta = client.put(
+            "/yo/password",
+            json={"password_actual": password_original, "password_nueva": password_nueva},
+            headers=dueno["headers"],
+        )
+
+    assert respuesta.status_code == 500
+    assert rollbacks
+    despues = sql(
+        "SELECT password_hash, token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )
+    assert despues == antes
+    assert sql(
+        "SELECT id FROM push_suscripciones WHERE endpoint = %s",
+        (endpoint,), uno=True,
+    ) is not None
+    assert client.get("/panel/agenda", headers=dueno["headers"]).status_code == 200
+    assert pwd_context.verify(password_original, despues["password_hash"])
+    assert not pwd_context.verify(password_nueva, despues["password_hash"])
+
 def test_cambiar_password_exige_minimo_8_caracteres(client, dueno):
     r = client.put("/yo/password", json={"password_actual": "cualquiera", "password_nueva": "1234567"},
                    headers=dueno["headers"])
@@ -330,3 +618,76 @@ def test_cotizacion_no_acepta_extra_de_otro_negocio(client, negocio, crear_negoc
     r = client.post(f"/publico/{negocio['slug']}/cotizar", json={
         "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "extras_ids": [extra_id]})
     assert r.status_code == 422
+
+
+def test_no_crea_variante_ni_extra_bajo_servicio_principal_inactivo(client, dueno, negocio, sql):
+    headers = dueno["headers"]
+    sql("UPDATE servicios SET activo = 0 WHERE id = %s", (negocio["corte"],))
+
+    variante = client.post(f"/panel/servicios/{negocio['corte']}/variantes", headers=headers, json={
+        "nombre": "Variante no permitida", "precio": 200, "duracion_min": 45, "activo": True})
+    extra = client.post(f"/panel/servicios/{negocio['corte']}/extras", headers=headers, json={
+        "nombre": "Extra no permitido", "precio": 25, "duracion_min": 15, "activo": True})
+
+    assert variante.status_code == 409, variante.text
+    assert extra.status_code == 409, extra.text
+    assert sql("SELECT COUNT(*) AS n FROM servicios WHERE padre_id = %s",
+               (negocio["corte"],), uno=True)["n"] == 0
+    assert sql("SELECT COUNT(*) AS n FROM servicio_extras WHERE servicio_id = %s",
+               (negocio["corte"],), uno=True)["n"] == 0
+
+
+def test_apariencia_rechaza_whatsapp_de_otro_negocio(client, negocio, dueno, crear_negocio, sql):
+    otro = crear_negocio()
+    whatsapp_ajeno = sql("SELECT whatsapp FROM negocios WHERE id = %s", (otro["id"],), uno=True)["whatsapp"]
+    antes = client.get("/panel/apariencia", headers=dueno["headers"]).json()
+    datos = {k: antes[k] for k in (
+        "nombre", "plantilla", "tema", "color_principal", "color_fondo",
+        "mensaje_bienvenida", "instagram", "direccion"
+    )}
+    datos["whatsapp"] = whatsapp_ajeno
+
+    respuesta = client.put("/panel/apariencia", json=datos, headers=dueno["headers"])
+    assert respuesta.status_code == 409, respuesta.text
+    despues = client.get("/panel/apariencia", headers=dueno["headers"]).json()
+    assert despues["whatsapp"] == antes["whatsapp"]
+
+
+def test_cambiar_password_revoca_tokens_anteriores_y_entrega_sesion_nueva(
+        client, dueno, sql):
+    import jwt
+    from auth import SECRET_KEY, ALGORITHM, pwd_context
+
+    actual = "clave-anterior-123"
+    nueva = "clave-nueva-segura-456"
+    sql("UPDATE usuarios SET password_hash = %s WHERE id = %s",
+        (pwd_context.hash(actual), dueno["id_usuario"]))
+    version_antes = sql(
+        "SELECT token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )["token_version"]
+    token_anterior = dueno["headers"]["Authorization"].split()[1]
+
+    respuesta = client.put("/yo/password", headers=dueno["headers"], json={
+        "password_actual": actual, "password_nueva": nueva,
+    })
+    assert respuesta.status_code == 200, respuesta.text
+    token_nuevo = respuesta.json()["access_token"]
+    version_despues = sql(
+        "SELECT token_version FROM usuarios WHERE id = %s",
+        (dueno["id_usuario"],), uno=True,
+    )["token_version"]
+    assert version_despues == version_antes + 1
+
+    viejo = client.get("/panel/agenda", headers={
+        "Authorization": f"Bearer {token_anterior}",
+    })
+    nuevo = client.get("/panel/agenda", headers={
+        "Authorization": f"Bearer {token_nuevo}",
+    })
+    assert viejo.status_code == 401
+    assert nuevo.status_code == 200
+
+    claims = jwt.decode(token_nuevo, SECRET_KEY, algorithms=[ALGORITHM])
+    assert claims["rol"] == "dueno"
+    assert claims["token_version"] == version_despues

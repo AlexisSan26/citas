@@ -1,3 +1,5 @@
+import { protegerRespuestaHtml } from "../_security-headers.js";
+
 // Cloudflare Pages Function: panel del dueño.
 //   /negocio         ->  login
 //   /negocio/elfilo  ->  panel, con el nombre del negocio en la dirección
@@ -51,7 +53,8 @@ export async function onRequest(context) {
     }
 
     // panel.html usa rutas relativas (css/, js/): <base> hace que se busquen desde la raíz del sitio.
-    return new HTMLRewriter()
+    respuesta = new HTMLRewriter()
         .on("head", { element(head) { head.prepend('<base href="/">', { html: true }); } })
         .transform(respuesta);
+    return protegerRespuestaHtml(respuesta);
 }

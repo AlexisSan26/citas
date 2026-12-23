@@ -20,8 +20,7 @@ function htmlResumen(c) {
 
 // ───────── Paso 5: datos ─────────
 function prepararDatos() {
-    const catalogo = [..._negocio.servicios, ..._negocio.servicios.flatMap(s => s.variantes || [])];
-    const servicio = catalogo.find(s => s.id === _sel.servicio);
+    const servicio = servicioElegido();
     const raiz = _negocio.servicios.find(s => s.id === _sel.servicioRaiz);
     const extras = (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
@@ -30,7 +29,6 @@ function prepararDatos() {
         hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,
         duracion_min: _sel.duracionTotal ?? servicio.duracion_min,
     });
-    const aviso = $("resumen-aviso"); if (aviso) aviso.textContent = "Revisa el servicio, la fecha y la hora antes de confirmar.";
     $("msg-error").textContent = "";
     _revelar("paso-datos");
 }
@@ -47,11 +45,13 @@ function _campoInvalido(idCampo, mensaje) {
     $("msg-error").textContent = "";
     if (ayuda) ayuda.textContent = mensaje;
     campo.setAttribute("aria-invalid", "true");
-    campo.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => campo.focus({ preventScroll: true }), 220);
+    campo.focus({ preventScroll: true });
+    campo.scrollIntoView({ behavior: "instant", block: "nearest" });
 }
 
 async function confirmar() {
+    const boton = $("btn-confirmar");
+    if (boton.disabled) return;
     const nombre = $("cli-nombre").value.trim().replace(/\s+/g, " ");
     const telefono = _telefonoValido($("cli-telefono").value);
     const error = $("msg-error");
@@ -65,7 +65,7 @@ async function confirmar() {
     if (nombre.length < 2) { _campoInvalido("cli-nombre", "Escribe tu nombre."); return; }
     if (!telefono) { _campoInvalido("cli-telefono", "Escribe tu WhatsApp con 10 dígitos."); return; }
 
-    const boton = $("btn-confirmar");
+    const peticion = _horasReq;
     boton.disabled = true;
     boton.textContent = "Agendando…";
     try {
@@ -78,8 +78,12 @@ async function confirmar() {
         });
         mostrarListo(cita);
     } catch (e) {
+        if (peticion !== _horasReq) return;
         if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
-        else error.textContent = _mensajeErrorReserva(e);
+        else if (_sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+            const botonPrestador = $("lista-prestadores").querySelector(".sel");
+            if (botonPrestador) await elegirPrestador(_sel.prestador, botonPrestador);
+        } else error.textContent = _mensajeErrorReserva(e);
     } finally {
         boton.disabled = false;
         boton.textContent = "Confirmar cita";
@@ -109,11 +113,14 @@ document.querySelectorAll("#cli-nombre, #cli-telefono").forEach(campo => {
 
 // Alguien tomó la hora mientras el cliente llenaba sus datos: se recargan las horas y elige otra.
 async function _horaOcupada(mensaje) {
+    const peticion = ++_horasReq;
     _sel.hora = null;
     _ocultarPasos("paso-datos");
+    actualizarResumenReserva("hora");
     let horas = [];
     try { horas = await _traerHoras(_sel.fecha); } catch (e) { /* se muestra la lista vacía */ }
-    $("lista-horas").innerHTML = `<p class="error" style="grid-column: 1 / -1">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
+    if (peticion !== _horasReq) return;
+    $("lista-horas").innerHTML = `<p class="error error-horas">${esc(mensaje)}</p>` + _htmlHoras(horas, "elegirHora");
     $("paso-hora").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -123,11 +130,11 @@ function mostrarListo(cita) {
     $("listo-resumen").innerHTML = htmlResumen(cita);
 
     // El enlace para ver, cambiar o cancelar la cita: la misma página con el token.
-    const miEnlace = `${window.location.origin}${window.location.pathname}?t=${cita.token}`;
+    const miEnlace = enlaceMiCita(_slug, cita.token);
 
     const boton = $("btn-whatsapp");
     if (cita.whatsapp_negocio) {
-        const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.\n\nPara ver, cambiar o cancelar mi cita: ${miEnlace}`;
+        const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.`;
         boton.href = `https://wa.me/${cita.whatsapp_negocio}?text=${encodeURIComponent(texto)}`;
         boton.classList.remove("oculto");
     } else {
@@ -140,10 +147,7 @@ function mostrarListo(cita) {
 }
 
 function agendarOtra() {
-    _sel.servicio = _sel.prestador = _sel.fecha = _sel.hora = null;
-    ["lista-servicios", "lista-prestadores", "tira-dias", "lista-horas"].forEach(id =>
-        $(id).querySelectorAll(".sel").forEach(e => { e.classList.remove("sel"); e.setAttribute("aria-pressed", "false"); }));
-    _ocultarPasos("paso-prestador", "paso-dia", "paso-hora", "paso-datos");
+    volverAServicios();
     $("msg-error").textContent = "";
     mostrarVista("vista-agendar");
 }

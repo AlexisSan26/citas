@@ -2,9 +2,9 @@
 import io
 from PIL import Image
 
-def _png(ancho=2, alto=2):
+def _png(ancho=2, alto=2, color=(30, 90, 160)):
     salida = io.BytesIO()
-    Image.new("RGB", (ancho, alto), (30, 90, 160)).save(salida, format="PNG")
+    Image.new("RGB", (ancho, alto), color).save(salida, format="PNG")
     return salida.getvalue()
 
 PNG = _png()
@@ -36,3 +36,145 @@ def test_rechaza_archivos_falsos_o_dimensiones_excesivas(client, dueno):
     assert subir(_png(4097, 1)).status_code == 400
     assert subir(PNG + b"0" * (1024 * 1024)).status_code == 413
     assert client.put("/panel/imagen/logo", files={"archivo": ("x.png", PNG)}).status_code == 401
+
+def test_imagenes_aisladas_entre_negocios(client, negocio, dueno, crear_negocio, crear_usuario):
+    otro = crear_negocio()
+    otro_dueno = crear_usuario(otro["id"])
+    imagen_otro = _png(color=(180, 40, 40))
+
+    subida = client.put(
+        "/panel/imagen/logo",
+        headers=otro_dueno["headers"],
+        files={"archivo": ("logo.png", imagen_otro)},
+    )
+    assert subida.status_code == 200, subida.text
+
+    assert client.get(f"/publico/{negocio['slug']}/imagen/logo").status_code == 404
+    respuesta_otro = client.get(f"/publico/{otro['slug']}/imagen/logo")
+    assert respuesta_otro.status_code == 200
+    with Image.open(io.BytesIO(respuesta_otro.content)) as imagen:
+        assert imagen.getpixel((0, 0)) == (180, 40, 40)
+
+    # El dueño del primer negocio solo puede borrar sus propias imágenes.
+    borrado = client.delete("/panel/imagen/logo", headers=dueno["headers"])
+    assert borrado.status_code == 200
+    imagen_persistente = client.get(f"/publico/{otro['slug']}/imagen/logo")
+    with Image.open(io.BytesIO(imagen_persistente.content)) as imagen:
+        assert imagen.getpixel((0, 0)) == (180, 40, 40)
+
+
+def test_subir_y_quitar_imagen_revierten_si_falla_commit(
+        client, negocio, dueno, sql, monkeypatch):
+    import routers.panel as panel
+
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionFallaCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def commit(self):
+            raise RuntimeError("fallo inducido antes del commit")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionFallaCommit)
+        subida = client.put(
+            "/panel/imagen/logo",
+            headers=dueno["headers"],
+            files={"archivo": ("logo.png", PNG)},
+        )
+    assert subida.status_code == 500
+    assert rollbacks
+    assert sql(
+        "SELECT negocio_id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
+        (negocio["id"],), uno=True,
+    ) is None
+    assert sql(
+        "SELECT logo_url FROM negocios WHERE id = %s",
+        (negocio["id"],), uno=True,
+    )["logo_url"] is None
+
+    subida = client.put(
+        "/panel/imagen/logo",
+        headers=dueno["headers"],
+        files={"archivo": ("logo.png", PNG)},
+    )
+    assert subida.status_code == 200, subida.text
+    url_anterior = subida.json()["url"]
+
+    rollbacks.clear()
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionFallaCommit)
+        borrado = client.delete("/panel/imagen/logo", headers=dueno["headers"])
+    assert borrado.status_code == 500
+    assert rollbacks
+    assert sql(
+        "SELECT negocio_id FROM imagenes WHERE negocio_id = %s AND tipo = 'logo'",
+        (negocio["id"],), uno=True,
+    ) is not None
+    assert sql(
+        "SELECT logo_url FROM negocios WHERE id = %s",
+        (negocio["id"],), uno=True,
+    )["logo_url"] == url_anterior
+
+def test_bloqueos_mysql_al_subir_y_quitar_imagen_responden_503(
+        client, dueno, monkeypatch):
+    import mysql.connector
+    import routers.panel as panel
+
+    conectar_real = panel.conectar_bd
+    rollbacks = []
+
+    class ConexionDeadlockCommit:
+        def __init__(self):
+            self.real = conectar_real()
+
+        def cursor(self, *args, **kwargs):
+            return self.real.cursor(*args, **kwargs)
+
+        def commit(self):
+            raise mysql.connector.Error(errno=1213, msg="Deadlock found")
+
+        def rollback(self):
+            rollbacks.append(True)
+            return self.real.rollback()
+
+        def close(self):
+            return self.real.close()
+
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionDeadlockCommit)
+        subida = client.put(
+            "/panel/imagen/logo",
+            headers=dueno["headers"],
+            files={"archivo": ("logo.png", PNG)},
+        )
+    assert subida.status_code == 503
+    assert subida.headers.get("retry-after") == "2"
+    assert rollbacks
+
+    subida_real = client.put(
+        "/panel/imagen/logo",
+        headers=dueno["headers"],
+        files={"archivo": ("logo.png", PNG)},
+    )
+    assert subida_real.status_code == 200, subida_real.text
+
+    rollbacks.clear()
+    with monkeypatch.context() as m:
+        m.setattr(panel, "conectar_bd", ConexionDeadlockCommit)
+        borrado = client.delete("/panel/imagen/logo", headers=dueno["headers"])
+    assert borrado.status_code == 503
+    assert borrado.headers.get("retry-after") == "2"
+    assert rollbacks

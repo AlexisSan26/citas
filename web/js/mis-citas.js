@@ -6,7 +6,7 @@ const MAX_CITAS_GUARDADAS = 10;
 function _leerCitas(slug) {
     try {
         const lista = JSON.parse(localStorage.getItem(`mis_citas_${slug}`));
-        return Array.isArray(lista) ? lista : [];
+        return Array.isArray(lista) ? lista.filter(tokenCitaValido).slice(0, MAX_CITAS_GUARDADAS) : [];
     } catch (e) { return []; }
 }
 
@@ -51,7 +51,7 @@ async function abrirMisCitas() {
         .sort((a, b) => `${a.fecha} ${a.hora_inicio}`.localeCompare(`${b.fecha} ${b.hora_inicio}`));
 
     let html = vigentes.map(c => `
-        <a class="opcion" href="${window.location.pathname}?t=${c.token}">
+        <a class="opcion" href="${esc(enlaceMiCita(_slug, c.token))}">
             <span><strong>${esc(c.servicio)}</strong>
                 <small>${esc(_mayuscula(fechaLarga(c.fecha)))} · ${hora12(c.hora_inicio)} · con ${esc(c.prestador)}</small></span>
             <span aria-hidden="true">›</span>

@@ -1,0 +1,102 @@
+// Calendario del panel y acceso a la disponibilidad del servicio elegido.
+let _mesAgenda = null;
+let _serviciosLibres = [];
+let _equipoLibre = [];
+let _horasLibresReq = 0;
+
+function serviciosReservablesPanel(servicios) {
+    const activos = servicios.filter(s => s.activo);
+    const principales = new Set(activos.filter(s => s.padre_id === null).map(s => s.id));
+    const conVariantes = new Set(activos.filter(s => principales.has(s.padre_id)).map(s => s.padre_id));
+    return activos.filter(s => s.padre_id === null ? !conVariantes.has(s.id) : principales.has(s.padre_id));
+}
+
+function prestaServicioPanel(persona, servicio) {
+    return persona.servicio_ids.includes(servicio.id)
+        || persona.servicio_ids.includes(servicio.padre_id);
+}
+
+function _inicioMesAgenda(fecha, desplazamiento = 0) {
+    const d = new Date(fecha + "T12:00:00Z");
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + desplazamiento);
+    return d.toISOString().slice(0, 10);
+}
+
+function pintarCalendarioAgenda(fecha, mes = _inicioMesAgenda(fecha)) {
+    _mesAgenda = mes;
+    const dias = document.getElementById("agenda-dias");
+    const inicio = new Date(mes + "T12:00:00Z");
+    const titulo = inicio.toLocaleDateString("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
+    document.getElementById("agenda-cal-titulo").textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+    const huecos = (inicio.getUTCDay() + 6) % 7;
+    const cantidad = Number(sumarDias(_inicioMesAgenda(mes, 1), -1).slice(-2));
+    const hoy = hoyMX();
+    dias.innerHTML = '<span aria-hidden="true"></span>'.repeat(huecos) + Array.from({ length: cantidad }, (_, i) => {
+        const dia = sumarDias(mes, i);
+        return `<button type="button" class="agenda-cal-dia" data-panel-action="agenda-ir-dia" data-fecha="${dia}"
+                    aria-label="${esc(fechaLarga(dia))}" aria-pressed="${dia === fecha}"${dia === hoy ? ' aria-current="date"' : ""}>${i + 1}</button>`;
+    }).join("");
+}
+
+function moverMesAgenda(paso) {
+    pintarCalendarioAgenda(_fechaAgenda(), _inicioMesAgenda(_mesAgenda || _fechaAgenda(), paso));
+}
+
+function configurarDisponibilidadAgenda(servicios, prestadores) {
+    _equipoLibre = prestadores.filter(p => p.activo);
+    _serviciosLibres = serviciosReservablesPanel(servicios);
+    const selector = document.getElementById("agenda-servicio-libre");
+    const anterior = selector.value;
+    selector.innerHTML = _serviciosLibres.map(s =>
+        `<option value="${s.id}">${esc(s.nombre)} · ${s.duracion_min} min</option>`).join("");
+    if (_serviciosLibres.some(s => String(s.id) === anterior)) selector.value = anterior;
+    elegirServicioLibreAgenda();
+}
+
+function elegirServicioLibreAgenda(preferido = "") {
+    const servicio = _serviciosLibres.find(s => String(s.id) === document.getElementById("agenda-servicio-libre").value);
+    const selector = document.getElementById("agenda-persona-libre");
+    const anterior = preferido || selector.value || document.getElementById("agenda-prestador").value;
+    const personas = servicio ? _equipoLibre.filter(p => prestaServicioPanel(p, servicio)) : [];
+    selector.innerHTML = personas.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+    if (personas.some(p => String(p.id) === anterior)) selector.value = anterior;
+    cargarHorasLibresAgenda();
+}
+
+async function cargarHorasLibresAgenda({ silencioso = false } = {}) {
+    const estado = document.getElementById("agenda-horas-estado");
+    const lista = document.getElementById("agenda-horas-libres");
+    const fecha = _fechaAgenda();
+    const servicio = document.getElementById("agenda-servicio-libre").value;
+    const persona = document.getElementById("agenda-persona-libre").value;
+    const peticion = ++_horasLibresReq;
+    if (!silencioso) lista.replaceChildren();
+    if (!servicio || !persona || fecha < hoyMX()) {
+        lista.replaceChildren();
+        estado.textContent = fecha < hoyMX() ? "La fecha ya pasó."
+            : !servicio ? "Agrega un servicio activo para consultar horarios."
+            : "No hay profesionales asignados a este servicio.";
+        return;
+    }
+    if (!silencioso) estado.textContent = "Consultando horarios…";
+    try {
+        const params = new URLSearchParams({ fecha, servicio_id: servicio, prestador_id: persona });
+        const { horas } = await api(`/panel/horas_libres?${params}`);
+        if (peticion !== _horasLibresReq) return;
+        estado.textContent = horas.length
+            ? `${horas.length} ${horas.length === 1 ? "hora disponible" : "horas disponibles"}`
+            : "No hay horarios libres para esta selección.";
+        lista.innerHTML = horas.map(h => `<button type="button" class="agenda-hora-libre"
+            data-panel-action="agenda-reservar-hora" data-hora="${esc(h)}">${esc(_hora12Cita(h))}</button>`).join("");
+    } catch (e) {
+        if (peticion !== _horasLibresReq || silencioso) return;
+        estado.textContent = e.message;
+    }
+}
+
+function reservarHoraAgenda(hora) {
+    const servicio = Number(document.getElementById("agenda-servicio-libre").value);
+    const prestador = Number(document.getElementById("agenda-persona-libre").value);
+    if (servicio && prestador) abrirNuevaCita({ servicio, prestador, hora, fecha: _fechaAgenda() });
+}

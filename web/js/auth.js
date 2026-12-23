@@ -28,8 +28,8 @@ function mostrarToast(mensaje, esError = false) {
 }
 
 // Estado de error de una lista: dice qué pasó y deja volver a intentar (reintentar = código que recarga la lista).
-function htmlEstadoError(mensaje, reintentar) {
-    return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" onclick="${reintentar}">Reintentar</button></div>`;
+function htmlEstadoError(mensaje, lista) {
+    return `<div class="vacio">${esc(mensaje)}<br><button class="btn btn-outline-dark mt-3" data-panel-action="reintentar-lista" data-lista="${esc(lista)}">Reintentar</button></div>`;
 }
 
 // Al abrir una ventana el foco pasa a ella (sin abrir el teclado) y al cerrarla vuelve a donde estaba.
@@ -37,12 +37,14 @@ let _focoAntesModal = null;
 function abrirModal(id) {
     const fondo = document.getElementById(id);
     _focoAntesModal = document.activeElement;
-    fondo.style.display = "flex";
+    fondo.classList.add("abierto");
     const caja = fondo.querySelector(".modal-caja");
     if (caja) caja.focus();
 }
 function cerrarModal(id) {
-    document.getElementById(id).style.display = "none";
+    const modal = document.getElementById(id);
+    modal.classList.remove("abierto");
+    modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
     if (_focoAntesModal && document.contains(_focoAntesModal)) _focoAntesModal.focus();
     _focoAntesModal = null;
 }
@@ -50,7 +52,7 @@ function cerrarModal(id) {
 // Esc cierra la ventana abierta (o el menú). Tocar fuera no la cierra a propósito: se perderían los datos escritos.
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.style.display === "flex");
+    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.classList.contains("abierto"));
     if (abierta) cerrarModal(abierta.id);
     else cerrarMenu();
 });
@@ -123,6 +125,7 @@ async function iniciarSesion(evento) {
             msg.textContent = "Esta sección es solo para el dueño del negocio.";
             return;
         }
+        document.getElementById("login-pass").value = "";
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await iniciarPanel();
     } catch (e) {
@@ -184,7 +187,13 @@ function _marcarMenu(abierto) {
     if (abierto) document.getElementById("menu-panel").focus();
 }
 function toggleMenu() { _marcarMenu(document.getElementById("menu-lateral").classList.toggle("abierto")); }
-function cerrarMenu() { document.getElementById("menu-lateral").classList.remove("abierto"); _marcarMenu(false); }
+function cerrarMenu() {
+    const menu = document.getElementById("menu-lateral");
+    const volverAlBoton = menu.classList.contains("abierto") && menu.contains(document.activeElement);
+    menu.classList.remove("abierto");
+    _marcarMenu(false);
+    if (volverAlBoton) document.getElementById("nav-mas").focus();
+}
 
 // pantalla -> [título, función de su archivo que la carga]
 const PANTALLAS = {
@@ -206,9 +215,18 @@ function irA(nombre) {
         && !confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
     document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
     document.getElementById("pantalla-" + nombre).classList.add("activa");
-    document.querySelectorAll(".menu-item").forEach(b => b.classList.remove("activo"));
+    document.querySelectorAll(".menu-item").forEach(b => {
+        b.classList.remove("activo");
+        b.removeAttribute("aria-current");
+    });
     const botonMenu = document.getElementById("menu-" + nombre);
-    if (botonMenu) botonMenu.classList.add("activo");
+    if (botonMenu) {
+        botonMenu.classList.add("activo");
+        botonMenu.setAttribute("aria-current", "page");
+    }
+    document.querySelectorAll(".menu-seccion").forEach(seccion => {
+        seccion.open = !!(botonMenu && seccion.contains(botonMenu));
+    });
     document.getElementById("titulo-pantalla").textContent = titulo;
     document.body.dataset.pantalla = nombre;   // el CSS ensancha algunas pantallas en computadora
     document.querySelectorAll("#barra-inferior button").forEach(b => b.classList.remove("activo"));
@@ -239,7 +257,10 @@ async function guardarCambiarPassword() {
 
     if (!actual || !nueva || !repetir) { msg.textContent = "Completa los tres campos."; return; }
     if (nueva.length < 8) { msg.textContent = "La contraseña nueva debe tener al menos 8 caracteres."; return; }
-    if (nueva.length > 72) { msg.textContent = "La contraseña nueva es demasiado larga (máximo 72)."; return; }
+    if (new TextEncoder().encode(nueva).length > 72) {
+        msg.textContent = "La contraseña supera 72 bytes. Los acentos y emojis ocupan más de un byte.";
+        return;
+    }
     if (nueva !== repetir) { msg.textContent = "Las contraseñas nuevas no coinciden."; return; }
 
     boton.disabled = true;

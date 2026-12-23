@@ -8,7 +8,7 @@ async function abrirTelefonos() {
         _telefonosBloqueados = await api("/panel/telefonos_bloqueados");
         lista.innerHTML = _htmlTelefonos();
     } catch (e) {
-        lista.innerHTML = htmlEstadoError(e.message, "abrirTelefonos()");
+        lista.innerHTML = htmlEstadoError(e.message, "telefonos");
     }
 }
 
@@ -27,7 +27,7 @@ function _htmlTelefonos() {
                 </div>
             </div>
             <div class="acciones">
-                <button class="btn btn-outline-danger btn-sm" onclick="desbloquearTelefono(${t.id})">Desbloquear</button>
+                <button class="btn btn-outline-danger btn-sm" data-panel-action="telefono-desbloquear" data-id="${t.id}">Desbloquear</button>
             </div>
         </div>`).join("");
 }

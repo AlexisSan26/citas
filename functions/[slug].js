@@ -1,3 +1,5 @@
+import { protegerRespuestaHtml } from "./_security-headers.js";
+
 // Cloudflare Pages Function: dirección corta por negocio.
 //   /elfilo  ->  sirve la página de citas (web/cita.html) sin cambiar la URL.
 // Todo lo demás (/panel, /cita, /index, /css, /js, archivos con punto) se sirve normal.
@@ -14,6 +16,22 @@ function esc(texto) {
     return String(texto).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+function urlImagenNegocio(valor, api) {
+    if (typeof valor !== "string" || !valor || valor.trim() !== valor) return null;
+    try {
+        const base = new URL(api);
+        const imagen = new URL(valor, base);
+        if (imagen.origin !== base.origin || imagen.protocol !== base.protocol
+            || imagen.username || imagen.password || imagen.hash
+            || !new RegExp("^/publico/[a-z0-9-]+/imagen/(logo|portada)$", "i").test(imagen.pathname)) {
+            return null;
+        }
+        return imagen.href;
+    } catch {
+        return null;
+    }
+}
+
 async function conVistaPrevia(respuesta, api, slug, origen) {
     let negocio;
     try {
@@ -25,13 +43,14 @@ async function conVistaPrevia(respuesta, api, slug, origen) {
         return respuesta;
     }
 
-    const imagen = negocio.logo_url || negocio.portada_url;
+    const imagen = urlImagenNegocio(negocio.logo_url, api)
+        || urlImagenNegocio(negocio.portada_url, api);
     const datos = {
         "og:type": "website",
         "og:title": negocio.nombre,
         "og:description": negocio.mensaje_bienvenida || "Agenda tu cita en línea",
         "og:url": `${origen}/${encodeURIComponent(slug)}`,   // sin ?t=: el enlace de la cita no se repite aquí
-        "og:image": !imagen ? `${origen}/icons/icon-512.png` : imagen.startsWith("/") ? api + imagen : imagen,
+        "og:image": imagen || `${origen}/icons/icon-512.png`,
     };
     const etiquetas = Object.entries(datos)
         .map(([nombre, valor]) => `<meta property="${nombre}" content="${esc(valor)}">`).join("");
@@ -62,6 +81,9 @@ export async function onRequest(context) {
     if (respuesta.status >= 300 && respuesta.status < 400 && respuesta.headers.get("Location")) {
         respuesta = await env.ASSETS.fetch(new Request(new URL(respuesta.headers.get("Location"), url.origin), request));
     }
-    if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) return respuesta;
-    return conVistaPrevia(respuesta, env.API_URL || API_URL, slug, url.origin);
+    if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) {
+        return protegerRespuestaHtml(respuesta);
+    }
+    respuesta = await conVistaPrevia(respuesta, env.API_URL || API_URL, slug, url.origin);
+    return protegerRespuestaHtml(respuesta);
 }

@@ -1,4 +1,4 @@
-// Página pública de citas, parte 3: «Mi cita». Se abre con el enlace ?t=<token> que recibe el cliente.
+// Página pública de citas, parte 3: «Mi cita». Se abre con el enlace #t=<token> que recibe el cliente.
 // Desde aquí puede ver su cita, cancelarla o cambiar el día y la hora.
 // Usa las utilidades de cita.js y htmlResumen() de cita-confirmar.js (por eso se carga al final).
 
@@ -88,8 +88,12 @@ function abrirReprogramar() {
     $("rep-error").textContent = "";
     $("rep-lista-horas").innerHTML = '<p class="sin-horas">Elige un día para ver las horas libres.</p>';
     _pintarDias("rep-tira-dias", "elegirDiaRep");
-    $("bloque-reprogramar").classList.remove("oculto");
-    $("bloque-reprogramar").scrollIntoView({ behavior: "smooth", block: "start" });
+    const bloque = $("bloque-reprogramar");
+    bloque.classList.remove("oculto");
+    actualizarFlechasFechas("rep-tira-dias");
+    bloque.querySelector("h2[tabindex]")?.focus({ preventScroll: true });
+    bloque.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                           block: "start" });
 }
 
 async function elegirDiaRep(fecha, boton) {

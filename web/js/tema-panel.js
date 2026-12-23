@@ -1,3 +1,6 @@
+// Aplicar la preferencia antes de pintar el contenido para evitar un destello de tema.
+try { document.documentElement.dataset.theme = localStorage.getItem("agendaYaTema") || "light"; } catch (e) {}
+
 // Preferencia visual del panel; independiente de la apariencia pública del negocio.
 (function () {
     const CLAVE = "agendaYaTema";

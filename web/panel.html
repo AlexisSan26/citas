@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Agenda Ya</title>
     <meta name="theme-color" content="#10243f">
     <link rel="manifest" id="manifiesto" href="manifest.webmanifest">
@@ -12,13 +12,13 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/@melloware/coloris@0.25.0/dist/coloris.min.css" rel="stylesheet">
     <link href="css/panel.css" rel="stylesheet">
-    <script>try{document.documentElement.dataset.theme=localStorage.getItem("agendaYaTema")||"light";}catch(e){}</script>
+    <script src="js/tema-panel.js"></script>
 </head>
 <body>
 
 <!-- ───────── Login ───────── -->
 <div id="pantalla-login" class="login-fondo">
-    <form class="card shadow-lg login-card" onsubmit="iniciarSesion(event)">
+    <form class="card shadow-lg login-card" data-panel-submit="login">
         <h3 class="text-center fw-bold mb-1"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
                 <div id="google-boton" class="d-flex justify-content-center"></div>
@@ -37,50 +37,59 @@
     <div class="card shadow-lg login-card text-center" role="alert">
         <h3 class="fw-bold mb-3"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p id="error-msg" class="mb-4"></p>
-        <button type="button" class="btn btn-dark btn-lg w-100 mb-2" onclick="reintentarPanel()">Reintentar</button>
-        <button type="button" class="btn btn-outline-secondary w-100" onclick="cerrarSesion()">Salir</button>
+        <button type="button" class="btn btn-dark btn-lg w-100 mb-2" data-panel-click="reintentar">Reintentar</button>
+        <button type="button" class="btn btn-outline-secondary w-100" data-panel-click="cerrar-sesion">Salir</button>
     </div>
 </div>
 
 <!-- ───────── Barra superior y menú ───────── -->
 <header id="barra">
     <img id="barra-logo" class="logo-panel d-none" alt="">
-    <span id="titulo-pantalla">Agenda</span>
-    
+    <h1 id="titulo-pantalla" tabindex="-1">Agenda</h1>
+    <span class="barra-producto">Agenda Ya</span>
 </header>
 
 <div id="menu-lateral">
-    <div id="menu-fondo" onclick="cerrarMenu()"></div>
+    <div id="menu-fondo" data-panel-click="cerrar-menu"></div>
     <nav id="menu-panel" aria-label="Menú" tabindex="-1">
         <div class="menu-cabecera">
             <img id="menu-logo" class="logo-panel d-none" alt=""><i id="menu-icono" class="bi bi-scissors" aria-hidden="true"></i> <span id="nombre-negocio">Agenda Ya</span>
+            <button type="button" class="cerrar-menu-movil" data-panel-click="cerrar-menu" aria-label="Cerrar menú"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
-        <div class="menu-grupo">Día a día</div>
-        <button class="menu-item" id="menu-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
-        <button class="menu-item" id="menu-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
-        <div class="menu-grupo">Configuración</div>
-        <button class="menu-item" id="menu-servicios" onclick="irA('servicios')"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
-        <button class="menu-item" id="menu-prestadores" onclick="irA('prestadores')"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
-        <button class="menu-item" id="menu-horarios" onclick="irA('horarios')"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
-        <button class="menu-item" id="menu-bloqueos" onclick="irA('bloqueos')"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
-        <button class="menu-item" id="menu-telefonos" onclick="irA('telefonos')"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
-        <button class="menu-item" id="menu-apariencia" onclick="irA('apariencia')"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
-        <button class="menu-item" id="menu-enlace" onclick="irA('enlace')"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
-        <div class="menu-grupo">Cuenta</div>
-        <button class="menu-item" id="btn-tema-panel" type="button" onclick="alternarTemaPanel()" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
-        <button class="menu-item" id="menu-avisos" onclick="alternarAvisos()"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
-        <button class="menu-item" onclick="abrirCambiarPassword()"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
-        <button class="menu-item text-danger mt-auto" onclick="cerrarSesion()"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+        <div class="menu-operacion">
+            <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+            <button class="menu-item" id="menu-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
+        </div>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-people" aria-hidden="true"></i>Catálogo y equipo<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="menu-servicios" data-panel-click="ir-servicios"><i class="bi bi-scissors" aria-hidden="true"></i><span>Servicios</span></button>
+            <button class="menu-item" id="menu-prestadores" data-panel-click="ir-prestadores"><i class="bi bi-people" aria-hidden="true"></i><span>Mi equipo</span></button>
+            <button class="menu-item" id="menu-horarios" data-panel-click="ir-horarios"><i class="bi bi-clock" aria-hidden="true"></i><span>Horarios</span></button>
+            <button class="menu-item" id="menu-bloqueos" data-panel-click="ir-bloqueos"><i class="bi bi-calendar-x" aria-hidden="true"></i><span>Días libres</span></button>
+        </details>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-window" aria-hidden="true"></i>Página y reservas<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="menu-apariencia" data-panel-click="ir-apariencia"><i class="bi bi-palette" aria-hidden="true"></i><span>Apariencia</span></button>
+            <button class="menu-item" id="menu-enlace" data-panel-click="ir-enlace"><i class="bi bi-link-45deg" aria-hidden="true"></i><span>Mi enlace</span></button>
+            <button class="menu-item" id="menu-telefonos" data-panel-click="ir-telefonos"><i class="bi bi-telephone-x" aria-hidden="true"></i><span>Números bloqueados</span></button>
+        </details>
+        <details class="menu-seccion">
+            <summary><i class="bi bi-person-circle" aria-hidden="true"></i>Cuenta<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
+            <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
+            <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
+            <button class="menu-item" data-panel-click="abrir-password"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+            <button class="menu-item text-danger mt-auto" data-panel-click="cerrar-sesion"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+        </details>
     </nav>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
 <nav id="barra-inferior" aria-label="Navegación principal">
-    <button id="nav-agenda" onclick="irA('agenda')"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
-    <button id="nav-recordatorios" onclick="irA('recordatorios')"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
-    <button id="nav-nueva" onclick="irA('agenda'); abrirNuevaCita()"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
-    <button id="nav-mas" onclick="toggleMenu()" aria-expanded="false"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
+    <button id="nav-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
+    <button id="nav-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordar</span></button>
+    <button id="nav-nueva" data-panel-click="nueva-cita-nav"><i class="bi bi-plus-circle" aria-hidden="true"></i><span>Nueva</span></button>
+    <button id="nav-mas" data-panel-click="toggle-menu" aria-expanded="false" aria-controls="menu-panel"><i class="bi bi-grid" aria-hidden="true"></i><span>Más</span></button>
 </nav>
 
 <!-- ───────── Pantallas ───────── -->
@@ -88,55 +97,88 @@
 
     <!-- Agenda -->
     <section id="pantalla-agenda" class="pantalla">
+        <div class="agenda-encabezado">
+            <h2 id="agenda-titulo-fecha">Citas</h2>
+            <button type="button" class="btn btn-dark agenda-crear" data-panel-click="nueva-cita">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva cita
+            </button>
+        </div>
+        <div class="agenda-filtros">
+            <div class="agenda-control-fecha">
+                <button type="button" class="btn btn-outline-dark" data-panel-click="dia-anterior" aria-label="Día anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" data-panel-change="cargar-agenda">
+                <button type="button" class="btn btn-outline-dark" data-panel-click="dia-siguiente" aria-label="Día siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                <button type="button" class="btn btn-outline-dark" data-panel-click="hoy-agenda">Hoy</button>
+            </div>
+            <select id="agenda-prestador" aria-label="Filtrar citas por persona" class="form-select" data-panel-change="cargar-agenda">
+                <option value="">Todo el equipo</option>
+            </select>
+            <a class="agenda-enlace-horas" href="#agenda-disponibles">Horarios libres <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+        </div>
+        <div class="agenda-disposicion">
+            <div>
+                <p id="agenda-aviso-proxima" class="alert alert-primary mb-3" role="status" hidden></p>
+                <div id="agenda-lista"></div>
+            </div>
+            <aside class="agenda-lateral" aria-label="Calendario y disponibilidad">
+                <section class="agenda-superficie agenda-calendario" aria-labelledby="agenda-cal-titulo">
+                    <div class="agenda-cal-cabecera">
+                        <button type="button" class="agenda-cal-flecha" aria-label="Mes anterior" data-panel-click="agenda-mes-anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <h3 id="agenda-cal-titulo" aria-live="polite">Calendario</h3>
+                        <button type="button" class="agenda-cal-flecha" aria-label="Mes siguiente" data-panel-click="agenda-mes-siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    </div>
+                    <div class="agenda-cal-semana" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+                    <div id="agenda-dias" class="agenda-cal-dias" role="group" aria-labelledby="agenda-cal-titulo"></div>
+                </section>
+                <section id="agenda-disponibles" tabindex="-1" class="agenda-superficie agenda-disponibles" aria-labelledby="agenda-disponibles-titulo">
+                    <h3 id="agenda-disponibles-titulo"><i class="bi bi-clock" aria-hidden="true"></i> Horarios libres</h3>
+                    <label for="agenda-servicio-libre">Servicio</label>
+                    <select id="agenda-servicio-libre" class="form-select" data-panel-change="agenda-elegir-servicio-libre"></select>
+                    <label for="agenda-persona-libre">Profesional</label>
+                    <select id="agenda-persona-libre" class="form-select" data-panel-change="agenda-cargar-horas"></select>
+                    <p id="agenda-horas-estado" class="agenda-horas-estado" role="status"></p>
+                    <div id="agenda-horas-libres" class="agenda-horas-libres"></div>
+                </section>
+            </aside>
+        </div>
         <section id="onboarding-panel" class="onboarding-panel" aria-labelledby="onboarding-titulo" hidden>
             <div class="onboarding-cabecera"><div><span class="onboarding-etiqueta">Primeros pasos</span><h2 id="onboarding-titulo">Prepara tu agenda</h2><p>Completa estos pasos para que tus clientes puedan reservar.</p></div><span id="onboarding-progreso" class="onboarding-progreso">0 de 5</span></div>
             <div id="onboarding-lista" class="onboarding-lista" aria-live="polite"></div>
         </section>
-        <div class="selector-dia">
-            <button class="btn btn-outline-dark" onclick="moverDiaAgenda(-1)" aria-label="Día anterior">‹</button>
-            <input type="date" id="agenda-fecha" aria-label="Fecha de la agenda" class="form-control" onchange="cargarAgenda()">
-            <button class="btn btn-outline-dark" onclick="moverDiaAgenda(1)" aria-label="Día siguiente">›</button>
-            <button class="btn btn-dark" onclick="hoyAgenda()">Hoy</button>
-        </div>
-        <div id="agenda-dias" class="tira-dias mb-3"></div>
-        <select id="agenda-prestador" aria-label="Filtrar por persona" class="form-select mb-3" onchange="cargarAgenda()">
-            <option value="">Todo el equipo</option>
-        </select>
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirNuevaCita()">+ Nueva cita</button>
-        <div id="agenda-lista"></div>
     </section>
 
     <!-- Recordatorios -->
     <section id="pantalla-recordatorios" class="pantalla">
         <div class="btn-group w-100 mb-3">
-            <button id="rec-btn-hoy" class="btn btn-dark" onclick="cargarRecordatorios(0)">Hoy</button>
-            <button id="rec-btn-manana" class="btn btn-outline-dark" onclick="cargarRecordatorios(1)">Mañana</button>
+            <button id="rec-btn-hoy" class="btn btn-dark" data-panel-click="recordatorios-hoy">Hoy</button>
+            <button id="rec-btn-manana" class="btn btn-outline-dark" data-panel-click="recordatorios-manana">Mañana</button>
         </div>
+        <p class="small text-muted">Envía el mensaje desde WhatsApp. Después, marca el recordatorio como enviado.</p>
         <div id="rec-lista"></div>
     </section>
 
     <!-- Servicios -->
     <section id="pantalla-servicios" class="pantalla">
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormServicio()">+ Nuevo servicio</button>
+        <button class="btn btn-dark w-100 mb-3" data-panel-click="nuevo-servicio">+ Nuevo servicio</button>
         <div id="servicios-lista"></div>
     </section>
 
     <!-- Prestadores -->
     <section id="pantalla-prestadores" class="pantalla">
-        <button class="btn btn-dark w-100 mb-3" onclick="abrirFormPrestador()">+ Agregar persona</button>
+        <button class="btn btn-dark w-100 mb-3" data-panel-click="nuevo-prestador">+ Agregar persona</button>
         <div id="prestadores-lista"></div>
     </section>
 
     <!-- Horarios -->
     <section id="pantalla-horarios" class="pantalla">
-        <select id="horarios-prestador" aria-label="¿De quién es el horario?" class="form-select mb-3" onchange="cargarHorarios()"></select>
+        <select id="horarios-prestador" aria-label="¿De quién es el horario?" class="form-select mb-3" data-panel-change="cargar-horarios"></select>
         <div id="horarios-semana"></div>
-        <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" onclick="guardarHorarios()">Guardar horario</button>
+        <button id="btn-guardar-horarios" class="btn btn-dark w-100 mt-3" data-panel-click="guardar-horarios">Guardar horario</button>
     </section>
 
     <!-- Bloqueos -->
     <section id="pantalla-bloqueos" class="pantalla">
-        <div class="card p-3 mb-3" oninput="pintarResumenBloqueo()">
+        <div class="card p-3 mb-3" data-panel-input="resumen-bloqueo">
             <p class="small text-muted mb-3">Usa esto cuando alguien no va a atender. En ese tiempo tus clientes no podrán agendar.</p>
 
             <label class="fw-bold mb-1" for="bloq-prestador">1. ¿Quién no va a estar?</label>
@@ -144,15 +186,15 @@
 
             <h6 class="fw-bold">2. ¿Cuánto tiempo?</h6>
             <div class="bloq-tipos mb-3">
-                <button type="button" class="bloq-tipo activo" data-tipo="horas" onclick="elegirTipoBloqueo('horas')"><i class="bi bi-clock" aria-hidden="true"></i><span>Unas horas</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="dia" onclick="elegirTipoBloqueo('dia')"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Todo un día</span></button>
-                <button type="button" class="bloq-tipo" data-tipo="varios" onclick="elegirTipoBloqueo('varios')"><i class="bi bi-calendar-range" aria-hidden="true"></i><span>Varios días</span></button>
+                <button type="button" class="bloq-tipo activo" data-tipo="horas" data-panel-click="bloqueo-horas"><i class="bi bi-clock" aria-hidden="true"></i><span>Unas horas</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="dia" data-panel-click="bloqueo-dia"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>Todo un día</span></button>
+                <button type="button" class="bloq-tipo" data-tipo="varios" data-panel-click="bloqueo-varios"><i class="bi bi-calendar-range" aria-hidden="true"></i><span>Varios días</span></button>
             </div>
 
             <h6 class="fw-bold">3. ¿Cuándo?</h6>
             <div class="d-flex gap-2 mb-2">
-                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(0)">Hoy</button>
-                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" onclick="diaRapido(1)">Mañana</button>
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" data-panel-click="bloqueo-hoy">Hoy</button>
+                <button type="button" class="btn btn-outline-dark btn-sm flex-fill" data-panel-click="bloqueo-manana">Mañana</button>
             </div>
             <label class="form-label small mb-1" for="bloq-dia" id="bloq-dia-etiqueta">Día</label>
             <input type="date" id="bloq-dia" class="form-control mb-2">
@@ -167,7 +209,7 @@
             <input type="text" id="bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional): vacaciones, comida…">
 
             <div id="bloq-resumen" class="alert alert-secondary" role="status"></div>
-            <button class="btn btn-dark w-100" onclick="crearBloqueo()">Guardar día libre</button>
+            <button class="btn btn-dark w-100" data-panel-click="crear-bloqueo">Guardar día libre</button>
         </div>
         <div id="bloq-aviso"></div>
         <h6 class="fw-bold">Días libres próximos</h6>
@@ -181,7 +223,7 @@
             <label class="fw-bold mb-1" for="tel-bloq-numero">Número de WhatsApp</label>
             <input type="tel" id="tel-bloq-numero" class="form-control mb-2" inputmode="tel" maxlength="20" placeholder="10 dígitos">
             <input type="text" id="tel-bloq-motivo" aria-label="Motivo" class="form-control mb-3" maxlength="120" placeholder="Motivo (opcional)">
-            <button class="btn btn-dark w-100" onclick="bloquearDesdeFormulario()">Bloquear número</button>
+            <button class="btn btn-dark w-100" data-panel-click="bloquear-telefono">Bloquear número</button>
         </div>
         <h6 class="fw-bold">Números bloqueados</h6>
         <div id="telefonos-lista"></div>
@@ -191,11 +233,11 @@
     <section id="pantalla-enlace" class="pantalla">
         <div class="card p-3 text-center">
             <p class="mb-2">Tus clientes agendan aquí:</p>
-            <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly onclick="this.select()">
-            <button class="btn btn-dark w-100 mb-2" onclick="copiarEnlace()">Copiar enlace</button>
+            <input type="text" id="enlace-url" aria-label="Enlace de tu página de citas" class="form-control mb-2 text-center" readonly data-panel-click="seleccionar-enlace">
+            <button class="btn btn-dark w-100 mb-2" data-panel-click="copiar-enlace">Copiar enlace</button>
             <a id="enlace-wa" class="btn btn-success w-100 mb-3" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Compartir por WhatsApp</a>
             <div id="enlace-qr" class="enlace-qr mb-3"></div>
-            <button class="btn btn-outline-dark w-100" onclick="descargarQR()">Descargar QR</button>
+            <button class="btn btn-outline-dark w-100" data-panel-click="descargar-qr">Descargar QR</button>
         </div>
     </section>
 
@@ -211,9 +253,9 @@
         </div>
         <div class="ap-forma">
         <div class="pestanas mb-3" role="tablist" aria-label="Secciones de apariencia">
-            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" onclick="verSeccionAp('datos')"><i class="bi bi-card-text" aria-hidden="true"></i> Tus datos</button>
-            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" onclick="verSeccionAp('diseno')"><i class="bi bi-palette" aria-hidden="true"></i> Diseño</button>
-            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" onclick="verSeccionAp('imagenes')"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
+            <button type="button" role="tab" data-seccion="datos" aria-selected="true" class="activo" data-panel-click="apariencia-datos"><i class="bi bi-card-text" aria-hidden="true"></i> Tus datos</button>
+            <button type="button" role="tab" data-seccion="diseno" aria-selected="false" data-panel-click="apariencia-diseno"><i class="bi bi-palette" aria-hidden="true"></i> Diseño</button>
+            <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" data-panel-click="apariencia-imagenes"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
         </div>
         <div class="card p-3 ap-seccion" id="ap-sec-datos">
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
@@ -231,9 +273,9 @@
             <div class="form-label small mb-1">Plantilla</div>
             <input type="hidden" id="ap-plantilla" value="clasica">
             <div class="plantillas mb-3">
-                <button type="button" class="plantilla" data-plantilla="clasica" onclick="elegirPlantilla('clasica')"><i></i><i></i><span>Clásica</span></button>
-                <button type="button" class="plantilla" data-plantilla="moderna" onclick="elegirPlantilla('moderna')"><i></i><i></i><span>Moderna</span></button>
-                <button type="button" class="plantilla" data-plantilla="elegante" onclick="elegirPlantilla('elegante')"><i></i><i></i><span>Elegante</span></button>
+                <button type="button" class="plantilla" data-plantilla="clasica" data-panel-click="plantilla-clasica"><i></i><i></i><span>Clásica</span></button>
+                <button type="button" class="plantilla" data-plantilla="moderna" data-panel-click="plantilla-moderna"><i></i><i></i><span>Moderna</span></button>
+                <button type="button" class="plantilla" data-plantilla="elegante" data-panel-click="plantilla-elegante"><i></i><i></i><span>Elegante</span></button>
             </div>
             <div class="row g-2">
                 <div class="col-6">
@@ -249,15 +291,15 @@
         <div class="card p-3 ap-seccion oculto" id="ap-sec-imagenes">
             <h6 class="fw-bold">Logo</h6>
             <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
-            <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('logo', this)">
-            <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('logo')">Quitar logo</button>
+            <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" data-panel-change="subir-logo">
+            <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" data-panel-click="quitar-logo">Quitar logo</button>
             <hr>
             <h6 class="fw-bold">Portada</h6>
             <img id="ap-portada-vista" class="ap-portada-vista mb-2 d-none" alt="Portada actual">
-            <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" onchange="subirImagen('portada', this)">
-            <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" onclick="quitarImagen('portada')">Quitar portada</button>
+            <input type="file" id="ap-portada-archivo" aria-label="Elegir portada" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" data-panel-change="subir-portada">
+            <button id="ap-portada-quitar" class="btn btn-outline-danger btn-sm d-none" data-panel-click="quitar-portada">Quitar portada</button>
         </div>
-        <button id="btn-guardar-apariencia" class="btn btn-dark w-100 mt-3" onclick="guardarApariencia()">Guardar apariencia</button>
+        <button id="btn-guardar-apariencia" class="btn btn-dark w-100 mt-3" data-panel-click="guardar-apariencia">Guardar apariencia</button>
         </div>
         </div>
     </section>
@@ -283,8 +325,8 @@
             <label class="form-check-label" for="srv-activo">Activo (visible para los clientes)</label>
         </div>
         <div id="srv-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-servicio" class="btn btn-dark w-100 mb-2" onclick="guardarServicio()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-servicio')">Cancelar</button>
+        <button id="btn-guardar-servicio" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-servicio">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-servicio">Cancelar</button>
     </div>
 </div>
 
@@ -299,8 +341,8 @@
         <input type="number" id="var-duracion" class="form-control mb-3" min="5" max="480" step="5" value="30">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="var-activo" checked><label class="form-check-label" for="var-activo">Activa</label></div>
         <div id="var-msg" class="small text-danger mb-2"></div>
-        <button class="btn btn-dark w-100 mb-2" onclick="guardarVariante()">Guardar variante</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-variante')">Cancelar</button>
+        <button class="btn btn-dark w-100 mb-2" data-panel-click="guardar-variante">Guardar variante</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-variante">Cancelar</button>
     </div>
 </div>
 
@@ -315,8 +357,8 @@
         <input type="number" id="ext-duracion" class="form-control mb-3" min="0" max="480" step="5" value="0">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="ext-activo" checked><label class="form-check-label" for="ext-activo">Activo y visible al cliente</label></div>
         <div id="ext-msg" class="small text-danger mb-2"></div>
-        <button class="btn btn-dark w-100 mb-2" onclick="guardarExtra()">Guardar extra</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-extra')">Cancelar</button>
+        <button class="btn btn-dark w-100 mb-2" data-panel-click="guardar-extra">Guardar extra</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-extra">Cancelar</button>
     </div>
 </div>
 
@@ -332,8 +374,8 @@
             <label class="form-check-label" for="prest-activo">Activo (recibe citas)</label>
         </div>
         <div id="prest-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-prestador" class="btn btn-dark w-100 mb-2" onclick="guardarPrestador()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-prestador')">Cancelar</button>
+        <button id="btn-guardar-prestador" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-prestador">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-prestador">Cancelar</button>
     </div>
 </div>
 
@@ -344,6 +386,11 @@
             <div class="paso-titulo">¿Qué servicio?</div>
             <input type="hidden" id="cit-servicio">
             <div id="cit-servicios" class="fichas mb-3"></div>
+            <fieldset id="cit-extras" class="oculto mb-3">
+                <legend class="paso-titulo">Extras opcionales</legend>
+                <div id="cit-extras-lista"></div>
+            </fieldset>
+            <p id="cit-total" class="small" aria-live="polite"></p>
             <div class="paso-titulo">¿Con quién?</div>
             <input type="hidden" id="cit-prestador">
             <div id="cit-prestadores" class="fichas mb-3"></div>
@@ -353,13 +400,13 @@
         <div class="paso-titulo">¿Qué día?</div>
         <div id="cit-dias" class="tira-dias mb-2"></div>
         <label class="form-label small mb-1" for="cit-fecha">Otro día</label>
-        <input type="date" id="cit-fecha" class="form-control mb-3" onchange="elegirDiaCita(this.value)">
+        <input type="date" id="cit-fecha" class="form-control mb-3" data-panel-change="elegir-dia-cita">
         <div class="paso-titulo">¿A qué hora?</div>
         <input type="hidden" id="cit-hora">
         <div id="cit-horas" class="rejilla-horas mb-3"></div>
         <div id="cit-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" onclick="guardarCita()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-cita')">Cerrar</button>
+        <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-cita">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-cita">Cerrar</button>
     </div>
 </div>
 
@@ -368,8 +415,8 @@
         <h5 class="fw-bold mb-2" id="avi-titulo">Avisar al cliente</h5>
         <p class="small text-muted mb-3" id="avi-texto"></p>
         <a id="avi-enlace" class="btn btn-success w-100 mb-2" target="_blank" rel="noopener"
-           onclick="cerrarModal('modal-avisar')"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar por WhatsApp</a>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-avisar')">Ahora no</button>
+           data-panel-click="cerrar-avisar"><i class="bi bi-whatsapp" aria-hidden="true"></i> Avisar por WhatsApp</a>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-avisar">Ahora no</button>
     </div>
 </div>
 
@@ -378,29 +425,29 @@
         <h5 class="fw-bold mb-2" id="afe-titulo">Citas afectadas</h5>
         <p class="small text-muted" id="afe-texto"></p>
         <div id="afe-lista" class="mb-3"></div>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-afectadas')">Cerrar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-afectadas">Cerrar</button>
     </div>
 </div>
 
 <div id="modal-pwd" class="modal-fondo">
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="pwd-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="pwd-titulo"><i class="bi bi-key" aria-hidden="true"></i> Cambiar contraseña</h5>
-        <input type="password" id="pwd-actual" aria-label="Contraseña actual" class="form-control mb-2" placeholder="Contraseña actual" autocomplete="current-password">
-        <input type="password" id="pwd-nueva" aria-label="Contraseña nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 8 caracteres)" autocomplete="new-password">
-        <input type="password" id="pwd-repetir" aria-label="Repite la contraseña nueva" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
+        <input type="password" id="pwd-actual" maxlength="72" aria-label="Contraseña actual" class="form-control mb-2" placeholder="Contraseña actual" autocomplete="current-password">
+        <input type="password" id="pwd-nueva" maxlength="72" aria-label="Contraseña nueva" class="form-control mb-2" placeholder="Contraseña nueva (mínimo 8 caracteres)" autocomplete="new-password">
+        <input type="password" id="pwd-repetir" maxlength="72" aria-label="Repite la contraseña nueva" class="form-control mb-2" placeholder="Repite la contraseña nueva" autocomplete="new-password">
         <div id="pwd-msg" class="small text-danger mb-2"></div>
-        <button id="btn-guardar-pwd" class="btn btn-dark w-100 mb-2" onclick="guardarCambiarPassword()">Guardar</button>
-        <button class="btn btn-outline-secondary w-100" onclick="cerrarModal('modal-pwd')">Cancelar</button>
+        <button id="btn-guardar-pwd" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-password">Guardar</button>
+        <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-password">Cancelar</button>
     </div>
 </div>
 
 <!-- ───────── Scripts (se agregan uno por uno en los siguientes pasos) ───────── -->
-<script src="js/tema-panel.js"></script>
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/google.js"></script>
 <script src="js/registro.js"></script>
-<script src="https://accounts.google.com/gsi/client" async onload="iniciarGoogle()"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="js/calendario-panel.js"></script>
 <script src="js/agenda.js"></script>
 <script src="js/agendar.js"></script>
 <script src="js/avisar-cliente.js"></script>
@@ -414,7 +461,10 @@
 <script src="js/apariencia.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="js/enlace.js"></script>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+<script src="js/registrar-sw.js"></script>
 <script src="js/notificaciones.js"></script>
+<script src="js/google-init.js"></script>
+<script src="js/panel-eventos.js"></script>
+<script src="js/viewport-movil.js"></script>
 </body>
 </html>

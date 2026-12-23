@@ -37,27 +37,27 @@ async function cargarCatalogo() {
     } catch (e) { mostrarToast(e.message, true); }
 }
 
-function _fila(titulo, detalle, activo, accion, extra = "") {
+function _fila(titulo, detalle, activo, tipo, id, extra = "") {
     return `<div class="d-flex align-items-center gap-2 border-bottom py-2">
         <div class="flex-grow-1">
             <div>${esc(titulo)}${activo ? "" : ' <span class="chip chip-cancelada">Inactivo</span>'}</div>
             <div class="small text-muted">${esc(detalle)}</div>
         </div>
         ${extra}
-        <button type="button" class="btn btn-sm btn-outline-dark" onclick="${accion}">Editar</button>
+        <button type="button" class="btn btn-sm btn-outline-dark" data-admin-action="${tipo}" data-id="${id}">Editar</button>
     </div>`;
 }
 
 function pintarCatalogo() {
     const { servicios, prestadores } = _catalogo;
     $("cat-servicios").innerHTML = servicios.map(s =>
-        _fila(s.nombre, `$${s.precio} · ${s.duracion_min} min`, s.activo, `editarServicio(${s.id})`)
+        _fila(s.nombre, `${s.precio} · ${s.duracion_min} min`, s.activo, "editar-servicio", s.id)
     ).join("") || '<div class="small text-muted">Sin servicios.</div>';
 
     $("cat-prestadores").innerHTML = prestadores.map(p => {
         const hace = servicios.filter(s => p.servicio_ids.includes(s.id)).map(s => s.nombre).join(", ");
-        const horario = `<button type="button" class="btn btn-sm btn-dark" onclick="abrirHorario(${p.id})">Horario</button>`;
-        return _fila(p.nombre, hace || "Sin servicios asignados", p.activo, `editarPrestador(${p.id})`, horario);
+        const horario = `<button type="button" class="btn btn-sm btn-dark" data-admin-action="abrir-horario" data-id="${p.id}">Horario</button>`;
+        return _fila(p.nombre, hace || "Sin servicios asignados", p.activo, "editar-prestador", p.id, horario);
     }).join("") || '<div class="small text-muted">Sin personas en el equipo.</div>';
 }
 

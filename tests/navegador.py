@@ -1,0 +1,146 @@
+"""Prueba de navegador opcional. Los recursos y las respuestas se interceptan en memoria."""
+import argparse
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+SITIO = "http://localhost:5500"
+API = "127.0.0.1:8000"
+BOOTSTRAP_URL = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+TOKEN = "a" * 32
+VARIANTE = {"id": 2, "padre_id": 1, "nombre": "Corte largo", "precio": 120, "duracion_min": 30, "activo": True}
+EXTRA = {"id": 8, "servicio_id": 1, "nombre": "Peinado", "precio": 25, "duracion_min": 15, "activo": True}
+RAIZ = {"id": 1, "padre_id": None, "nombre": "Corte", "precio": 100, "duracion_min": 30, "activo": True}
+PERSONA = {"id": 4, "nombre": "Sofía", "activo": True, "servicio_ids": [1], "dias": list(range(7))}
+COTIZACION = "cotizacion-sintetica"
+
+
+def probar_recorrido(browser, viewport, tactil, bootstrap_css):
+    ctx = browser.new_context(viewport=viewport, is_mobile=tactil, has_touch=tactil,
+                              service_workers="block", reduced_motion="reduce", locale="es-MX",
+                              timezone_id="America/Mexico_City")
+    page = ctx.new_page()
+    page.set_default_timeout(5000)
+    page.clock.set_fixed_time(datetime(2032, 2, 10, 15, tzinfo=timezone.utc))
+    page.on("dialog", lambda dialog: dialog.accept())
+    errores = []
+    page.on("pageerror", lambda error: errores.append(str(error)))
+    cita = {}
+
+    def atender(route):
+        r = route.request
+        u = urlsplit(r.url)
+        if u.netloc == "localhost:5500":
+            archivo = (WEB / u.path.lstrip("/")).resolve()
+            if archivo.is_file() and archivo.is_relative_to(WEB):
+                return route.fulfill(path=archivo)
+            return route.abort()
+        if r.url == BOOTSTRAP_URL:
+            return route.fulfill(path=bootstrap_css, content_type="text/css")
+        if u.netloc != API:
+            return route.abort()
+        headers = {"Access-Control-Allow-Origin": SITIO, "Access-Control-Allow-Methods": "GET, POST",
+                   "Access-Control-Allow-Headers": "Content-Type, Authorization"}
+        if r.method == "OPTIONS":
+            return route.fulfill(status=204, headers=headers)
+        carga = r.post_data_json if r.method == "POST" else None
+        ruta = u.path
+        if ruta == "/publico/salon":
+            datos = {"nombre": "Estudio Norte", "plantilla": "clasica", "color_principal": "#285bc9",
+                     "color_fondo": "#f6f8fc", "servicios": [dict(RAIZ, variantes=[VARIANTE], extras=[EXTRA])],
+                     "prestadores": [PERSONA]}
+        elif ruta == "/publico/salon/cotizar":
+            assert carga == {"prestador_id": 4, "servicio_id": 2, "extras_ids": [8]}
+            datos = {"cotizacion_token": COTIZACION, "precio": 145, "duracion_min": 45, "extras": [EXTRA]}
+        elif ruta.endswith("/horas_libres"):
+            if ruta.startswith("/publico/"):
+                assert parse_qs(u.query)["cotizacion"] == [COTIZACION]
+            datos = {"horas": ["10:30", "11:30"], "ocupadas": ["10:00"], "duracion_min": 45}
+        elif ruta == "/publico/salon/agendar":
+            assert carga["cotizacion_token"] == COTIZACION and carga["hora"] == "10:30"
+            cita.update(id=7, slug="salon", token=TOKEN, servicio="Corte largo", extras=[EXTRA],
+                        prestador_id=4, servicio_id=2, prestador="Sofía", precio=145, estado="activa",
+                        hora_inicio="10:30", hora_fin="11:15", fecha=carga["fecha"], cliente_nombre="Ana",
+                        cliente_telefono="2281112233")
+            datos = cita
+        elif ruta == f"/cita/{TOKEN}/reprogramar":
+            assert carga["hora"] == "11:30"
+            cita.update(fecha=carga["fecha"], hora_inicio="11:30", hora_fin="12:15")
+            datos = cita
+        elif ruta == f"/cita/{TOKEN}/cancelar":
+            cita["estado"] = "cancelada"
+            datos = cita
+        elif ruta == f"/cita/{TOKEN}":
+            datos = cita
+        elif ruta == "/yo":
+            datos = {"nombre_negocio": "Estudio Norte", "slug": "salon"}
+        elif ruta == "/panel/agenda":
+            datos = [cita] if parse_qs(u.query).get("fecha") == [cita.get("fecha")] else []
+        elif ruta == "/panel/prestadores":
+            datos = [PERSONA]
+        elif ruta == "/panel/servicios":
+            datos = [RAIZ, VARIANTE]
+        elif ruta == "/panel/apariencia":
+            datos = {"mensaje_bienvenida": "Hola"}
+        elif ruta == "/panel/prestadores/4/horarios":
+            datos = [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}]
+        else:
+            return route.fulfill(status=404, json={"detail": "Ruta sin respuesta de prueba"}, headers=headers)
+        return route.fulfill(json=datos, headers=headers)
+
+    ctx.route("**/*", atender)
+    page.goto(SITIO + "/cita.html?n=salon")
+    page.get_by_role("button", name="Corte largo", exact=False).click()
+    page.get_by_role("checkbox", name="Agregar Peinado").check()
+    page.get_by_role("button", name="Continuar", exact=True).click()
+    page.locator("#tira-dias button").nth(1).click()
+    expect(page.locator("#lista-horas .hora.ocupada")).to_be_disabled()
+    page.locator("#lista-horas [data-hora='10:30']").click()
+    expect(page.locator("#seleccion-reserva")).to_contain_text("$145")
+    assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
+    page.locator("#cli-nombre").fill("Ana")
+    page.locator("#cli-telefono").fill("2281112233")
+    page.locator("#btn-confirmar").click()
+    expect(page.get_by_role("heading", name="Cita confirmada")).to_be_visible()
+
+    page.locator("#listo-enlace").click()
+    page.get_by_role("button", name="Cambiar la hora").click()
+    page.locator("#rep-tira-dias button").nth(2).click()
+    page.locator("#rep-lista-horas [data-hora='11:30']").click()
+    page.get_by_role("button", name="Confirmar el cambio").click()
+    expect(page.locator("#cita-msg")).to_contain_text("cambiamos tu cita")
+
+    # Este JWT de prueba solo activa la interfaz; todas las respuestas de la API son simuladas.
+    page.evaluate("localStorage.setItem('citas_token','x.eyJyb2wiOiJkdWVubyJ9.x')")
+    page.goto(SITIO + "/panel.html")
+    page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
+    expect(page.locator("#agenda-lista")).to_contain_text("Ana")
+    expect(page.locator("#agenda-servicio-libre")).to_have_value("2")
+    expect(page.locator("#agenda-horas-libres button").first).to_be_visible()
+    assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
+    page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
+    page.get_by_role("button", name="Cancelar mi cita").click()
+    expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
+    assert not errores, errores
+    ctx.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bootstrap-css", type=Path, required=True, help="Copia local de Bootstrap 5.3.0")
+    args = parser.parse_args()
+    if not args.bootstrap_css.is_file():
+        parser.error("--bootstrap-css debe apuntar a un archivo existente.")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
+        try:
+            for ancho, alto, tactil in ((1440, 1000, False), (390, 844, True)):
+                probar_recorrido(browser, {"width": ancho, "height": alto}, tactil, args.bootstrap_css)
+                print(f"Recorrido público y panel verificados a {ancho} × {alto}")
+        finally:
+            browser.close()

@@ -7,18 +7,22 @@ import jwt
 from passlib.context import CryptContext
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
+from google.auth.exceptions import GoogleAuthError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
-SECRET_KEY = os.getenv("SECRET_KEY")
-if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY no definida. Agrégala en el archivo .env o en las variables del servidor.")
-if len(SECRET_KEY) < 32:
-    logging.getLogger("auth").warning("SECRET_KEY mide menos de 32 caracteres: conviene una más larga.")
+def _clave_jwt() -> str:
+    clave = os.getenv("SECRET_KEY", "")
+    if len(clave.strip()) < 32:
+        raise RuntimeError("SECRET_KEY debe contener al menos 32 caracteres.")
+    return clave
+
+
+SECRET_KEY = _clave_jwt()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
 TZ_MX = timezone(timedelta(hours=-6))
@@ -47,13 +51,18 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        id_negocio = payload.get("id_negocio")  # None si es el admin
-        id_usuario = payload.get("id_usuario")
-        token_version = payload.get("token_version")
-        if id_usuario is None or token_version is None:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM],
+                             options={"require": ["exp", "id_usuario", "token_version"]})
+        # id_negocio es obligatorio pero puede ser null para el administrador.
+        id_negocio = payload.get("id_negocio")
+        id_usuario = payload["id_usuario"]
+        token_version = payload["token_version"]
+        if ("id_negocio" not in payload or type(payload["exp"]) is not int
+                or type(id_usuario) is not int or id_usuario <= 0
+                or type(token_version) is not int or token_version < 0
+                or (id_negocio is not None and (type(id_negocio) is not int or id_negocio <= 0))):
             raise credentials_exception
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, OverflowError):
         raise credentials_exception
 
     # La versión se valida directamente en MySQL en cada petición autenticada.
@@ -74,6 +83,9 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         if not u or u['token_version'] != token_version or u['negocio_id'] != id_negocio:
             raise credentials_exception
 
+        if u['rol'] not in ('admin', 'dueno', 'prestador') or (u['rol'] == 'admin') != (id_negocio is None):
+            raise credentials_exception
+
         if u['negocio_id'] is not None:
             if not u['negocio_activo']:
                 raise credentials_exception
@@ -85,23 +97,21 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
                 )
 
         # El rol viene de la base de datos, no del token
-        token_data = TokenData(id_negocio=u['negocio_id'], id_usuario=id_usuario, rol=u['rol'])
-        return token_data
+        return TokenData(id_negocio=id_negocio, id_usuario=id_usuario, rol=u['rol'],
+                         token_version=token_version)
     finally:
-        if cursor is not None:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Auth Endpoint ────────────────────────────────────────────────────────────
 def _ip_cliente(request: Request) -> str:
-    # El API se llama directo en onrender.com (no hay Cloudflare delante), así que CF-Connecting-IP
-    # lo puede escribir cualquiera y no se usa. uvicorn ya deja en request.client la IP real que manda Render.
-    # Si algún día el API queda detrás de Cloudflare (dominio propio), aquí se vuelve a leer ese encabezado.
+    # Usar solo la dirección que entrega ASGI. No confiar en cabeceras de proxy
+    # enviadas por el cliente sin una cadena de proxies verificada.
     return get_remote_address(request)
 
 
-limiter = Limiter(key_func=_ip_cliente, default_limits=["300/minute"])
+# No usar la URL como ámbito: incluye tokens de cita e identificadores variables.
+limiter = Limiter(key_func=_ip_cliente, key_style="endpoint", default_limits=["300/minute"])
 
 # Hash falso: así verificar un email que no existe tarda lo mismo que uno que sí existe
 _HASH_FALSO = "$2b$12$uc.7exRwSCTrZ21YdIgWEOd2WRWiEgLv9ewLqlTYCF6qWnRpMCQpa"
@@ -129,9 +139,7 @@ def register_auth_routes(app):
             token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
             return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
         finally:
-            if cursor is not None:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
 
 def _verificar_google(credential: str) -> dict:
@@ -148,6 +156,10 @@ def register_google_route(app):
             info = _verificar_google(datos.credential)
         except ValueError:
             raise HTTPException(status_code=401, detail="No se pudo comprobar tu cuenta de Google")
+        except GoogleAuthError as exc:
+            logging.getLogger("auth").warning("No fue posible consultar la verificación de Google")
+            raise HTTPException(status_code=503, detail="Google no está disponible temporalmente. Intenta de nuevo.",
+                                headers={"Retry-After": "5"}) from exc
         email = (info.get("email") or "").strip().lower()
         sub = info.get("sub")
         if not sub or not email or info.get("email_verified") is not True:
@@ -165,17 +177,28 @@ def register_google_route(app):
                 cursor.execute(columnas + "google_sub IS NULL AND email = %s", (email,))
                 user = cursor.fetchone()
                 if user:
-                    cursor.execute("UPDATE usuarios SET google_sub = %s WHERE id = %s", (sub, user["id"]))
-                    conexion.commit()
+                    # Vinculación atómica: solo la primera identidad puede reclamar una cuenta
+                    # que todavía no tiene Google asociado. Evita que dos logins concurrentes
+                    # con distintos sub se sobrescriban mutuamente.
+                    cursor.execute(
+                        "UPDATE usuarios SET google_sub = %s "
+                        "WHERE id = %s AND google_sub IS NULL AND activo = 1 AND rol = 'dueno'",
+                        (sub, user["id"])
+                    )
+                    if cursor.rowcount == 1:
+                        conexion.commit()
+                    else:
+                        # Otra solicitud pudo ganar la carrera. Solo se permite continuar
+                        # si la identidad que acaba de verificarse es la que quedó vinculada.
+                        cursor.execute(columnas + "google_sub = %s", (sub,))
+                        user = cursor.fetchone()
             if not user:
                 raise HTTPException(status_code=404, detail="Ese correo de Google no tiene un negocio registrado")
 
             token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
             return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
         finally:
-            if cursor is not None:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
 
 def register_yo_route(app):
@@ -200,9 +223,7 @@ def register_yo_route(app):
                 "rol": user.rol,
             }
         finally:
-            if cursor:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)
 
     @app.put("/yo/password")
     @limiter.limit("5/minute")
@@ -221,18 +242,29 @@ def register_yo_route(app):
             if not fila or not pwd_context.verify(datos.password_actual, fila['password_hash']):
                 raise HTTPException(status_code=400, detail="La contraseña actual es incorrecta")
             cursor.execute(
-                "UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
-                (pwd_context.hash(datos.password_nueva), user.id_usuario)
+                "UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 "
+                "WHERE id = %s AND activo = 1 AND token_version = %s AND rol = %s AND negocio_id <=> %s",
+                (pwd_context.hash(datos.password_nueva), user.id_usuario, user.token_version, user.rol, user.id_negocio)
             )
-            cursor.execute("SELECT token_version FROM usuarios WHERE id = %s", (user.id_usuario,))
-            nueva_version = cursor.fetchone()['token_version']
+            # Una revocación o cambio concurrente invalida también esta petición.
+            if cursor.rowcount != 1:
+                raise HTTPException(status_code=401, detail="La sesión cambió. Vuelve a iniciar sesión.")
+            nueva_version = user.token_version + 1
             # Las demás sesiones quedan cerradas, así que sus dispositivos dejan de recibir avisos.
             # El panel vuelve a registrar el dispositivo actual con el token nuevo.
             cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (user.id_usuario,))
             conexion.commit()
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
             return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
+        except HTTPException:
+            revertir_transaccion(conexion, "auth.py")
+            raise
+        except Exception as exc:
+            revertir_transaccion(conexion, "auth.py")
+            if es_error_bloqueo_mysql(exc):
+                logging.getLogger("auth").warning("Bloqueo MySQL al cambiar contraseña del usuario %s", user.id_usuario)
+                raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+            logging.getLogger("auth").exception("Error al cambiar contraseña del usuario %s", user.id_usuario)
+            raise HTTPException(status_code=500, detail="No se pudo actualizar la contraseña") from exc
         finally:
-            if cursor:
-                cursor.close()
-            conexion.close()
+            cerrar_recursos(cursor, conexion)

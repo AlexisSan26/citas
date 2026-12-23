@@ -1,6 +1,13 @@
 import os
+import re
 import logging
-from fastapi import FastAPI, HTTPException
+from time import perf_counter
+from urllib.parse import urlsplit
+from uuid import uuid4
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from mysql.connector.errors import PoolError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from dotenv import load_dotenv
@@ -30,9 +37,72 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RequestValidationError)
+async def errores_de_entrada(request: Request, exc: RequestValidationError):
+    # "input" puede contener todo el cuerpo, incluso al faltar un solo campo.
+    detalle = [{k: error[k] for k in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detalle})
+
+
+class _RedactarTokenAccessLog(logging.Filter):
+    """Evita que Uvicorn registre tokens bearer incluidos en la URL."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            ruta = args[2]
+            ruta = re.sub(r"(/cita/)[^/?#\s]+", r"\1[TOKEN]", ruta)
+            ruta = re.sub(r"([?&](?:t|cotizacion)=)[^&\s]+", r"\1[TOKEN]", ruta)
+            record.args = (*args[:2], ruta, *args[3:])
+        return True
+
+
+# Uvicorn registra método y URL mediante este logger antes de que Render
+# recoja la salida estándar. Se redactan tokens de cita y de cotización.
+logging.getLogger("uvicorn.access").addFilter(_RedactarTokenAccessLog())
+
+
+def _ruta_segura_para_log(path: str) -> str:
+    """Oculta credenciales bearer incluidas en las rutas públicas de citas."""
+    segmentos = path.split("/")
+    if len(segmentos) > 2 and segmentos[1] == "cita" and segmentos[2]:
+        segmentos[2] = "[TOKEN]"
+    return "/".join(segmentos)
+
+
+@app.exception_handler(PoolError)
+def manejar_pool_agotado(request: Request, exc: PoolError):
+    """Responde con indisponibilidad temporal sin registrar tokens de acceso."""
+    ruta = _ruta_segura_para_log(request.url.path)
+    logging.getLogger("database").warning("Pool MySQL agotado al atender %s %s", request.method, ruta)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Servicio temporalmente saturado. Intenta de nuevo en unos segundos."},
+        headers={"Retry-After": "2"},
+    )
+
+
 app.add_middleware(SlowAPIMiddleware)
 
-ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+def _origenes_cors(config: str, entorno: str) -> list[str]:
+    origenes = []
+    esquemas = ("https", "http") if entorno == "development" else ("https",)
+    for valor in config.split(","):
+        if not valor.strip():
+            continue
+        origen = valor.strip().removesuffix("/")
+        url = urlsplit(origen)
+        if (url.scheme not in esquemas or not url.hostname or url.username is not None
+                or "*" in origen or "\\" in origen or any(c.isspace() for c in origen)
+                or origen != f"{url.scheme}://{url.netloc}" or url.port == 0):
+            raise RuntimeError("ALLOWED_ORIGINS requiere orígenes exactos y HTTPS fuera de desarrollo.")
+        origenes.append(origen)
+    return origenes
+
+
+ALLOWED_ORIGINS = _origenes_cors(os.getenv("ALLOWED_ORIGINS", ""), ENV)
 if ENV == "development":
     ALLOWED_ORIGINS += ["http://localhost:63342", "http://127.0.0.1:63342", "http://localhost:5500", "http://127.0.0.1:5500"]
 
@@ -43,11 +113,52 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_origin_regex=LAN_ORIGIN_REGEX,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["X-Request-ID"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+
+@app.middleware("http")
+async def agregar_cabeceras_seguridad(request: Request, call_next):
+    """Cabeceras defensivas para todas las respuestas de la API, incluso errores."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    # Incluye login, registro, cotizaciones y reservas que emiten credenciales.
+    # Se conserva el caché de recursos públicos como logos e iconos.
+    if (request.method not in {"GET", "HEAD", "OPTIONS"}
+            or request.url.path.startswith(("/cita/", "/panel/", "/admin/", "/yo"))
+            or "authorization" in request.headers):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
+
+@app.middleware("http")
+async def registrar_peticion(request: Request, call_next):
+    """Correlación y latencia de respuesta sin registrar URLs ni valores de entrada."""
+    inicio = perf_counter()
+    request_id = uuid4().hex
+    estado = 500
+    try:
+        respuesta = await call_next(request)
+        estado = respuesta.status_code
+        respuesta.headers["X-Request-ID"] = request_id
+        return respuesta
+    finally:
+        ruta = getattr(request.scope.get("route"), "path", None) or "sin_ruta"
+        logging.getLogger("api").info(
+            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f",
+            request_id, ruta, estado, (perf_counter() - inicio) * 1000,
+        )
+
 
 # ─── Registro de rutas ────────────────────────────────────────────────────────
 register_auth_routes(app)
@@ -81,7 +192,14 @@ def salud():
         logging.getLogger("salud").exception("Fallo al consultar la base de datos")
         raise HTTPException(status_code=503, detail="Servicio temporalmente no disponible")
     finally:
+        # Un fallo al cerrar el cursor no debe impedir devolver la conexión al pool.
         if cursor is not None:
-            cursor.close()
+            try:
+                cursor.close()
+            except Exception:
+                logging.getLogger("salud").exception("No se pudo cerrar el cursor del health check")
         if conn is not None:
-            conn.close()
+            try:
+                conn.close()
+            except Exception:
+                logging.getLogger("salud").exception("No se pudo devolver la conexión del health check al pool")

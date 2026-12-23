@@ -110,7 +110,7 @@ function _htmlBloqueos() {
                 </div>
             </div>
             <div class="acciones">
-                <button class="btn btn-outline-danger btn-sm" onclick="quitarBloqueo(${b.id})">Quitar</button>
+                <button class="btn btn-outline-danger btn-sm" data-panel-action="bloqueo-quitar" data-id="${b.id}">Quitar</button>
             </div>
         </div>`).join("");
 }

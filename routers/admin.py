@@ -3,9 +3,11 @@ Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su
 los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
 También captura los servicios, prestadores y horarios de cada negocio.
 """
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
-from database import conectar_bd
+from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
                     ServicioDatos, PrestadorDatos, RangoHorario)
@@ -13,7 +15,8 @@ from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(_require_admin)])
+logger = logging.getLogger(__name__)
 
 
 def _existe_negocio(cursor, id_negocio: int):
@@ -31,10 +34,13 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
         _existe_negocio(cursor, id_negocio)
         cursor.execute(f"UPDATE negocios SET {columna} = %s WHERE id = %s", (valor, id_negocio))
         conexion.commit()
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.get("/negocios")
@@ -56,9 +62,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
                  "vencido": n["vence_el"] is not None and n["vence_el"] < hoy}
                 for n in cursor.fetchall()]
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.post("/negocios")
@@ -75,6 +79,10 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         cursor.execute("SELECT id FROM usuarios WHERE email = %s", (datos.email,))
         if cursor.fetchone():
             raise HTTPException(status_code=409, detail="Ese correo ya tiene una cuenta")
+        if datos.whatsapp:
+            cursor.execute("SELECT id FROM negocios WHERE whatsapp = %s", (datos.whatsapp,))
+            if cursor.fetchone():
+                raise HTTPException(status_code=409, detail="Ese WhatsApp ya tiene un negocio")
 
         cursor.execute(
             "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el) VALUES (%s, %s, %s, %s, %s)",
@@ -88,15 +96,15 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         conexion.commit()
         return {"id": id_negocio, "slug": datos.slug}
     except IntegrityError:   # dos altas iguales al mismo tiempo
-        conexion.rollback()
-        raise HTTPException(status_code=409, detail="Esa dirección o ese correo ya están en uso")
-    except Exception:
-        conexion.rollback()
+        revertir_transaccion(conexion, "routers/admin.py")
+        raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
         raise
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/negocios/{id_negocio}/activo")
@@ -109,9 +117,25 @@ def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depe
 @router.put("/negocios/{id_negocio}/vence")
 def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
-    _actualizar_negocio(id_negocio, "vence_el", datos.vence_el)
-    _actualizar_negocio(id_negocio, "plan", "pagado")
-    return {"mensaje": "Vencimiento actualizado"}
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        _existe_negocio(cursor, id_negocio)
+        # Vencimiento y plan son un único cambio lógico: nunca deben quedar desincronizados.
+        cursor.execute(
+            "UPDATE negocios SET vence_el = %s, plan = 'pagado' WHERE id = %s",
+            (datos.vence_el, id_negocio)
+        )
+        conexion.commit()
+        return {"mensaje": "Vencimiento actualizado"}
+    except Exception as exc:
+        revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
 
 
 @router.put("/negocios/{id_negocio}/password")
@@ -132,10 +156,20 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
         cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
         conexion.commit()
         return {"mensaje": "Contraseña restablecida"}
+    except HTTPException:
+        revertir_transaccion(conexion, "routers/admin.py")
+        raise
+    except Exception as exc:
+        # El hash, la revocación de sesiones y la limpieza de push son una sola operación.
+        # Si cualquiera falla, no debe quedar un cambio parcial.
+        revertir_transaccion(conexion, "routers/admin.py")
+        if es_error_bloqueo_mysql(exc):
+            logger.warning("Bloqueo MySQL al restablecer contraseña del negocio %s", id_negocio)
+            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        logger.exception("Error al restablecer contraseña del negocio %s", id_negocio)
+        raise HTTPException(status_code=500, detail="No se pudo restablecer la contraseña") from exc
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Servicios y prestadores de un negocio ────────────────────────────────────
@@ -149,10 +183,9 @@ def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
         cursor = conexion.cursor(dictionary=True)
         _existe_negocio(cursor, id_negocio)
     finally:
-        if cursor:
-            cursor.close()
-        conexion.close()
-    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno")
+        cerrar_recursos(cursor, conexion)
+    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
+                     token_version=user.token_version)
 
 
 @router.get("/negocios/{id_negocio}/catalogo")

@@ -69,10 +69,23 @@ async function _desactivarAvisos() {
 // que vuelve a llamar a cerrarSesion y haría un ciclo). La suscripción del navegador se conserva:
 // al volver a entrar, sincronizarAvisos() la registra de nuevo sin pedir permiso otra vez.
 async function quitarAvisosDeEsteDispositivo(token) {
+    let sub = null;
     try {
-        if (!token || !_avisosSoportados()) return;
-        const sub = await _suscripcionActual();
-        if (!sub) return;
+        if (!_avisosSoportados()) return;
+        sub = await _suscripcionActual();
+    } catch (e) {
+        return;
+    }
+    if (!sub) return;
+
+    // Primero se revoca en el navegador. Así, incluso sin red o con JWT vencido,
+    // este dispositivo deja de recibir avisos antes de que otra cuenta use el panel.
+    try { await sub.unsubscribe(); } catch (e) {}
+
+    // La baja remota limpia la fila del usuario. Es secundaria: el endpoint local
+    // ya quedó revocado aunque el servidor no responda o rechace el token.
+    if (!token) return;
+    try {
         await originalFetch(`${API_URL}/panel/push/desuscribir`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
@@ -81,7 +94,6 @@ async function quitarAvisosDeEsteDispositivo(token) {
         });
     } catch (e) {}
 }
-
 // Al entrar al panel (y al cambiar la contraseña): si el permiso ya estaba dado y el navegador tiene
 // suscripción, se registra de nuevo en el servidor. No pide permiso ni muestra nada.
 // Si el dueño tocó «Desactivar avisos», la suscripción del navegador ya no existe y aquí no se hace nada.

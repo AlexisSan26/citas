@@ -12,11 +12,12 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 |---|---|
 | `main.py`, `auth.py`, `database.py`, `models.py`, `push.py` | Aplicación FastAPI |
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
+| `disponibilidad.py`, `reglas_citas.py`, `cotizaciones.py` | Disponibilidad y reglas compartidas de reserva, catálogo y cotización |
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
-| `db/migraciones/` | Migraciones 001 a 009, se ejecutan en orden |
+| `db/migraciones/` | Migraciones 001 a 014, se ejecutan en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions: `[slug].js` (dirección corta y vista previa al compartir) y `negocio/[[slug]].js` (panel y manifiesto por negocio) |
-| `tests/` | Pruebas con pytest (ver `tests/README.md`) |
+| `tests/` | Pruebas de API, MySQL, JavaScript y navegador |
 | `crear_admin.py`, `generar_vapid.py`, `generar_iconos.py` | Scripts de una sola vez |
 
 ## Instalación local
@@ -26,9 +27,9 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m venv .venv
    pip install -r requirements.txt
    ```
-2. En tu MySQL local, ejecuta `db/fase1_citas.sql` y luego cada archivo de `db/migraciones/` en orden (001 a 009).
-3. Crea un archivo `.env` en la raíz (no se sube al repo) con las variables de la tabla de abajo.
-4. Genera las llaves de avisos push (una sola vez) y copia las líneas que imprime al `.env`:
+2. Para levantar la aplicación completa en un MySQL 8 local de desarrollo, inicializa el esquema con `db/fase1_citas.sql` y luego carga los archivos de `db/migraciones/` en orden (001 a 014). El SQL inicial crea el esquema `citas` e inserta datos de demostración. Si solo vas a correr las pruebas, usa el [esquema desechable de la suite](tests/README.md#api-y-mysql).
+3. Crea un archivo `.env` en la raíz con `ENV=development`, los datos de tu MySQL local (incluido `DB_PORT`) y los secretos locales de la tabla de abajo. Configura `COTIZACION_SECRET` para probar reservas con extras.
+4. Si vas a probar avisos push, genera llaves locales una vez y copia las líneas que imprime al `.env`:
    ```
    python generar_vapid.py
    ```
@@ -41,18 +42,19 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    uvicorn main:app --reload
    ```
    Queda en `http://127.0.0.1:8000`.
-7. Sirve la carpeta `web/` con cualquier servidor estático (por ejemplo Live Server en el puerto 5500 o el servidor de PyCharm en el 63342). En `localhost` el frontend llama solo a `http://127.0.0.1:8000`. Las Pages Functions (`/elfilo`, `/negocio/elfilo`) solo existen en Cloudflare, así que en local abre las páginas por su archivo (`cita.html`, `panel.html`, `admin.html`).
+7. Sirve `web/` en el puerto 5500 o 63342. Por ejemplo, desde la raíz ejecuta `python -m http.server 5500 --bind 127.0.0.1 --directory web`. Abre `http://127.0.0.1:5500/cita.html?n=<slug>` para reservar, `/panel.html` para el dueño y `/admin.html` para superadministración. En este modo la interfaz consulta `http://127.0.0.1:8000` y las rutas amigables las proporciona Cloudflare Pages.
 
 ## Variables de entorno
 
 | Variable | Para qué |
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL |
-| `DB_SSL_CA` | Ruta al certificado de Aiven (en producción). Si se define, se verifica el servidor |
+| `DB_POOL_SIZE` | Conexiones MySQL por proceso. Predeterminado 8, rango de 1 a 32 |
+| `DB_SSL_CA` | Ruta al certificado CA de MySQL, obligatoria fuera de `ENV=development`. Se verifican el certificado y la identidad del servidor |
 | `SECRET_KEY` | Firma de las sesiones (JWT). Mínimo 32 caracteres; cambiarla cierra todas las sesiones |
 | `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
 | `ENV` | `development` habilita `/docs` y los orígenes locales de CORS; cualquier otro valor es producción |
-| `ALLOWED_ORIGINS` | Orígenes permitidos por CORS, separados por coma (por ejemplo la URL de Cloudflare Pages) |
+| `ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin comodines ni rutas. Fuera de desarrollo se exige HTTPS |
 | `URL_PUBLICA` | URL pública del frontend, para armar los enlaces de los recordatorios |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Avisos push. `VAPID_SUBJECT` es un `mailto:` de contacto |
 | `GOOGLE_CLIENT_ID` | Entrar y registrarse con Google. Tiene un valor por defecto en `auth.py` |
@@ -60,33 +62,45 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 
 ## Pruebas
 
-Corren contra un MySQL **local** y se niegan a correr contra Aiven. Pasos y variables en `tests/README.md`. En GitHub corren solas en cada push y pull request (`.github/workflows/pruebas.yml`).
+La [guía de pruebas](tests/README.md) cubre MySQL 8 local desechable, Node y el recorrido opcional en Chromium con API simulada. El workflow de GitHub Actions comprueba sintaxis, ejecuta las suites Python y JavaScript y carga las migraciones únicamente en su contenedor MySQL efímero.
 
-```
-pytest tests/ -v
-```
+## Documentación
+
+- [Arquitectura, API y flujos de reserva](docs/arquitectura-actual.md)
+- [Base de datos, capacidad y restauración](docs/base-de-datos.md)
+- [Seguridad, avisos y diagnóstico operativo](docs/seguridad-y-operacion.md)
+- [Auditoría y seguimiento de hallazgos](docs/auditoria-integral.md#seguimiento-de-la-rama-de-evolución)
+- [Validación del candidato y preparación de la salida](docs/preparacion-produccion.md)
 
 ## Despliegue
 
-**Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free se duerme tras 15 minutos sin tráfico.
+**Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free puede suspender la instancia tras un periodo sin tráfico. Si se utiliza un monitor externo para mantenerla activa, su configuración vive fuera de este repositorio y debe revisarse en el panel del proveedor.
 
-**Frontend (Cloudflare Pages):** carpeta de salida `web`, sin comando de build. La URL del API está escrita en `web/js/api.js`, en `functions/[slug].js` y en `functions/negocio/[[slug]].js`; si cambia, hay que actualizarla en los tres.
+**Frontend (Cloudflare Pages):** carpeta de salida `web`, sin comando de build. La URL de la API se define en `web/js/api.js`, `web/js/cita.js`, `web/js/admin.js`, `functions/[slug].js` y `functions/negocio/[[slug]].js`.
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Migraciones 008 y 009:** antes de ejecutarlas, crear un respaldo verificable y revisar las precondiciones indicadas en cada archivo. La migración 008 exige que las consultas de prevalidación devuelvan cero registros. La 009 agrega soporte para variantes, extras y snapshots históricos. Ejecutarlas en una ventana de mantenimiento, después de las migraciones 001-007 y antes de desplegar la versión de la aplicación que depende de ellas. No se ejecutan automáticamente desde CI ni desde el arranque de Render.
+**Estado de las migraciones:** el propietario confirmó que 008 a 013 se aplicaron manualmente en Aiven. El estado de la [migración 014 de suscripciones push](docs/base-de-datos.md#migración-014-de-suscripciones-push) en Aiven queda por verificar. El arranque de Render se limita a iniciar la aplicación.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 
 **Después de desplegar,** comprueba `GET /salud` (responde `{"estado": "ok"}` si la base conecta) y abre una página pública de un negocio. Comprueba también una reserva con variantes/extras y una reserva sin extras.
 
+## Operación y health checks
+
+- `GET /` confirma que el proceso HTTP responde; no valida dependencias.
+- `GET /salud` comprueba además una conexión MySQL con `SELECT 1`; puede responder 503 si Aiven no está disponible aunque FastAPI siga vivo.
+- El pool MySQL tiene 8 conexiones por proceso por defecto y espera hasta 8 segundos por una conexión libre. Antes de aumentar workers o instancias, calcular el total máximo contra el límite contratado de Aiven.
+- No hay manifiesto Render ni configuración Cloudflare versionada en este repositorio; los valores de servicio, health check, variables y monitores externos deben verificarse en sus respectivos paneles.
+- Las Pages Functions esperan hasta 8 segundos al consultar la API para generar metadatos sociales o manifiestos dinámicos; si la API no responde, entregan una respuesta genérica.
+- Un monitor externo/keep-alive no sustituye alertas de disponibilidad, errores ni saturación.
+
 ## Respaldos
 
-Se hacen con `mysqldump` usando `--hex-blob` (por las imágenes guardadas en la base). En PowerShell usa `--result-file` en lugar de `>`. Los respaldos traen teléfonos de clientes y hashes de contraseñas: guárdalos en `respaldos/` (ya está en `.gitignore`) y nunca los subas al repo. La restauración todavía no se ha probado ni documentado.
+Se hacen con `mysqldump` usando `--hex-blob` (por las imágenes guardadas en la base). En PowerShell usa `--result-file` en lugar de `>`. Los respaldos traen teléfonos de clientes y hashes de contraseñas: guárdalos en `respaldos/` (ya está en `.gitignore`) y nunca los subas al repo. Consulta el [procedimiento de restauración aislada](docs/base-de-datos.md#respaldos-y-restauración). La restauración de un respaldo real sigue pendiente de verificación.
 
 ## Seguridad y operación
 
-- El limitador de intentos usa la IP real que manda Render y vive en memoria (se reinicia al reiniciar el servidor).
-- Si el API pasa a estar detrás de Cloudflare (dominio propio), hay que volver a leer `CF-Connecting-IP` en `_ip_cliente` (`auth.py`).
+- El limitador de intentos usa la dirección entregada por ASGI y guarda contadores en memoria del proceso. La cadena de proxies de confianza debe volver a validarse si cambia la topología.
 - Los números bloqueados por negocio viven en la tabla `telefonos_bloqueados`.
 - Las cabeceras de seguridad de las páginas están en `web/_headers`.
