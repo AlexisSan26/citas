@@ -667,3 +667,27 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
         color: inherit;
     }
 }
+
+/* Nueva cita: la tira de días conserva una columna por fecha y se desplaza
+   horizontalmente dentro del modal, sin que las fichas se compriman o monten. */
+#modal-cita #cit-dias {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: .4rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 62px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+#modal-cita #cit-dias .dia-ficha {
+    flex: 0 0 54px;
+    width: 54px;
+    min-width: 54px;
+    scroll-snap-align: start;
+}
