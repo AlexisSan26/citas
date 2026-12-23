@@ -7,7 +7,7 @@ let _cita = null;
 const _rep = { fecha: null, hora: null };
 let _repReq = 0;   // descarta respuestas viejas si el cliente cambia de día rápido
 
-const ESTADOS = { activa: "Cita activa", cancelada: "Cita cancelada", no_llego: "No asististe", completada: "Cita completada" };
+const ESTADOS = { activa: "Cita confirmada", cancelada: "Cita cancelada", no_llego: "No asististe", completada: "Cita completada" };
 
 async function iniciarMiCita(token) {
     _token = token;
