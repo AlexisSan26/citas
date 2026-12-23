@@ -1,6 +1,16 @@
 // Pantalla de bloqueos: ausencias de un prestador ("el jueves salgo a las 7", vacaciones).
 // Crear un bloqueo NO cancela citas: avisa cuáles quedan dentro y el dueño decide.
 let _bloqueos = [];
+let _bloqueosReq = 0;
+
+function limpiarBloqueosPanel() {
+    ++_bloqueosReq;
+    _bloqueos = [];
+    document.getElementById("bloq-motivo").value = "";
+    for (const id of ["bloq-prestador", "bloq-resumen", "bloq-aviso", "bloqueos-lista"]) {
+        document.getElementById(id).textContent = "";
+    }
+}
 
 function _ahoraMX() {   // "AAAA-MM-DDTHH:MM" en hora de México
     return new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16).replace(" ", "T");
@@ -60,10 +70,11 @@ function pintarResumenBloqueo() {
 }
 
 async function abrirBloqueos() {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
     document.getElementById("bloq-aviso").innerHTML = "";
     if (!document.getElementById("bloq-dia").value) _sugerirRangoBloqueo();
     const sel = document.getElementById("bloq-prestador");
-    const sesion = sesionCachePanel;
     const pintar = datos => {
         const elegido = sel.value;
         const prestadores = datos.filter(p => p.activo);
@@ -85,12 +96,20 @@ async function abrirBloqueos() {
 }
 
 async function cargarBloqueos() {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
+    const req = ++_bloqueosReq;
+    const vigente = () => req === _bloqueosReq && cachePanelVigente(sesion);
     const lista = document.getElementById("bloqueos-lista");
+    _bloqueos = [];
+    lista.textContent = "Cargando…";
     try {
-        _bloqueos = await api("/panel/bloqueos");
+        const bloqueos = await api("/panel/bloqueos");
+        if (!vigente()) return;
+        _bloqueos = bloqueos;
         lista.innerHTML = _htmlBloqueos();
     } catch (e) {
-        lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+        if (vigente()) lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
     }
 }
 
@@ -123,6 +142,8 @@ function _htmlBloqueos() {
 }
 
 async function crearBloqueo() {
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
     const prestador_id = parseInt(document.getElementById("bloq-prestador").value, 10);
     const rango = _rangoBloqueo();
     const motivo = document.getElementById("bloq-motivo").value.trim();
@@ -134,12 +155,13 @@ async function crearBloqueo() {
 
     try {
         const r = await api("/panel/bloqueos", "POST", { prestador_id, inicio, fin, motivo: motivo || null });
+        if (!cachePanelVigente(sesion)) return;
         document.getElementById("bloq-motivo").value = "";
         _mostrarConflictos(r.citas_en_conflicto);
         mostrarToast("Día libre guardado");
         cargarBloqueos();
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     }
 }
 
@@ -160,11 +182,13 @@ function _mostrarConflictos(citas) {
 
 async function quitarBloqueo(id) {
     if (!confirm("¿Quitar este día libre? Esas horas volverán a estar disponibles para los clientes.")) return;
+    const sesion = sesionCachePanel;
+    if (!cachePanelVigente(sesion)) return;
     try {
         await api(`/panel/bloqueos/${id}`, "DELETE");
-        mostrarToast("Día libre quitado");
+        if (cachePanelVigente(sesion)) mostrarToast("Día libre quitado");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     }
-    cargarBloqueos();
+    if (cachePanelVigente(sesion)) cargarBloqueos();
 }

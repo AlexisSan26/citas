@@ -1,5 +1,6 @@
 // Pantalla de prestadores: lista, alta, edición, servicios que hace cada uno y activar/desactivar.
 let _prestadores = [];
+let _prestadorOriginal = null;
 let _serviciosDePrestadores = [];   // todos los servicios del negocio (para las casillas del formulario)
 
 async function _traerServiciosParaPrestadores() {
@@ -56,13 +57,16 @@ function irAHorario(id) {   // abre Horarios ya con esa persona elegida
 
 // Sin id: prestador nuevo. Con id: edita ese prestador.
 async function abrirFormPrestador(id = null) {
+    const sesion = sesionCachePanel;
     try {
         await _traerServiciosParaPrestadores();   // por si se creó un servicio hace un momento
     } catch (e) {
         mostrarToast(e.message, true);
         return;
     }
+    if (!cachePanelVigente(sesion)) return;
     const p = id ? _prestadores.find(x => x.id === id) : null;
+    _prestadorOriginal = p ? { ...p } : null;
     document.getElementById("prest-titulo").textContent = p ? "Editar persona" : "Nueva persona";
     document.getElementById("prest-id").value = p ? p.id : "";
     document.getElementById("prest-nombre").value = p ? p.nombre : "";
@@ -86,25 +90,38 @@ async function guardarPrestador() {
     const id = document.getElementById("prest-id").value;
     const nombre = document.getElementById("prest-nombre").value.trim();
     const activo = document.getElementById("prest-activo").checked;
-    const servicio_ids = [...document.querySelectorAll("#prest-servicios input:checked")].map(i => parseInt(i.value, 10));
+    const servicio_ids = [...document.querySelectorAll("#prest-servicios input:checked")]
+        .map(i => parseInt(i.value, 10)).sort((a, b) => a - b);
     const msg = document.getElementById("prest-msg");
     const boton = document.getElementById("btn-guardar-prestador");
 
     if (!nombre) { msg.textContent = "Escribe el nombre."; return; }
 
+    if (boton.disabled) return;
     boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const original = _prestadorOriginal;
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _prestadorOriginal;
     try {
         const datos = { nombre, activo, servicio_ids };
         let r = {};
-        if (id) r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", datos);
-        else await escribirPanel("/panel/prestadores", "POST", datos);
+        if (id) {
+            const actualizados = await datosEdicionPanel("/panel/prestadores", original, datos, sesion);
+            if (!mismaEdicion() || !document.getElementById("modal-prestador").classList.contains("abierto")) return;
+            r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", actualizados);
+        } else await escribirPanel("/panel/prestadores", "POST", datos);
+        if (!mismaEdicion()) return;
         cerrarModal("modal-prestador");
         mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
         cargarPrestadores();
         mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
     } catch (e) {
-        msg.textContent = e.message;
-        boton.disabled = false;
+        if (mismaEdicion()) {
+            msg.textContent = e.message;
+            if (id && cachePanelVigente(sesion)) cargarPrestadores();
+        }
+    } finally {
+        if (mismaEdicion()) boton.disabled = false;
     }
 }
 

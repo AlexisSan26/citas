@@ -236,7 +236,7 @@ async function guardarApariencia() {
     const ruta = "/panel/apariencia";
     _apGuardando = boton.disabled = true;
     try {
-        const actual = await leerCachePanel(ruta, { forzar: true });
+        const actual = await refrescarAntesDeGuardarPanel(ruta, sesion);
         if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "apariencia" || firma !== _firmaFormularioAp()) return;
         if (Object.keys(datos).some(campo => actual[campo] !== _apServidor[campo])) {
             throw new Error("La apariencia cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Apariencia para cargar la versión actual.");
@@ -252,7 +252,7 @@ async function guardarApariencia() {
     } catch (e) {
         if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
-        if (cachePanelVigente(sesion)) {
+        if (sesion === sesionCachePanel) {
             _apGuardando = false;
             boton.disabled = false;
         }
@@ -284,7 +284,7 @@ function _actualizarLogoPanel(sesion, tipo, url, actual) {
 
 async function _revisarImagenPanel(sesion, tipo) {
     if (!_apServidor) throw new Error("Espera a que cargue Apariencia.");
-    const actual = await leerCachePanel("/panel/apariencia", { forzar: true });
+    const actual = await refrescarAntesDeGuardarPanel("/panel/apariencia", sesion);
     if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
     if ((actual[`${tipo}_url`] || null) !== _apImagenes[tipo]) {
         _pintarImagen(tipo, actual[`${tipo}_url`]);

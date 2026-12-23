@@ -270,7 +270,7 @@ async function guardarHorarios() {
     const ruta = `/panel/prestadores/${id}/horarios`;
     _horGuardando = sel.disabled = boton.disabled = true;
     try {
-        const filas = await leerCachePanel(ruta, { forzar: true });
+        const filas = await refrescarAntesDeGuardarPanel(ruta, sesion);
         if (!cachePanelVigente(sesion) || req !== _horReq || document.body.dataset.pantalla !== "horarios" || firma !== _firmaHorario()) return;
         if (JSON.stringify(filas) !== _horServidor) {
             throw new Error("El horario cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Horarios para cargar la versión actual.");
@@ -286,6 +286,6 @@ async function guardarHorarios() {
     } catch (e) {
         if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
-        if (cachePanelVigente(sesion)) _horGuardando = sel.disabled = boton.disabled = false;
+        if (sesion === sesionCachePanel) _horGuardando = sel.disabled = boton.disabled = false;
     }
 }

@@ -35,7 +35,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     cita = {}
     estado = {"apariencia": {"nombre": "Estudio Norte", "slug": "salon", "mensaje_bienvenida": "Hola"},
               "horarios": [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}],
-              "sesion_expirada": False, "guardado_falla": False, "peticiones_yo": 0}
+              "servicio": dict(RAIZ), "sesion_expirada": False, "guardado_falla": False, "peticiones_yo": 0}
     escrituras = []
 
     def atender(route):
@@ -94,7 +94,12 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         elif ruta == "/panel/prestadores":
             datos = [PERSONA]
         elif ruta == "/panel/servicios":
-            datos = [RAIZ, VARIANTE]
+            datos = [estado["servicio"], VARIANTE]
+        elif ruta == "/panel/servicios/extras":
+            datos = [EXTRA]
+        elif ruta == "/panel/servicios/1" and r.method == "PUT":
+            estado["servicio"].update(carga)
+            datos = {"mensaje": "Servicio actualizado"}
         elif ruta == "/panel/apariencia":
             if r.method == "PUT":
                 escrituras.append(ruta)
@@ -148,6 +153,15 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1'))") == {
         "nombre_negocio": "Estudio Norte", "slug": "salon", "logo_url": None,
     }
+
+    page.evaluate('irA("servicios")')
+    page.locator('[data-panel-action="servicio-editar"][data-id="1"]').click()
+    expect(page.locator("#srv-precio")).to_have_value("100")
+    estado["servicio"].update(precio=180, duracion_min=45)
+    page.locator("#srv-nombre").fill("Corte nuevo")
+    page.locator("#btn-guardar-servicio").click()
+    expect(page.locator("#toast")).to_have_text("Servicio actualizado")
+    assert estado["servicio"] == dict(RAIZ, nombre="Corte nuevo", precio=180, duracion_min=45)
 
     page.evaluate('irA("apariencia")')
     guardar = page.locator("#btn-guardar-apariencia")

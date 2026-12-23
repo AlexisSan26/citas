@@ -122,23 +122,44 @@ async function leerVariosCachePanel(rutas) {
     throw new Error("Sesión expirada");
 }
 
-async function registroActualPanel(ruta, id, sesion) {
+async function refrescarAntesDeGuardarPanel(ruta, sesion) {
     // El guardado requiere una lectura iniciada después de la acción del dueño.
     const pendiente = sesion?.datos.get(ruta)?.peticion;
     if (pendiente) await pendiente.catch(() => {});
     if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
-    const registros = await leerCachePanel(ruta, { forzar: true });
+    const datos = await leerCachePanel(ruta, { forzar: true });
     if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    return datos;
+}
+
+async function registroActualPanel(ruta, id, sesion) {
+    const registros = await refrescarAntesDeGuardarPanel(ruta, sesion);
     const registro = registros.find(r => r.id === id);
     if (!registro) throw new Error("Este registro ya no está disponible. Actualiza la lista.");
     return registro;
+}
+
+async function datosEdicionPanel(ruta, original, borrador, sesion) {
+    const actual = await registroActualPanel(ruta, original.id, sesion);
+    const datos = {};
+    // Conserva los campos editados en otro dispositivo que el dueño no tocó en este formulario.
+    for (const campo of Object.keys(borrador)) {
+        const inicial = JSON.stringify(original[campo]);
+        const local = JSON.stringify(borrador[campo]);
+        const remoto = JSON.stringify(actual[campo]);
+        if (local !== inicial && remoto !== inicial && local !== remoto) {
+            throw new Error("Este registro cambió en otro dispositivo. Conserva tu borrador y vuelve a abrir la edición para revisar la versión actual.");
+        }
+        datos[campo] = local === inicial ? actual[campo] : borrador[campo];
+    }
+    return datos;
 }
 
 async function guardarCambioPanel(ruta, enviar) {
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
     const resultado = await enviar();
-    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
+    if (sesion !== sesionCachePanel) throw new Error("Sesión expirada");
     sesion.onboarding = null;
     if (ruta === "/panel/apariencia" || ruta.startsWith("/panel/imagen/")) {
         sesion.datos.delete("/panel/apariencia");
@@ -153,6 +174,8 @@ async function guardarCambioPanel(ruta, enviar) {
             }
         }
     }
+    // El servidor pudo confirmar mientras el evento de renovación esperaba en esta pestaña.
+    if (!cachePanelVigente(sesion)) throw new Error("Sesión expirada");
     return resultado;
 }
 

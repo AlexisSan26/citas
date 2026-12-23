@@ -285,3 +285,142 @@ test("números bloqueados descarta respuestas anteriores a un cierre o cambio de
         if (otraCuenta) assert.match(lista.innerHTML, /Cuenta actual/);
     }
 });
+
+test("la edición conserva campos remotos sin tocar y avisa si ambos dispositivos editan el mismo campo", async () => {
+    const caso = preparar();
+    const base = { id: 1, nombre: "Corte", precio: 100, duracion_min: 30, activo: true };
+    const actual = { ...base, precio: 180, duracion_min: 45 };
+    const sesion = caso.ejecutar("sesionCachePanel");
+    caso.respuestas.set(`GET ${servicios}`, () => [actual]);
+    const cambios = { nombre: "Corte nuevo", precio: 100, duracion_min: 30, activo: true };
+    const datos = await caso.contexto.datosEdicionPanel(servicios, base, cambios, sesion);
+    assert.deepEqual({ ...datos }, { ...cambios, precio: 180, duracion_min: 45 });
+
+    await assert.rejects(
+        caso.contexto.datosEdicionPanel(servicios, base, { ...cambios, precio: 150 }, sesion),
+        /cambió en otro dispositivo/,
+    );
+
+    const persona = { id: 4, nombre: "Sofía", activo: true, servicio_ids: [1, 2] };
+    caso.respuestas.set(`GET ${equipo}`, () => [{ ...persona, servicio_ids: [2, 3] }]);
+    const asignaciones = await caso.contexto.datosEdicionPanel(equipo, persona, {
+        nombre: "Sofía R.", activo: true, servicio_ids: [1, 2],
+    }, sesion);
+    assert.deepEqual({ ...asignaciones }, { nombre: "Sofía R.", activo: true, servicio_ids: [2, 3] });
+});
+
+test("Días libres borra la vista al cerrar y descarta GET y guardados de la sesión anterior", async () => {
+    const caso = preparar();
+    const campos = new Map();
+    const campo = id => {
+        if (!campos.has(id)) campos.set(id, { textContent: "Datos anteriores", value: "4" });
+        return campos.get(id);
+    };
+    const listaAnterior = respuestaPendiente();
+    const guardadoAnterior = respuestaPendiente();
+    const ruta = "/panel/bloqueos";
+    const avisos = [];
+    Object.assign(caso.contexto, {
+        document: { getElementById: campo },
+        mostrarToast: texto => avisos.push(texto),
+    });
+    caso.ejecutar(readFileSync(new URL("../web/js/bloqueos.js", import.meta.url), "utf8"));
+    caso.ejecutar('_rangoBloqueo = () => ({ inicio: "2032-02-10T10:00", fin: "2032-02-10T11:00" });\n' +
+        '_htmlBloqueos = () => _bloqueos.map(b => b.prestador).join();');
+    caso.respuestas.set(`GET ${ruta}`, () => listaAnterior.promise);
+    caso.respuestas.set(`POST ${ruta}`, () => guardadoAnterior.promise);
+    const operaciones = [caso.contexto.cargarBloqueos(), caso.contexto.crearBloqueo()];
+
+    caso.contexto.cerrarCachePanel();
+    caso.contexto.limpiarBloqueosPanel();
+    assert.equal(campo("bloqueos-lista").textContent, "");
+    assert.equal(campo("bloq-aviso").textContent, "");
+    assert.equal(campo("bloq-motivo").value, "");
+    caso.storage.set("citas_token", token(2));
+    caso.contexto.iniciarCachePanel(token(2));
+    caso.respuestas.set(`GET ${ruta}`, () => [{ id: 8, prestador: "Equipo actual" }]);
+    await caso.contexto.cargarBloqueos();
+    listaAnterior.resolve([{ id: 7, prestador: "Equipo anterior" }]);
+    guardadoAnterior.resolve({ citas_en_conflicto: [] });
+    await Promise.all(operaciones);
+    assert.deepEqual(Array.from(caso.ejecutar("_bloqueos"), b => b.id), [8]);
+    assert.equal(campo("bloqueos-lista").innerHTML, "Equipo actual");
+    assert.equal(campo("bloq-aviso").textContent, "");
+    assert.deepEqual(avisos, []);
+    assert.deepEqual(caso.llamadas.map(([metodo]) => metodo), ["GET", "POST", "GET"]);
+});
+
+test("Horarios y Apariencia liberan Guardar si la credencial cambia antes del evento storage", async () => {
+    for (const [pantalla, ruta, guardar] of [
+        ["horarios", horarios, "guardarHorarios"],
+        ["apariencia", apariencia, "guardarApariencia"],
+    ]) {
+        const caso = preparar();
+        const boton = { disabled: false };
+        const selector = { value: "4", disabled: false };
+        const pendiente = respuestaPendiente();
+        Object.assign(caso.contexto, {
+            document: {
+                body: { dataset: { pantalla } },
+                getElementById: id => id === "horarios-prestador" ? selector : boton,
+            },
+            window: { addEventListener() {} },
+        });
+        caso.ejecutar(readFileSync(new URL(`../web/js/${pantalla}.js`, import.meta.url), "utf8"));
+        if (pantalla === "horarios") {
+            caso.ejecutar('_horEditando = "4"; _horServidor = "[]";');
+        } else {
+            caso.ejecutar('_apServidor = { nombre: "Actual" }; _leerApariencia = () => ({ datos: { nombre: "Borrador" } });');
+        }
+        caso.respuestas.set(`GET ${ruta}`, () => pendiente.promise);
+        const guardado = caso.contexto[guardar]();
+        assert.equal(boton.disabled, true);
+        const renovado = token(1) + "nuevo";
+        caso.storage.set("citas_token", renovado);
+        pendiente.resolve(pantalla === "horarios" ? [] : { nombre: "Actual" });
+        await guardado;
+        assert.equal(boton.disabled, false);
+        assert.equal(selector.disabled, false);
+        assert.equal(caso.ejecutar(pantalla === "horarios" ? "_horGuardando" : "_apGuardando"), false);
+        assert.deepEqual(caso.llamadas, [["GET", ruta]]);
+    }
+});
+
+test("un /yo de renovación anterior al guardado vuelve a consultar y conserva la ficha nueva", async () => {
+    const caso = preparar();
+    const tardia = respuestaPendiente();
+    const renovado = token(1) + "nuevo";
+    const nueva = { ...ficha, nombre_negocio: "Guardado", logo_url: "/publico/norte/imagen/logo?v=2" };
+    Object.assign(caso.contexto, {
+        document: { addEventListener() {}, getElementById: () => ({ classList: { add() {} } }) },
+        nueva,
+    });
+    caso.ejecutar(readFileSync(new URL("../web/js/auth.js", import.meta.url), "utf8"));
+    caso.ejecutar("pintarFichaPanel = () => {};");
+    caso.storage.set("citas_token", renovado);
+    caso.respuestas.set("GET /yo", () => tardia.promise);
+    const validar = caso.contexto.validarRenovacionPanel(caso.ejecutar("sesionCachePanel"), renovado);
+    caso.respuestas.set(`PUT ${apariencia}`, () => ({ mensaje: "Guardado" }));
+    await caso.contexto.escribirPanel(apariencia, "PUT", { nombre: "Guardado" });
+    caso.ejecutar("guardarFichaPanel(sesionCachePanel, nueva)");
+    caso.respuestas.set("GET /yo", () => nueva);
+    tardia.resolve(ficha);
+    await validar;
+    assert.deepEqual(caso.llamadas, [["GET", "/yo"], ["PUT", apariencia], ["GET", "/yo"]]);
+    assert.deepEqual(JSON.parse(caso.storage.get("citas_ficha:1")), nueva);
+    assert.equal(caso.ejecutar("sesionCachePanel.renovacionPendiente"), null);
+});
+
+test("un guardado confirmado durante la renovación invalida la versión anterior", async () => {
+    const caso = preparar();
+    const confirmado = respuestaPendiente();
+    caso.respuestas.set(`GET ${apariencia}`, () => ({ nombre: "Anterior" }));
+    caso.respuestas.set(`PUT ${apariencia}`, () => confirmado.promise);
+    await caso.leer(apariencia);
+    const escritura = caso.contexto.escribirPanel(apariencia, "PUT", { nombre: "Nuevo" });
+    caso.storage.set("citas_token", token(1) + "nuevo");
+    confirmado.resolve({ mensaje: "Guardado" });
+    await assert.rejects(escritura, /Sesión expirada/);
+    caso.ejecutar("sesionCachePanel.token = localStorage.getItem(TOKEN_KEY)");
+    assert.equal(caso.contexto.datoCachePanel(apariencia), undefined);
+});

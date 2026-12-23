@@ -94,11 +94,10 @@ async function validarRenovacionPanel(sesion, token) {
     sesion.renovacionPendiente = token;
     const vigente = () => cachePanelVigente(sesion) && sesion.renovacionPendiente === token;
     try {
-        const yo = await api("/yo");
+        const yo = await leerCachePanel("/yo", { forzar: true });
         if (!vigente()) return;
         sesion.renovacionPendiente = null;
-        guardarFichaPanel(sesion, yo);
-        pintarFichaPanel(fichaPanel());
+        pintarFichaPanel(yo);
         document.getElementById("pantalla-error").classList.add("oculto");
     } catch (e) {
         if (vigente()) mostrarErrorArranque(e);
@@ -130,6 +129,8 @@ function mostrarLogin() {
     document.getElementById("login-pass").value = "";
     pintarFichaPanel(null);
     _servicios = _extras = _prestadores = _serviciosDePrestadores = [];
+    _servicioOriginal = _varianteOriginal = _extraOriginal = _prestadorOriginal = null;
+    limpiarBloqueosPanel();
     _apGuardado = _apServidor = null;
     _apGuardando = _horGuardando = false;
     _apServicios = [];

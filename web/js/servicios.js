@@ -1,6 +1,9 @@
 // Pantalla de servicios: lista, alta, edición y activar/desactivar.
 let _servicios = [];
 let _extras = [];
+let _servicioOriginal = null;
+let _varianteOriginal = null;
+let _extraOriginal = null;
 
 async function cargarServicios() {
     const lista = document.getElementById("servicios-lista");
@@ -63,6 +66,7 @@ function _htmlServicios() {
 
 function abrirFormVariante(servicioId, varianteId = null) {
     const v = varianteId ? _servicios.find(x => x.id === varianteId) : null;
+    _varianteOriginal = v ? { ...v } : null;
     document.getElementById("var-servicio-id").value = servicioId;
     document.getElementById("var-id").value = v ? v.id : "";
     document.getElementById("var-nombre").value = v ? v.nombre : "";
@@ -71,6 +75,7 @@ function abrirFormVariante(servicioId, varianteId = null) {
     document.getElementById("var-activo").checked = v ? v.activo : true;
     document.getElementById("var-msg").textContent = "";
     document.getElementById("var-titulo").textContent = v ? "Editar variante" : "Nueva variante";
+    document.getElementById("btn-guardar-variante").disabled = false;
     abrirModal("modal-variante");
 }
 
@@ -84,23 +89,41 @@ async function guardarVariante() {
         activo: document.getElementById("var-activo").checked,
     };
     const msg = document.getElementById("var-msg");
+    const boton = document.getElementById("btn-guardar-variante");
     if (!datos.nombre || !Number.isFinite(datos.precio) || datos.precio < 0 ||
         !Number.isInteger(datos.duracion_min) || datos.duracion_min < 5 ||
         datos.duracion_min > 480 || datos.duracion_min % 5) {
         msg.textContent = "Revisa el nombre, precio y duración (de 5 a 480 minutos, de 5 en 5).";
         return;
     }
+    if (boton.disabled) return;
+    boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const original = _varianteOriginal;
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _varianteOriginal;
     try {
-        if (id) await escribirPanel(`/panel/servicios/variantes/${id}`, "PUT", datos);
-        else await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+        if (id) {
+            const actualizados = await datosEdicionPanel("/panel/servicios", original, datos, sesion);
+            if (!mismaEdicion() || !document.getElementById("modal-variante").classList.contains("abierto")) return;
+            await escribirPanel(`/panel/servicios/variantes/${id}`, "PUT", actualizados);
+        } else await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+        if (!mismaEdicion()) return;
         cerrarModal("modal-variante");
         mostrarToast(id ? "Variante actualizada" : "Variante creada");
         cargarServicios();
-    } catch (e) { msg.textContent = e.message; }
+    } catch (e) {
+        if (mismaEdicion()) {
+            msg.textContent = e.message;
+            if (id && cachePanelVigente(sesion)) cargarServicios();
+        }
+    } finally {
+        if (mismaEdicion()) boton.disabled = false;
+    }
 }
 
 function abrirFormExtra(servicioId, extraId = null) {
     const e = extraId ? _extras.find(x => x.id === extraId) : null;
+    _extraOriginal = e ? { ...e } : null;
     document.getElementById("ext-servicio-id").value = servicioId;
     document.getElementById("ext-id").value = e ? e.id : "";
     document.getElementById("ext-nombre").value = e ? e.nombre : "";
@@ -109,6 +132,7 @@ function abrirFormExtra(servicioId, extraId = null) {
     document.getElementById("ext-activo").checked = e ? e.activo : true;
     document.getElementById("ext-msg").textContent = "";
     document.getElementById("ext-titulo").textContent = e ? "Editar extra" : "Nuevo extra";
+    document.getElementById("btn-guardar-extra").disabled = false;
     abrirModal("modal-extra");
 }
 
@@ -122,19 +146,36 @@ async function guardarExtra() {
         activo: document.getElementById("ext-activo").checked,
     };
     const msg = document.getElementById("ext-msg");
+    const boton = document.getElementById("btn-guardar-extra");
     if (!datos.nombre || !Number.isFinite(datos.precio) || datos.precio < 0 ||
         !Number.isInteger(datos.duracion_min) || datos.duracion_min < 0 ||
         datos.duracion_min > 480 || datos.duracion_min % 5) {
         msg.textContent = "Revisa el nombre, precio y duración (de 0 a 480 minutos, de 5 en 5).";
         return;
     }
+    if (boton.disabled) return;
+    boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const original = _extraOriginal;
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _extraOriginal;
     try {
-        if (id) await escribirPanel(`/panel/servicios/extras/${id}`, "PUT", datos);
-        else await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+        if (id) {
+            const actualizados = await datosEdicionPanel("/panel/servicios/extras", original, datos, sesion);
+            if (!mismaEdicion() || !document.getElementById("modal-extra").classList.contains("abierto")) return;
+            await escribirPanel(`/panel/servicios/extras/${id}`, "PUT", actualizados);
+        } else await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+        if (!mismaEdicion()) return;
         cerrarModal("modal-extra");
         mostrarToast(id ? "Extra actualizado" : "Extra creado");
         cargarServicios();
-    } catch (e) { msg.textContent = e.message; }
+    } catch (e) {
+        if (mismaEdicion()) {
+            msg.textContent = e.message;
+            if (id && cachePanelVigente(sesion)) cargarServicios();
+        }
+    } finally {
+        if (mismaEdicion()) boton.disabled = false;
+    }
 }
 
 const DURACIONES = [[30, "30 min"], [45, "45 min"], [60, "1 h"], [90, "1½ h"], [120, "2 h"]];
@@ -158,6 +199,7 @@ function elegirDuracion(min) {
 // Sin id: servicio nuevo. Con id: edita ese servicio.
 function abrirFormServicio(id = null) {
     const s = id ? _servicios.find(x => x.id === id) : null;
+    _servicioOriginal = s ? { ...s } : null;
     document.getElementById("srv-titulo").textContent = s ? "Editar servicio" : "Nuevo servicio";
     document.getElementById("srv-id").value = s ? s.id : "";
     document.getElementById("srv-nombre").value = s ? s.nombre : "";
@@ -187,17 +229,29 @@ async function guardarServicio() {
         return;
     }
 
+    if (boton.disabled) return;
     boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const original = _servicioOriginal;
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _servicioOriginal;
     try {
         const datos = { nombre, precio, duracion_min: duracion, activo };
-        if (id) await escribirPanel(`/panel/servicios/${id}`, "PUT", datos);
-        else await escribirPanel("/panel/servicios", "POST", datos);
+        if (id) {
+            const actualizados = await datosEdicionPanel("/panel/servicios", original, datos, sesion);
+            if (!mismaEdicion() || !document.getElementById("modal-servicio").classList.contains("abierto")) return;
+            await escribirPanel(`/panel/servicios/${id}`, "PUT", actualizados);
+        } else await escribirPanel("/panel/servicios", "POST", datos);
+        if (!mismaEdicion()) return;
         cerrarModal("modal-servicio");
         mostrarToast(id ? "Servicio actualizado" : "Servicio creado");
         cargarServicios();
     } catch (e) {
-        msg.textContent = e.message;
-        boton.disabled = false;
+        if (mismaEdicion()) {
+            msg.textContent = e.message;
+            if (id && cachePanelVigente(sesion)) cargarServicios();
+        }
+    } finally {
+        if (mismaEdicion()) boton.disabled = false;
     }
 }
 
