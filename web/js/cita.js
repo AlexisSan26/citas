@@ -312,6 +312,7 @@ async function iniciarPagina() {
     _pintarServicios();
     mostrarVista("vista-agendar", false);
     actualizarBotonMisCitas();
+    sincronizarMisCitas(); // depura vencidas al cargar, sin esperar a que el cliente abra la lista
 }
 
 // ───────── Paso 1: servicio ─────────
