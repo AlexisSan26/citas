@@ -1,5 +1,8 @@
 // Pantalla de recordatorios: un botón de WhatsApp por cliente, con el mensaje ya escrito.
 let _recOffset = 0;  // 0 = hoy, 1 = mañana
+let _recPeticion = 0;
+let _recFecha = "";
+let _citasRecordatorios = [];
 
 function abrirRecordatorios() {
     cargarRecordatorios(_recOffset);
@@ -7,18 +10,25 @@ function abrirRecordatorios() {
 
 async function cargarRecordatorios(offset, silencioso = false) {
     _recOffset = offset;
-    document.getElementById("rec-btn-hoy").className = "btn " + (offset === 0 ? "btn-dark" : "btn-outline-dark");
-    document.getElementById("rec-btn-manana").className = "btn " + (offset === 1 ? "btn-dark" : "btn-outline-dark");
+    const peticion = ++_recPeticion;
+    ["rec-btn-hoy", "rec-btn-manana"].forEach((id, dia) => {
+        const boton = document.getElementById(id);
+        boton.className = "btn " + (offset === dia ? "btn-dark" : "btn-outline-dark");
+        boton.setAttribute("aria-pressed", String(offset === dia));
+    });
 
     const lista = document.getElementById("rec-lista");
     const fecha = sumarDias(hoyMX(), offset);
     if (!silencioso) lista.innerHTML = '<div class="vacio">Cargando…</div>';
     try {
         const citas = await api(`/panel/recordatorios?fecha=${fecha}`);
-        if (offset !== _recOffset) return;  // el dueño ya cambió de día
+        if (peticion !== _recPeticion) return;
+        _recFecha = fecha;
+        _citasRecordatorios = citas;
         lista.innerHTML = _htmlRecordatorios(fecha, citas);
     } catch (e) {
-        if (offset !== _recOffset) return;
+        if (peticion !== _recPeticion) return;
+        _citasRecordatorios = [];
         lista.innerHTML = htmlEstadoError(e.message, "recordatorios");
     }
 }
@@ -41,19 +51,27 @@ function _htmlRecordatorios(fecha, citas) {
             </div>
             <div class="acciones">
                 <a class="btn ${c.recordatorio_enviado ? "btn-outline-success" : "btn-success"}"
-                   href="${esc(c.whatsapp_url)}" target="_blank" rel="noopener"
-                   data-panel-action="recordatorio-marcar-enviado" data-id="${c.id}">${c.recordatorio_enviado ? "Enviar de nuevo" : '<i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar recordatorio'}</a>
+                   href="${esc(c.whatsapp_url)}" target="_blank" rel="noopener">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i> Abrir WhatsApp
+                </a>
+                ${c.recordatorio_enviado ? "" : `<button type="button" class="btn btn-outline-dark"
+                    data-panel-action="recordatorio-marcar-enviado" data-id="${c.id}">Marcar como enviado</button>`}
             </div>
         </div>`).join("");
 }
 
-// Se llama al tocar el botón: WhatsApp se abre y aquí queda anotado que ya se avisó.
-async function marcarEnviado(id) {
+async function marcarEnviado(id, boton) {
+    const cita = _citasRecordatorios.find(c => c.id === id);
+    if (!cita || cita.recordatorio_enviado || boton.disabled) return;
+    boton.disabled = true;
     try {
-        await api(`/panel/recordatorios/${id}/enviado`, "PUT");
+        await api(`/panel/recordatorios/${id}/enviado`, "PUT", { fecha: _recFecha, hora: cita.hora_inicio });
+        mostrarToast("Recordatorio marcado como enviado");
+        await cargarRecordatorios(_recOffset, true);
     } catch (e) {
         mostrarToast(e.message, true);
-        return;
+        if (e.status === 409) await cargarRecordatorios(_recOffset, true);
+    } finally {
+        boton.disabled = false;
     }
-    cargarRecordatorios(_recOffset, true);
 }

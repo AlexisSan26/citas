@@ -13,9 +13,9 @@ self.addEventListener("push", event => {
         icon: "/icons/icon-192.png",
         data: { url: aviso.url || "/negocio" },
     }));
-        // Si el panel está abierto, que actualice la agenda sin esperar.
+    // Solo el panel necesita refrescar la agenda.
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true })
-        .then(ventanas => ventanas.forEach(v => v.postMessage("cita-nueva"))));
+        .then(ventanas => ventanas.filter(v => esVentanaPanel(v.url)).forEach(v => v.postMessage("cita-nueva"))));
 });
 
 // Solo se permite volver al panel propio. El contenido push no debe poder abrir
@@ -32,16 +32,32 @@ function destinoNotificacion(valor) {
     }
 }
 
-// Al tocar el aviso: si la app ya está abierta se trae al frente; si no, se abre.
+// Al tocar el aviso se conserva la pestaña pública de reservas.
+function esVentanaPanel(valor) {
+    try {
+        const url = new URL(valor);
+        return url.origin === self.location.origin
+            && /^\/(?:negocio(?:\/[a-z0-9-]+)?\/?|panel(?:\.html)?\/?)$/i.test(url.pathname);
+    } catch (e) {
+        return false;
+    }
+}
+
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    const destino = new URL(destinoNotificacion((event.notification.data || {}).url), self.location.origin).href;
+    const ruta = destinoNotificacion(event.notification.data?.url);
+    const destino = new URL(ruta, self.location.origin).href;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async ventanas => {
-        for (const v of ventanas) {
-            if ("navigate" in v && "focus" in v) {
-                const actualizada = await v.navigate(destino);
-                return (actualizada || v).focus();
-            }
+        const paneles = ventanas.filter(v => esVentanaPanel(v.url) && typeof v.focus === "function");
+        const coincide = v => new URL(v.url).pathname.replace(/\/$/, "") === ruta;
+        const exactas = paneles.filter(coincide);
+        const otras = paneles.filter(v => !coincide(v));
+        for (const ventana of [...exactas, ...otras]) {
+            try {
+                if (coincide(ventana) || ruta === "/negocio") return await ventana.focus();
+                const actualizada = await ventana.navigate?.(destino);
+                if (actualizada) return await actualizada.focus();
+            } catch (e) { /* la ventana pudo cerrarse mientras llegaba el aviso */ }
         }
         return self.clients.openWindow(destino);
     }));

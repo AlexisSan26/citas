@@ -116,7 +116,10 @@
             <a class="agenda-enlace-horas" href="#agenda-disponibles">Horarios libres <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
         </div>
         <div class="agenda-disposicion">
-            <div id="agenda-lista"></div>
+            <div>
+                <p id="agenda-aviso-proxima" class="alert alert-primary mb-3" role="status" hidden></p>
+                <div id="agenda-lista"></div>
+            </div>
             <aside class="agenda-lateral" aria-label="Calendario y disponibilidad">
                 <section class="agenda-superficie agenda-calendario" aria-labelledby="agenda-cal-titulo">
                     <div class="agenda-cal-cabecera">
@@ -150,6 +153,7 @@
             <button id="rec-btn-hoy" class="btn btn-dark" data-panel-click="recordatorios-hoy">Hoy</button>
             <button id="rec-btn-manana" class="btn btn-outline-dark" data-panel-click="recordatorios-manana">Mañana</button>
         </div>
+        <p class="small text-muted">Envía el mensaje desde WhatsApp. Después, marca el recordatorio como enviado.</p>
         <div id="rec-lista"></div>
     </section>
 

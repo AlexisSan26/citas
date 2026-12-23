@@ -79,17 +79,44 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
     }
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = ++_agendaReq;
+    mostrarAvisoProximaCita(fecha, []);
     lista.innerHTML = '<div class="vacio">Cargando…</div>';
     try {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         if (peticion !== _agendaReq) return;
         _citasAgenda = citas;
+        mostrarAvisoProximaCita(fecha, citas);
         _contenidoAgenda = _htmlAgenda(fecha, citas);
         lista.innerHTML = _contenidoAgenda;
     } catch (e) {
         if (peticion !== _agendaReq) return;
         lista.innerHTML = htmlEstadoError(e.message, "agenda");
     }
+}
+
+function proximaCitaPorAvisar(citas, fecha, hoy, horaActual) {
+    if (fecha !== hoy) return null;
+    const minutos = hora => {
+        const [h, m] = hora.split(":").map(Number);
+        return h * 60 + m;
+    };
+    const ahora = minutos(horaActual);
+    return citas.filter(c => {
+        if (c.estado !== "activa") return false;
+        const faltan = minutos(c.hora_inicio) - ahora;
+        return faltan > 0 && faltan <= 15;
+    }).sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))[0] ?? null;
+}
+
+function mostrarAvisoProximaCita(fecha, citas) {
+    const aviso = document.getElementById("agenda-aviso-proxima");
+    const hora = new Date().toLocaleTimeString("en-GB", {
+        timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,
+    });
+    const cita = proximaCitaPorAvisar(citas, fecha, hoyMX(), hora);
+    const texto = cita ? `Próxima en 15 minutos o menos: ${cita.cliente_nombre} · ${_hora12Cita(cita.hora_inicio)}` : "";
+    aviso.hidden = !cita;
+    if (aviso.textContent !== texto) aviso.textContent = texto;
 }
 
 function _citaYaEmpezo(c, fecha, ahora) {
@@ -254,6 +281,7 @@ async function actualizarAgenda() {
         if (peticion !== _agendaReq || !_sePuedeActualizar()) return;
         const contenido = _htmlAgenda(fecha, citas);
         _citasAgenda = citas;
+        mostrarAvisoProximaCita(fecha, citas);
         if (contenido !== _contenidoAgenda || !lista.querySelector(".agenda-resumen")) {
             _contenidoAgenda = contenido;
             lista.innerHTML = contenido;

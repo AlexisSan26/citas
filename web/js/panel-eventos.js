@@ -135,7 +135,7 @@ document.addEventListener("click", event => {
         case "prestador-ir-horario": if (id) irAHorario(id); break;
         case "prestador-editar": if (id) abrirFormPrestador(id); break;
         case "prestador-alternar": if (id) alternarPrestador(id); break;
-        case "recordatorio-marcar-enviado": if (id) marcarEnviado(id); break;
+        case "recordatorio-marcar-enviado": if (id) marcarEnviado(id, control); break;
         case "servicio-editar-variante": {
             const servicioId = Number(control.dataset.servicioId);
             if (id && Number.isSafeInteger(servicioId) && servicioId > 0) abrirFormVariante(servicioId, id);

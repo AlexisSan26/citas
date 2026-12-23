@@ -362,7 +362,11 @@ No hay métricas, tracing ni alertas integradas en el código versionado. Antes 
 
 Las notificaciones se programan con `BackgroundTasks` de FastAPI después de completar la operación principal. Esto evita que un error push revierta una cita confirmada, pero las tareas no son durables: un reinicio del proceso puede perder un aviso pendiente. Los envíos se realizan secuencialmente con timeout de hasta 10 segundos por dispositivo; no existe cola ni reintento persistente. Tratar Web Push como canal informativo de mejor esfuerzo, nunca como confirmación o recordatorio garantizado.
 
-Al abrir una notificación, el service worker navega la ventana existente a la ruta incluida en el payload y la enfoca; si no existe ventana, abre una nueva. Los destinos actuales son rutas internas fijas del panel. Si en el futuro se aceptan destinos dinámicos, validar origen y rutas permitidas antes de navegar para evitar redirecciones externas no deseadas.
+El service worker enfoca una ventana del panel compatible con el destino o abre una nueva. La página pública de reservas queda fuera de este recorrido. Los destinos se validan por origen y ruta.
+
+La agenda visible señala, dentro de la fecha y el filtro en pantalla, la próxima cita activa que empieza en 15 minutos o menos. Se calcula al consultar la agenda y en sus recargas automáticas. Este aviso es local al panel abierto y no programa mensajes para cuando esté cerrado.
+
+Los recordatorios de WhatsApp muestran citas activas que aún no empiezan y cuentan con número de contacto. Abrir el mensaje deja intacto su estado. Una vez enviado, el dueño puede marcarlo manualmente. El panel envía la fecha y la hora que mostró y el servidor las compara bajo bloqueo antes de guardar. El estado registra una confirmación del dueño, no una confirmación de entrega de WhatsApp.
 
 
 ## Ciclo de vida de conexiones MySQL

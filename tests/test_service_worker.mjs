@@ -32,3 +32,52 @@ test("service worker: rechaza destinos externos y rutas ajenas", () => {
         assert.equal(contexto.destinoNotificacion(valor), "/negocio", String(valor));
     }
 });
+
+function montarWorker(ventanas) {
+    const handlers = {};
+    const aperturas = [];
+    const avisos = [];
+    const self = {
+        location: contexto.self.location,
+        addEventListener: (tipo, fn) => { handlers[tipo] = fn; },
+        clients: { matchAll: async () => ventanas, openWindow: async url => aperturas.push(url) },
+        registration: { showNotification: async (titulo, datos) => avisos.push({titulo, datos}) },
+    };
+    vm.runInNewContext(source, { URL, self });
+    async function evento(tipo, datos) {
+        const tareas = [];
+        handlers[tipo]({ ...datos, waitUntil: tarea => tareas.push(tarea) });
+        await Promise.all(tareas);
+    }
+    return { evento, aperturas, avisos };
+}
+
+test("service worker: enfoca el panel correcto y conserva la reserva pública", async () => {
+    const base = contexto.self.location.origin;
+    const acciones = [];
+    const ventanas = ["/barberia", "/negocio/otro", "/negocio/mi-barberia"].map(ruta => ({
+        url: base + ruta,
+        focus: async () => acciones.push(ruta),
+        navigate: async () => assert.fail("La ventana correcta ya existe"),
+    }));
+    const worker = montarWorker(ventanas);
+    await worker.evento("notificationclick", { notification: { close() {}, data: { url: "/negocio/mi-barberia" } } });
+    assert.deepEqual(acciones, ["/negocio/mi-barberia"]);
+    assert.deepEqual(worker.aperturas, []);
+});
+
+test("service worker: abre otro panel si la navegación falla y actualiza solo el panel", async () => {
+    const base = contexto.self.location.origin;
+    const mensajes = [];
+    const worker = montarWorker([
+        { url: base + "/barberia", postMessage: () => assert.fail("La página pública no recibe mensajes del panel") },
+        { url: base + "/negocio/viejo", postMessage: texto => mensajes.push(texto),
+            focus: async () => assert.fail("El panel apunta a otro negocio"),
+            navigate: async () => { throw new Error("Se cerró la ventana"); } },
+    ]);
+    await worker.evento("push", { data: { json: () => ({ titulo: "Cita cancelada" }) } });
+    assert.equal(worker.avisos[0].titulo, "Cita cancelada");
+    assert.deepEqual(mensajes, ["cita-nueva"]);
+    await worker.evento("notificationclick", { notification: { close() {}, data: { url: "/negocio/otro" } } });
+    assert.deepEqual(worker.aperturas, [base + "/negocio/otro"]);
+});

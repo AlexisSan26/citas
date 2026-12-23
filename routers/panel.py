@@ -415,7 +415,10 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
     """Citas activas del día con el enlace de WhatsApp y el mensaje ya escrito.
     El dueño toca el botón, se abre WhatsApp y después marca «enviado»."""
     _require_dueno(user)
-    dia = fecha or ahora_mx().date()
+    ahora = ahora_mx()
+    dia = fecha or ahora.date()
+    if dia < ahora.date():
+        return []
     url_publica = os.getenv("URL_PUBLICA", "").rstrip("/")
     conexion = conectar_bd()
     cursor = None
@@ -425,9 +428,13 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
         fila_negocio = cursor.fetchone()
         negocio = fila_negocio['nombre']
         slug = fila_negocio['slug']
-        cursor.execute(SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> '' ORDER BY c.hora_inicio",
-                       (user.id_negocio, dia))
-        hoy = ahora_mx().date()
+        consulta = SQL_CITAS + " AND c.fecha = %s AND c.estado = 'activa' AND c.cliente_telefono <> ''"
+        parametros = (user.id_negocio, dia)
+        hoy = ahora.date()
+        if dia == hoy:
+            consulta += " AND c.hora_inicio > %s"
+            parametros += (ahora.time(),)
+        cursor.execute(consulta + " ORDER BY c.hora_inicio", parametros)
         cuando = "hoy" if dia == hoy else "mañana" if dia == hoy + timedelta(days=1) \
             else f"el {DIAS[dia.weekday()]} {dia.day:02d}/{dia.month:02d}"
         resultado = []
@@ -445,20 +452,34 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
 
 
 @router.put("/recordatorios/{id_cita}/enviado")
-def marcar_recordatorio(id_cita: int, user: TokenData = Depends(get_current_user)):
+def marcar_recordatorio(id_cita: int, seleccion: Reprogramacion | None = None,
+                         user: TokenData = Depends(get_current_user)):
+    """Registra la confirmación manual para el horario que mostró el panel."""
     _require_dueno(user)
     conexion = conectar_bd()
     cursor = None
     try:
-        cursor = conexion.cursor()
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute(
+            "SELECT fecha, hora_inicio, estado, cliente_telefono FROM citas "
+            "WHERE id = %s AND negocio_id = %s FOR UPDATE", (id_cita, user.id_negocio)
+        )
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita["estado"] != "activa" or not cita["cliente_telefono"] or ya_empezo(cita):
+            raise HTTPException(status_code=409, detail="La cita ya no está disponible para recordar")
+        if seleccion and (seleccion.fecha != cita["fecha"] or seleccion.hora != hhmm(cita["hora_inicio"])):
+            raise HTTPException(status_code=409, detail="La cita cambió de horario. Revisa el nuevo recordatorio.")
+
         cursor.execute("UPDATE citas SET recordatorio_enviado = 1 WHERE id = %s AND negocio_id = %s",
                        (id_cita, user.id_negocio))
-        if cursor.rowcount == 0:
-            cursor.execute("SELECT 1 FROM citas WHERE id = %s AND negocio_id = %s", (id_cita, user.id_negocio))
-            if not cursor.fetchone():
-                raise HTTPException(status_code=404, detail="Cita no encontrada")
         conexion.commit()
         return {"mensaje": "Recordatorio marcado como enviado"}
+    except Exception:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
     finally:
         cerrar_recursos(cursor, conexion)
 
