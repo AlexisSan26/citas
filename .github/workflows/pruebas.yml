@@ -3,6 +3,10 @@ name: Pruebas
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   pruebas:
@@ -24,7 +28,6 @@ jobs:
       TEST_DB_PORT: 3306
       TEST_DB_USER: root
       TEST_DB_PASSWORD: root
-      TEST_SOURCE_SCHEMA: citas
       MYSQL_PWD: root
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +43,9 @@ jobs:
       - name: Ejecutar todas las pruebas JavaScript
         run: node --test tests/*.mjs
       - name: Cargar el esquema de la base
+        if: github.event_name != 'workflow_dispatch'
         run: |
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
           for f in db/migraciones/*.sql; do mysql -h 127.0.0.1 -uroot citas < "$f"; done
+          echo "TEST_SOURCE_SCHEMA=citas" >> "$GITHUB_ENV"
       - run: pytest tests/ -q

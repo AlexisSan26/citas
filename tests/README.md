@@ -37,6 +37,22 @@ ese paso.
 node --test tests/*.mjs
 ```
 
+## Arranque en modo producción con TLS
+
+Usa un MySQL 8 local configurado con TLS. El certificado de servidor debe estar
+firmado por una CA de prueba y su nombre o IP debe coincidir con `TEST_DB_HOST`.
+Con las variables locales de arriba y la ruta de esa CA, ejecuta:
+
+```bash
+TEST_DB_SSL_CA=/ruta/local/ca.pem python -m pytest tests/test_arranque_produccion.py -q
+```
+
+La prueba reutiliza el esquema desechable, arranca Uvicorn en loopback en un
+puerto libre y comprueba la respuesta HTTP real, la salud de MySQL, CORS y que
+Swagger, ReDoc y OpenAPI estén desactivados. Sin `TEST_DB_SSL_CA` este caso se
+omite. Para ejecutar toda la suite con el ensayo habilitado, exporta esa variable
+y corre `python -m pytest tests/ -q`.
+
 ## Navegador
 
 Instala Playwright y Chromium y guarda una copia local de la misma hoja de

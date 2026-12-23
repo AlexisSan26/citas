@@ -70,6 +70,7 @@ La [guía de pruebas](tests/README.md) cubre MySQL 8 local desechable, Node y el
 - [Base de datos, capacidad y restauración](docs/base-de-datos.md)
 - [Seguridad, avisos y diagnóstico operativo](docs/seguridad-y-operacion.md)
 - [Auditoría y seguimiento de hallazgos](docs/auditoria-integral.md#seguimiento-de-la-rama-de-evolución)
+- [Validación del candidato y preparación de la salida](docs/preparacion-produccion.md)
 
 ## Despliegue
 
