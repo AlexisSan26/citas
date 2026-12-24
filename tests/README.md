@@ -29,9 +29,11 @@ existente en el mismo MySQL local. GitHub Actions usa esta opción para verifica
 la estructura generada por su paso habitual de migraciones en el servicio MySQL
 desechable del workflow. La suite copia solo las definiciones de tablas, incluidas
 sus llaves foráneas y restricciones. El flujo local predeterminado prescinde de
-ese paso. En GitHub Actions, las ejecuciones manuales, los pushes a ramas
-`integracion-*` y los pushes y PR dirigidos a `main` también usan el esquema
-del fixture directamente.
+ese paso. En cada push, PR y ejecución manual, GitHub Actions configura una
+CA efímera, ejecuta la suite con el fixture, aplica todas las migraciones a
+una base nueva y repite la suite con ese esquema. Para exigir este resultado
+antes de integrar, marca el job `pruebas` como obligatorio en la regla de
+protección de `main`.
 
 ## JavaScript
 
@@ -73,3 +75,13 @@ desde la agenda y la cancelación tanto en escritorio como en un teléfono
 emulado. Durante el recorrido el navegador sirve los archivos locales y bloquea
 el resto del tráfico. La entrega real de notificaciones push requiere pruebas
 en dispositivos físicos.
+
+Para probar además la reconfirmación de precios en ambas agendas y el editor
+de horarios del superadmin, ejecuta lo siguiente con el mismo MySQL local
+de pruebas. El navegador dirige las solicitudes al TestClient de FastAPI y
+bloquea conexiones externas. Si guardaste Bootstrap en otra ruta, define
+`TEST_BOOTSTRAP_CSS` con la ruta del archivo.
+
+```bash
+python -m pytest tests/navegador_api.py -q
+```

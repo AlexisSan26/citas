@@ -1,0 +1,130 @@
+"""Recorridos de Chromium con el TestClient de FastAPI y MySQL desechable."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from navegador import API, BOOTSTRAP_URL, SITIO, WEB
+
+
+@pytest.fixture(params=[360, 1440])
+def pagina(request, client):
+    ancho = request.param
+    errores = []
+
+    def atender(route):
+        peticion = route.request
+        url = urlsplit(peticion.url)
+        if url.netloc == urlsplit(SITIO).netloc:
+            archivo = (WEB / url.path.lstrip("/")).resolve()
+            if archivo.is_file() and archivo.is_relative_to(WEB):
+                return route.fulfill(path=archivo)
+        if peticion.url == BOOTSTRAP_URL:
+            return route.fulfill(path=Path(os.getenv("TEST_BOOTSTRAP_CSS", "/tmp/agenda-bootstrap.min.css")),
+                                 content_type="text/css")
+        if url.netloc != API:
+            return route.abort()
+        cabeceras = {k: v for k, v in peticion.headers.items() if k in (
+            "authorization", "content-type", "origin", "access-control-request-method",
+            "access-control-request-headers")}
+        respuesta = client.request(peticion.method, url.path, params=url.query, headers=cabeceras,
+                                   content=peticion.post_data_buffer)
+        return route.fulfill(status=respuesta.status_code, body=respuesta.content,
+                             headers={k: v for k, v in respuesta.headers.items()
+                                      if k.startswith("access-control-") or k == "content-type"})
+
+    with sync_playwright() as p:
+        navegador = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
+        contexto = navegador.new_context(viewport={"width": ancho, "height": 800}, is_mobile=ancho == 360,
+                                         has_touch=ancho == 360, service_workers="block", reduced_motion="reduce",
+                                         timezone_id="America/Mexico_City", locale="es-MX")
+        contexto.route("**/*", atender)
+        page = contexto.new_page()
+        page.on("pageerror", lambda error: errores.append(str(error)))
+        page.set_default_timeout(8000)
+        try:
+            yield page
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert not errores, errores
+        finally:
+            navegador.close()
+
+
+def _sesion(page, clave, usuario):
+    page.goto(SITIO + "/privacidad.html")
+    page.evaluate("([k,t]) => localStorage.setItem(k,t)", [clave, usuario["headers"]["Authorization"].split()[1]])
+
+
+@pytest.mark.parametrize("panel", [False, True])
+def test_reconfirmar_precio(pagina, panel, client, negocio, dueno, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+    servicio = negocio["corte"]
+    campo = pagina.locator
+    if panel:
+        _sesion(pagina, "citas_token", dueno)
+        pagina.goto(SITIO + "/panel.html")
+        expect(campo("#pantalla-login")).to_be_hidden()
+        pagina.evaluate("abrirNuevaCita()")
+        campo(f'#cit-dias [data-fecha="{fecha_futura}"]').click()
+        campo("#cit-nombre").fill("Ana")
+        hora = campo('#cit-horas [data-hora="11:00"]')
+        confirmar = campo("#btn-guardar-cita")
+        mensaje, resumen = campo("#cit-msg"), campo("#cit-total")
+    else:
+        pagina.goto(SITIO + "/cita.html?n=" + negocio["slug"])
+        campo(f'[data-accion="elegir-servicio"][data-id="{servicio}"]').click()
+        campo("#lista-prestadores button").first.click()
+        dia = campo(f'#tira-dias [data-fecha="{fecha_futura}"]')
+        dia.click()
+        hora = campo('#lista-horas [data-hora="11:00"]')
+        confirmar = campo("#btn-confirmar")
+        mensaje, resumen = campo("#estado-cotizacion"), campo("#resumen")
+    hora.click()
+    expect(resumen).to_contain_text("$150")
+    if not panel:
+        campo("#cli-nombre").fill("Ana")
+        campo("#cli-telefono").fill("2281112233")
+    cambio = client.put(f"/panel/servicios/{servicio}", headers=dueno["headers"],
+                        json={"nombre": "Corte", "precio": 240, "duracion_min": 45})
+    assert cambio.status_code == 200
+    confirmar.click()
+    expect(mensaje).to_contain_text("$240")
+    expect(mensaje).to_contain_text("45 min")
+    consulta = "SELECT precio FROM citas WHERE negocio_id=%s"
+    assert not sql(consulta, (negocio["id"],))
+    if not panel:
+        dia.click()
+    hora.click()
+    expect(resumen).to_contain_text("$240")
+    expect(resumen).to_contain_text("45 min")
+    confirmar.click()
+    if panel:
+        expect(campo("#modal-cita")).to_be_hidden()
+    else:
+        expect(campo("#listo-resumen")).to_contain_text("$240")
+    assert sql(consulta, (negocio["id"],)) == [{"precio": 240}]
+
+
+def test_horario_superadmin(pagina, client, negocio, crear_usuario, dueno):
+    _sesion(pagina, "citas_admin_token", crear_usuario(None, "admin"))
+    pagina.goto(SITIO + "/admin.html")
+    pagina.locator(f'[data-admin-action="abrir-catalogo"][data-id="{negocio["id"]}"]').click()
+    pagina.locator('[data-admin-click="catalogo-equipo"]').click()
+    abrir = pagina.locator(f'[data-admin-action="abrir-horario"][data-id="{negocio["luis"]}"]')
+    abrir.click()
+    inicio = pagina.locator('#horarios-semana [type="time"]').first
+    expect(inicio).to_have_value("09:00")
+    inicio.fill("10:00")
+    inicio.blur()
+    pagina.locator('[data-panel-action="horario-alternar-dia"][data-dia="0"]').click()
+    pagina.locator('[data-panel-action="horario-agregar-descanso"]').click()
+    pagina.locator("#btn-horario").click()
+    expect(pagina.locator("#modal-horario")).to_be_hidden()
+    filas = client.get(f"/panel/prestadores/{negocio['luis']}/horarios", headers=dueno["headers"]).json()
+    assert len(filas) == 12 and {f["dia_semana"] for f in filas} == set(range(1, 7))
+    assert filas[0]["hora_inicio"] == "10:00" and filas[0]["hora_fin"] < filas[1]["hora_inicio"]
+    abrir.click()
+    expect(inicio).to_have_value("10:00")
+    expect(pagina.locator(".hor-descanso")).to_have_count(1)

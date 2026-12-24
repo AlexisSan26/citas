@@ -42,14 +42,44 @@ jobs:
           for f in web/js/*.js web/sw.js functions/*.js functions/negocio/*.js; do node --check "$f"; done
       - name: Ejecutar todas las pruebas JavaScript
         run: node --test tests/*.mjs
-      - name: Cargar el esquema de la base
-        if: >-
-          github.event_name != 'workflow_dispatch' &&
-          github.ref_name != 'main' &&
-          github.base_ref != 'main' &&
-          !startsWith(github.ref_name, 'integracion-')
+      - name: Configurar TLS efímero en el MySQL desechable
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          cd "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=AgendaTestCA \
+            -keyout ca.key -out ca.pem
+          openssl req -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 \
+            -keyout server-key.pem -out server.csr
+          echo 'subjectAltName=IP:127.0.0.1,DNS:localhost' > san.cnf
+          openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
+            -days 1 -extfile san.cnf -out server-cert.pem
+          for f in ca.pem server-cert.pem server-key.pem; do
+            docker cp "$f" "$MYSQL_CONTAINER:/var/lib/mysql/$f"
+            docker exec -u root "$MYSQL_CONTAINER" chown mysql:mysql "/var/lib/mysql/$f"
+          done
+          mysql -h 127.0.0.1 -uroot -e 'ALTER INSTANCE RELOAD TLS'
+          mysql -h 127.0.0.1 -uroot --ssl-mode=VERIFY_IDENTITY --ssl-ca="$dir/ca.pem" -e 'SELECT 1'
+          echo "TEST_DB_SSL_CA=$dir/ca.pem" >> "$GITHUB_ENV"
+      - name: Probar el esquema del fixture con TLS
+        run: python -m pytest tests/ -q
+      - name: Crear la base y aplicar todas las migraciones
+        run: |
+          set -euo pipefail
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
           for f in db/migraciones/*.sql; do mysql -h 127.0.0.1 -uroot citas < "$f"; done
           echo "TEST_SOURCE_SCHEMA=citas" >> "$GITHUB_ENV"
-      - run: pytest tests/ -q
+      - name: Probar el esquema migrado con TLS
+        run: python -m pytest tests/ -q
+      - name: Preparar Chromium y recursos locales
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css -o /tmp/agenda-bootstrap.min.css
+          echo "7f1d37f0d90b6385354c2ac10e2bb91563c46bd7a266ed351222ebcac8496c2a  /tmp/agenda-bootstrap.min.css" | sha256sum -c
+      - name: Recorridos de navegador con respuestas simuladas y API local
+        run: |
+          python tests/navegador.py --bootstrap-css /tmp/agenda-bootstrap.min.css
+          python -m pytest tests/navegador_api.py -q

@@ -1,0 +1,17 @@
+"""M18: el mismo job debe validar los cambios antes de integrar en main."""
+from pathlib import Path
+
+
+def test_ci_sin_excepciones_para_main():
+    flujo = (Path(__file__).parents[1] / ".github/workflows/pruebas.yml").read_text(encoding="utf8")
+    assert "  pull_request:" in flujo
+    assert "  push:" in flujo and "  workflow_dispatch:" in flujo
+    tarea = flujo.split("  pruebas:", 1)[1]
+    assert "if:" not in tarea and "continue-on-error:" not in tarea
+    for paso in ("db/fase1_citas.sql", "db/migraciones/*.sql", "TEST_SOURCE_SCHEMA=citas",
+                 "TEST_DB_SSL_CA=", "ALTER INSTANCE RELOAD TLS", "pytest tests/ -q",
+                 "tests/navegador.py", "tests/navegador_api.py", "node --test tests/*.mjs"):
+        assert paso in tarea
+    assert tarea.index("db/migraciones/*.sql") < tarea.index("TEST_SOURCE_SCHEMA=citas")
+    assert tarea.index("TEST_DB_SSL_CA=") < tarea.index("pytest tests/ -q")
+    assert tarea.index("TEST_SOURCE_SCHEMA=citas") < tarea.rindex("pytest tests/ -q")
