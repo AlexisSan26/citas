@@ -58,6 +58,7 @@ document.addEventListener("click", event => {
         case "abrir-catalogo": abrirCatalogo(id); break;
         case "abrir-vence": abrirVence(id); break;
         case "abrir-password": abrirPassword(id); break;
+        case "renovar-invitacion": renovarInvitacion(id); break;
         case "cambiar-activo": cambiarActivo(id); break;
         case "editar-servicio": editarServicio(id); break;
         case "editar-prestador": editarPrestador(id); break;

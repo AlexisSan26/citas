@@ -120,3 +120,11 @@ test("M01: el aviso de cambio de hora no incluye el enlace privado", async () =>
     assert.match(texto, /12:00/);
     assert.ok(!texto.includes(token));
 });
+
+test("M07: el alta no acepta ni copia la contraseña inicial", () => {
+    const html = readFileSync("web/admin.html", "utf8");
+    assert.doesNotMatch(html, /alta-password/);
+    const alta = script("admin").split("async function guardarAlta")[1].split("function cerrarListo")[0];
+    assert.doesNotMatch(alta, /alta-password|datos.password/);
+    assert.match(script("admin"), /activar\.html#invitacion=/);
+});

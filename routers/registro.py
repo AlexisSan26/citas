@@ -1,5 +1,6 @@
 """El dueño crea su negocio solo, con Google, con 15 días de prueba."""
 import secrets
+from hashlib import sha256
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 import auth
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from models import NegocioNuevo
+from models import NegocioNuevo, PasswordNueva
 
 router = APIRouter()
 AVISO_VERSION = "2026-12-24"
@@ -95,6 +96,46 @@ def registrar(request: Request, datos: Registro):
         revertir_transaccion(conexion, "routers/registro.py")
         if es_error_bloqueo_mysql(exc):
             raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+class Activacion(BaseModel):
+    invitacion: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    password: PasswordNueva
+    acepta_privacidad: bool = Field(strict=True)
+    aviso_version: str = Field(max_length=32)
+
+
+@router.post("/auth/activar")
+@auth.limiter.limit("10/minute")
+def activar_dueno(request: Request, datos: Activacion):
+    if not datos.acepta_privacidad or datos.aviso_version != AVISO_VERSION:
+        raise HTTPException(status_code=400, detail="Revisa y acepta el aviso vigente antes de continuar.")
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        huella = sha256(datos.invitacion.encode()).digest()
+        error = HTTPException(status_code=410, detail="Invitación vencida o utilizada. Solicita otra al administrador.")
+        cursor.execute("""
+            SELECT id FROM usuarios WHERE invitacion_hash=%s AND invitacion_vence_utc > UTC_TIMESTAMP()
+            AND activo=0 AND rol='dueno' FOR UPDATE
+        """, (huella,))
+        fila = cursor.fetchone()
+        if not fila:
+            raise error
+        cursor.execute("""
+            UPDATE usuarios SET password_hash=%s, activo=1, invitacion_hash=NULL, invitacion_vence_utc=NULL,
+                aviso_version=%s, aviso_aceptado_utc=UTC_TIMESTAMP(), token_version=token_version+1
+            WHERE id=%s AND invitacion_hash=%s AND invitacion_vence_utc > UTC_TIMESTAMP()
+        """, (auth.pwd_context.hash(datos.password), AVISO_VERSION, fila[0], huella))
+        if cursor.rowcount != 1:
+            raise error
+        conexion.commit()
+        return {"mensaje": "Cuenta activada"}
+    except Exception:
+        revertir_transaccion(conexion, "routers/registro.py")
         raise
     finally:
         cerrar_recursos(cursor, conexion)

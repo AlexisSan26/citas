@@ -83,6 +83,13 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = cita
         elif ruta == f"/cita/{TOKEN}":
             datos = cita
+        elif ruta == "/admin/negocios" and r.method == "POST":
+            assert "password" not in carga
+            datos = {"id": 8, "slug": carga["slug"], "invitacion": "z" * 43}
+        elif ruta == "/auth/activar":
+            assert carga["invitacion"] == "z" * 43 and carga["acepta_privacidad"] is True
+            assert carga["aviso_version"] == "2026-12-24"
+            datos = {"mensaje": "Cuenta activada"}
         elif ruta == "/admin/negocios":
             datos = [{"id": 7, "nombre": "Estudio", "slug": "salon", "activo": True}]
         elif ruta == "/admin/negocios/7/catalogo":
@@ -315,6 +322,25 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(aviso).to_be_in_viewport()
     assert page.locator("#modal-catalogo .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
     page.locator('[data-admin-click="cerrar-catalogo"]').click()
+    page.locator('[data-admin-click="abrir-alta"]').click()
+    page.locator("#alta-nombre").fill("Estudio Prueba")
+    page.locator("#alta-email").fill("estudio@example.org")
+    page.locator("#btn-alta").click()
+    expect(page.locator("#modal-listo")).to_be_visible()
+    texto = page.locator("#listo-texto").input_value()
+    enlace = SITIO + "/cuenta/activar.html#invitacion=" + "z" * 43
+    assert enlace in texto and "contraseña" not in texto.lower()
+    page.locator('[data-admin-click="cerrar-listo"]').click()
+    expect(page.locator("#listo-texto")).to_have_value("")
+    activar = ctx.new_page()
+    activar.goto(enlace)
+    assert "#" not in activar.url and activar.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for campo in ("nueva", "repetir"):
+        activar.locator("#" + campo).fill("solo-para-pruebas")
+    activar.locator("#acepto").check()
+    activar.locator("#activar button").click()
+    expect(activar.locator("#entrar")).to_be_visible()
+    activar.close()
     with page.expect_request(lambda r: r.method == "POST" and urlsplit(r.url).path == "/yo/salir") as salida:
         page.locator('[data-admin-click="cerrar-sesion"]').click()
     assert salida.value.headers["authorization"] == "Bearer admin-de-prueba"

@@ -13,7 +13,7 @@ def admin(client, crear_usuario):
 def _alta(**cambios):
     i = next(_n)
     datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
-             "email": f"Lola{i}@Test.local", "password": "secreta123", "vence_el": None}
+             "email": f"Lola{i}@Test.local", "vence_el": None}
     return {**datos, **cambios}
 
 
@@ -21,6 +21,8 @@ def _crear(client, admin, **cambios):
     datos = _alta(**cambios)
     r = client.post("/admin/negocios", json=datos, headers=admin)
     assert r.status_code == 200, r.text
+    activacion = client.post("/auth/activar", json=_activacion(r.json()["invitacion"]))
+    assert activacion.status_code == 200
     return {**datos, "id": r.json()["id"]}
 
 
@@ -303,3 +305,40 @@ def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno,
     assert len(detalle) == 2
     assert all(c["cliente_nombre"] == "Ana" and c["cliente_telefono"] == "2281112233" and c["token"]
                for c in detalle)
+
+
+def _activacion(invitacion):
+    return {"invitacion": invitacion, "password": "secreta123", "acepta_privacidad": True,
+            "aviso_version": "2026-12-24"}
+
+
+def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
+    from concurrent.futures import ThreadPoolExecutor
+    datos = _alta()
+    assert client.post("/admin/negocios", json=dict(datos, password="clave-manual"), headers=admin).status_code == 422
+    alta = client.post("/admin/negocios", json=datos, headers=admin)
+    assert alta.status_code == 200
+    assert set(alta.json()) == {"id", "slug", "invitacion"}
+    negocio = alta.json()["id"]
+    token = alta.json()["invitacion"]
+    fila = sql("SELECT invitacion_hash, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), invitacion_vence_utc) AS plazo "
+               "FROM usuarios WHERE negocio_id=%s", (negocio,), uno=True)
+    assert 86390 <= fila["plazo"] <= 86400 and fila["invitacion_hash"] != token.encode()
+    assert _login(client, datos).status_code == 401
+    url = f"/admin/negocios/{negocio}/invitacion"
+    assert client.put(f"/admin/negocios/{negocio}/password", headers=admin,
+                      json={"password": "clave-manual"}).status_code == 409
+    renovada = client.post(url, headers=admin).json()["invitacion"]
+    assert client.post("/auth/activar", json=_activacion(token)).status_code == 410
+    sql("UPDATE usuarios SET invitacion_vence_utc=UTC_TIMESTAMP() WHERE negocio_id=%s", (negocio,))
+    assert client.post("/auth/activar", json=_activacion(renovada)).status_code == 410
+    cuerpo = _activacion(client.post(url, headers=admin).json()["invitacion"])
+    assert client.post("/auth/activar", json=dict(cuerpo, acepta_privacidad=False)).status_code == 400
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        estados = list(pool.map(lambda _: client.post("/auth/activar", json=cuerpo).status_code, range(2)))
+    assert sorted(estados) == [200, 410]
+    assert client.post(url, headers=admin).status_code == 409
+    assert _login(client, datos).status_code == 200
+    fila = sql("SELECT invitacion_hash, aviso_version, aviso_aceptado_utc FROM usuarios WHERE negocio_id=%s",
+               (negocio,), uno=True)
+    assert fila["invitacion_hash"] is None and fila["aviso_version"] == "2026-12-24" and fila["aviso_aceptado_utc"]

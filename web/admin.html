@@ -55,8 +55,6 @@
         <input id="alta-whatsapp" class="form-control mb-2" inputmode="numeric">
         <label class="form-label" for="alta-email">Correo del dueño</label>
         <input type="email" id="alta-email" class="form-control mb-2" autocomplete="off" required>
-        <label class="form-label" for="alta-password">Contraseña inicial (mínimo 8)</label>
-        <input type="password" id="alta-password" class="form-control mb-2" minlength="8" maxlength="72" autocomplete="off" autocapitalize="none" required>
         <label class="form-label" for="alta-vence">Vence el (opcional)</label>
         <input type="date" id="alta-vence" class="form-control mb-3">
         <div id="alta-msg" class="small text-danger mb-2"></div>
@@ -68,9 +66,9 @@
 <!-- ───────── Datos para entregar al dueño ───────── -->
 <div id="modal-listo" class="modal-fondo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-2">Negocio creado</h5>
-        <p class="small text-muted">Cópialo ahora: la contraseña no se vuelve a mostrar.</p>
-        <textarea id="listo-texto" class="form-control mb-3" rows="9" readonly></textarea>
+        <h5 class="fw-bold mb-2">Invitación para el dueño</h5>
+        <p class="small text-muted">El enlace funciona una sola vez durante 24 horas. Compártelo únicamente con el dueño.</p>
+        <textarea id="listo-texto" aria-label="Invitación privada" class="form-control mb-3" rows="9" readonly></textarea>
         <button class="btn btn-dark w-100 mb-2" data-admin-click="copiar-datos">Copiar</button>
         <button class="btn btn-outline-secondary w-100" data-admin-click="cerrar-listo">Cerrar</button>
     </div>

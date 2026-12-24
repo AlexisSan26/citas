@@ -37,6 +37,9 @@ CREATE TABLE usuarios (
   creado_en     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   aviso_version VARCHAR(32) NULL,
   aviso_aceptado_utc DATETIME NULL,
+  invitacion_hash BINARY(32) NULL,
+  invitacion_vence_utc DATETIME NULL,
+  UNIQUE KEY uq_usuarios_invitacion (invitacion_hash),
   PRIMARY KEY (id),
   UNIQUE KEY uq_usuarios_email (email),
   CONSTRAINT fk_usuarios_negocio FOREIGN KEY (negocio_id)

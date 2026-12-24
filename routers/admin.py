@@ -4,6 +4,8 @@ los activa o desactiva, cambia su vencimiento y restablece la contraseña del du
 También captura los servicios, prestadores y horarios de cada negocio.
 """
 import logging
+import secrets
+from hashlib import sha256
 
 from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
@@ -52,6 +54,8 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("""
             SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el, n.plan,
+                   EXISTS(SELECT 1 FROM usuarios u WHERE u.negocio_id = n.id
+                          AND u.rol = 'dueno' AND u.invitacion_hash IS NOT NULL) AS invitacion_pendiente,
                    (SELECT u.email FROM usuarios u
                     WHERE u.negocio_id = n.id AND u.rol = 'dueno' ORDER BY u.id LIMIT 1) AS email
             FROM negocios n
@@ -65,8 +69,12 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
         cerrar_recursos(cursor, conexion)
 
 
+class AltaManual(NegocioNuevo):
+    password: None = None
+
+
 @router.post("/negocios")
-def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_user)):
+def crear_negocio(datos: AltaManual, user: TokenData = Depends(get_current_user)):
     """Crea el negocio y el usuario de su dueño en una sola transacción: o los dos, o ninguno."""
     _require_admin(user)
     conexion = conectar_bd()
@@ -89,12 +97,14 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
             (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.vence_el)
         )
         id_negocio = cursor.lastrowid
-        cursor.execute(
-            "INSERT INTO usuarios (negocio_id, email, password_hash, rol) VALUES (%s, %s, %s, 'dueno')",
-            (id_negocio, datos.email, pwd_context.hash(datos.password))
-        )
+        invitacion = secrets.token_urlsafe(32)
+        cursor.execute("""
+            INSERT INTO usuarios (negocio_id, email, password_hash, rol, activo, invitacion_hash, invitacion_vence_utc)
+            VALUES (%s, %s, %s, 'dueno', 0, %s, UTC_TIMESTAMP() + INTERVAL 24 HOUR)
+        """, (id_negocio, datos.email, pwd_context.hash(secrets.token_urlsafe(32)),
+              sha256(invitacion.encode()).digest()))
         conexion.commit()
-        return {"id": id_negocio, "slug": datos.slug}
+        return {"id": id_negocio, "slug": datos.slug, "invitacion": invitacion}
     except IntegrityError:   # dos altas iguales al mismo tiempo
         revertir_transaccion(conexion, "routers/admin.py")
         raise HTTPException(status_code=409, detail="Esa dirección, correo o WhatsApp ya están en uso")
@@ -102,6 +112,29 @@ def crear_negocio(datos: NegocioNuevo, user: TokenData = Depends(get_current_use
         revertir_transaccion(conexion, "routers/admin.py")
         if es_error_bloqueo_mysql(exc):
             raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+
+@router.post("/negocios/{id_negocio}/invitacion")
+def renovar_invitacion(id_negocio: int, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        invitacion = secrets.token_urlsafe(32)
+        cursor.execute("""
+            UPDATE usuarios SET invitacion_hash=%s, invitacion_vence_utc=UTC_TIMESTAMP() + INTERVAL 24 HOUR
+            WHERE negocio_id=%s AND rol='dueno' AND activo=0 AND invitacion_hash IS NOT NULL
+        """, (sha256(invitacion.encode()).digest(), id_negocio))
+        if cursor.rowcount != 1:
+            raise HTTPException(status_code=409, detail="No hay una invitación pendiente")
+        conexion.commit()
+        return {"invitacion": invitacion}
+    except Exception:
+        revertir_transaccion(conexion, "routers/admin.py")
         raise
     finally:
         cerrar_recursos(cursor, conexion)
@@ -145,11 +178,13 @@ def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData 
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id FROM usuarios WHERE negocio_id = %s AND rol = 'dueno' ORDER BY id LIMIT 1",
+        cursor.execute("SELECT id, invitacion_hash FROM usuarios WHERE negocio_id = %s AND rol = 'dueno' ORDER BY id LIMIT 1 FOR UPDATE",
                        (id_negocio,))
         dueno = cursor.fetchone()
         if not dueno:
             raise HTTPException(status_code=404, detail="Ese negocio no tiene dueño registrado")
+        if dueno["invitacion_hash"] is not None:
+            raise HTTPException(status_code=409, detail="Renueva la invitación pendiente")
         # token_version + 1 cierra las sesiones que el dueño tenga abiertas
         cursor.execute("UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
                        (pwd_context.hash(datos.password), dueno["id"]))

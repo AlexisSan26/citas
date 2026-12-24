@@ -124,7 +124,9 @@ function pintarNegocios() {
             <div class="acciones">
                 <button class="btn btn-sm btn-dark" data-admin-action="abrir-catalogo" data-id="${n.id}">Servicios y prestadores</button>
                 <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Vencimiento</button>
-                <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-password" data-id="${n.id}">Contraseña</button>
+                ${n.invitacion_pendiente
+                    ? `<button class="btn btn-sm btn-outline-dark" data-admin-action="renovar-invitacion" data-id="${n.id}">Renovar invitación</button>`
+                    : `<button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-password" data-id="${n.id}">Contraseña</button>`}
                 <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" data-admin-action="cambiar-activo" data-id="${n.id}">${n.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`;
@@ -174,23 +176,38 @@ async function guardarAlta(evento) {
         tipo: $("alta-tipo").value,
         whatsapp: $("alta-whatsapp").value || null,
         email: $("alta-email").value,
-        password: $("alta-password").value,
         vence_el: $("alta-vence").value || null,
     };
     try {
         const r = await api("/admin/negocios", "POST", datos);
         cerrarModal("modal-alta");
-        const origen = window.location.origin;
-        $("listo-texto").value = `${datos.nombre.trim()}\n\n`
-            + `Página para tus clientes:\n${origen}/${r.slug}\n\n`
-            + `Tu panel:\n${origen}/negocio\n\n`
-            + `Correo: ${datos.email.trim().toLowerCase()}\nContraseña: ${datos.password}`;
-        abrirModal("modal-listo");
+        mostrarInvitacion(datos, r.invitacion);
         await cargarNegocios();
     } catch (e) {
         $("alta-msg").textContent = e.message;
     } finally {
         $("btn-alta").disabled = false;
+    }
+}
+
+function mostrarInvitacion(negocio, invitacion) {
+    const origen = window.location.origin;
+    const local = API_URL.startsWith("http://");
+    const pagina = local ? "cita.html?n=" + negocio.slug : negocio.slug;
+    const panel = local ? "panel.html" : "negocio";
+    $("listo-texto").value = `${negocio.nombre.trim()}\nCorreo de acceso: ${negocio.email.trim().toLowerCase()}\n\n`
+        + `Activa tu cuenta en 24 horas (un solo uso):\n${origen}/cuenta/activar.html#invitacion=${invitacion}\n\n`
+        + `Tu panel: ${origen}/${panel}\nPágina para tus clientes: ${origen}/${pagina}`;
+    abrirModal("modal-listo");
+}
+
+async function renovarInvitacion(id) {
+    if (!confirm("La invitación anterior dejará de funcionar. ¿Crear otra?")) return;
+    try {
+        const r = await api(`/admin/negocios/${id}/invitacion`, "POST");
+        mostrarInvitacion(_buscar(id), r.invitacion);
+    } catch (e) {
+        mostrarToast(e.message, true);
     }
 }
 
@@ -205,7 +222,7 @@ async function copiarDatos() {
 }
 
 function cerrarListo() {
-    $("listo-texto").value = "";   // no dejar la contraseña en la página
+    $("listo-texto").value = "";   // no conservar la invitación al cerrar
     cerrarModal("modal-listo");
 }
 
