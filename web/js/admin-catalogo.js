@@ -8,6 +8,7 @@ const _rutaCat = () => `/admin/negocios/${_catNegocio.id}`;
 
 async function abrirCatalogo(id) {
     _catNegocio = _buscar(id);
+    mostrarConflictosAdmin(0);
     _catalogo = { servicios: [], prestadores: [] };
     $("cat-nombre").textContent = _catNegocio.nombre;
     pintarCatalogo();
@@ -111,6 +112,15 @@ async function guardarServicio(evento) {
 }
 
 // ───────── Prestadores ─────────
+function mostrarConflictosAdmin(cantidad) {
+    const aviso = $("cat-conflictos");
+    aviso.classList.toggle("oculto", !cantidad);
+    aviso.textContent = cantidad
+        ? `${cantidad} ${cantidad === 1 ? "cita en conflicto sigue activa" : "citas en conflicto siguen activas"}. Avisa al dueño para que revise su agenda.`
+        : "";
+    if (cantidad) aviso.scrollIntoView({ block: "nearest" });
+}
+
 function limpiarPrestador() {
     _preId = null;
     $("form-prestador").reset();
@@ -131,12 +141,15 @@ function editarPrestador(id) {
 async function guardarPrestador(evento) {
     evento.preventDefault();
     const datos = { nombre: $("pre-nombre").value, activo: $("pre-activo").checked, servicio_ids: marcados() };
+    const negocio = _catNegocio.id;
     $("btn-prestador").disabled = true;
     try {
         const r = _preId
             ? await api(`${_rutaCat()}/prestadores/${_preId}`, "PUT", datos)
             : await api(`${_rutaCat()}/prestadores`, "POST", datos);
+        if (negocio !== _catNegocio.id) return;
         mostrarToast(r.mensaje);
+        mostrarConflictosAdmin(r.cantidad_conflictos);
         limpiarPrestador();
         await cargarCatalogo();
     } catch (e) {

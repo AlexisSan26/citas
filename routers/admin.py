@@ -210,10 +210,16 @@ def crear_prestador(id_negocio: int, datos: PrestadorDatos, user: TokenData = De
     return panel.crear_prestador(datos, _como_dueno(id_negocio, user))
 
 
+def _resumen_conflictos(resultado: dict) -> dict:
+    # Los datos de clientes y los enlaces de gestión se reservan al dueño.
+    return {"mensaje": resultado["mensaje"], "cantidad_conflictos": len(resultado["citas_en_conflicto"])}
+
+
 @router.put("/negocios/{id_negocio}/prestadores/{prestador_id}")
 def actualizar_prestador(id_negocio: int, prestador_id: int, datos: PrestadorDatos,
                          user: TokenData = Depends(get_current_user)):
-    return panel.actualizar_prestador(prestador_id, datos, _como_dueno(id_negocio, user))
+    resultado = panel.actualizar_prestador(prestador_id, datos, _como_dueno(id_negocio, user))
+    return _resumen_conflictos(resultado)
 
 
 @router.get("/negocios/{id_negocio}/prestadores/{prestador_id}/horarios")
@@ -224,4 +230,5 @@ def ver_horarios(id_negocio: int, prestador_id: int, user: TokenData = Depends(g
 @router.put("/negocios/{id_negocio}/prestadores/{prestador_id}/horarios")
 def guardar_horarios(id_negocio: int, prestador_id: int, rangos: list[RangoHorario],
                      user: TokenData = Depends(get_current_user)):
-    return panel.guardar_horarios(prestador_id, rangos, _como_dueno(id_negocio, user))
+    resultado = panel.guardar_horarios(prestador_id, rangos, _como_dueno(id_negocio, user))
+    return _resumen_conflictos(resultado)

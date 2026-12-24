@@ -30,10 +30,14 @@ async function guardarHorario() {
     const rangos = Object.entries(_horario).flatMap(([d, turnos]) =>
         turnos.map(t => ({ dia_semana: Number(d), hora_inicio: t.ini, hora_fin: t.fin })));
     $("btn-horario").disabled = true;
+    const ruta = _horRuta;
+    const negocio = _catNegocio.id;
     try {
-        const r = await api(_horRuta, "PUT", rangos);   // el servidor revisa que no se encimen
+        const r = await api(ruta, "PUT", rangos);   // el servidor revisa que no se encimen
+        if (ruta !== _horRuta || negocio !== _catNegocio.id) return;
         mostrarToast(r.mensaje);
         cerrarModal("modal-horario");
+        mostrarConflictosAdmin(r.cantidad_conflictos);
     } catch (e) {
         mostrarToast(e.message, true);
     } finally {

@@ -279,3 +279,27 @@ def test_dueno_no_accede_a_ninguna_consulta_del_superadmin(client, admin):
     for ruta in rutas:
         respuesta = client.get(ruta, headers=headers_dueno)
         assert respuesta.status_code == 403, f"{ruta}: {respuesta.status_code} {respuesta.text}"
+
+
+@pytest.mark.parametrize("horarios", [True, False])
+def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno, fecha_futura, horarios):
+    persona = negocio["luis"]
+    for hora in ("10:00", "11:00"):
+        cita = {"prestador_id": persona, "servicio_id": negocio["corte"], "fecha": fecha_futura,
+                "hora": hora, "cliente_nombre": "Ana", "cliente_telefono": "2281112233"}
+        assert client.post("/panel/citas", json=cita, headers=dueno["headers"]).status_code == 200
+    ruta = f"/prestadores/{persona}"
+    if horarios:
+        ruta += "/horarios"
+        cambios = [{"dia_semana": d, "hora_inicio": "12:00", "hora_fin": "20:00"} for d in range(7)]
+    else:
+        cambios = {"nombre": "Luis", "activo": False, "servicio_ids": [negocio["corte"]]}
+    respuesta = client.put(f"/admin/negocios/{negocio['id']}{ruta}", json=cambios, headers=admin)
+    assert respuesta.status_code == 200
+    assert set(respuesta.json()) == {"mensaje", "cantidad_conflictos"}
+    assert respuesta.json()["cantidad_conflictos"] == 2
+
+    detalle = client.put("/panel" + ruta, json=cambios, headers=dueno["headers"]).json()["citas_en_conflicto"]
+    assert len(detalle) == 2
+    assert all(c["cliente_nombre"] == "Ana" and c["cliente_telefono"] == "2281112233" and c["token"]
+               for c in detalle)

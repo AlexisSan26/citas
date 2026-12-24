@@ -87,10 +87,13 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = [{"id": 7, "nombre": "Estudio", "slug": "salon", "activo": True}]
         elif ruta == "/admin/negocios/7/catalogo":
             datos = {"servicios": [RAIZ], "prestadores": [PERSONA]}
+        elif ruta == "/admin/negocios/7/prestadores/4" and r.method == "PUT":
+            assert not carga["activo"]
+            datos = {"mensaje": "Prestador actualizado", "cantidad_conflictos": 1}
         elif ruta == "/admin/negocios/7/prestadores/4/horarios":
             if r.method == "PUT":
                 estado["semana_admin"] = carga
-                datos = {"mensaje": "Horario guardado"}
+                datos = {"mensaje": "Horario guardado", "cantidad_conflictos": 2}
             else:
                 datos = estado.get("semana_admin", [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}])
         elif ruta == "/yo":
@@ -282,6 +285,9 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert page.locator("#modal-horario .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
     page.locator("#btn-horario").click()
     expect(page.locator("#modal-horario")).to_be_hidden()
+    aviso = page.locator("#cat-conflictos")
+    expect(aviso).to_be_in_viewport()
+    expect(aviso).to_contain_text("2 citas")
     assert estado["semana_admin"] == [
         {"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "15:00"},
         {"dia_semana": 0, "hora_inicio": "16:30", "hora_fin": "20:00"},
@@ -292,6 +298,13 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(lunes).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#hor-resumen")).to_contain_text("4:30 p.m.")
     expect(page.locator("#hor-resumen")).to_contain_text("11:00 a.m.")
+    page.locator('[data-admin-click="cerrar-horario"]').click()
+    page.locator('[data-admin-action="editar-prestador"]').click()
+    page.locator("#pre-activo").uncheck()
+    page.locator("#btn-prestador").click()
+    expect(aviso).to_contain_text("1 cita ")
+    expect(aviso).to_be_in_viewport()
+    assert page.locator("#modal-catalogo .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
     assert not errores, errores
     ctx.close()
 
