@@ -15,7 +15,7 @@ async function iniciarMiCita(token) {
         _cita = await apiPublica(`/cita/${token}`);
     } catch (e) {
         mostrarError(e.message === "Cita no encontrada"
-            ? "No encontramos esta cita. Revisa que el enlace esté completo."
+            ? "Este enlace ya no está disponible. Si tienes una cita próxima, pide otro al negocio."
             : e.message, e.message !== "Cita no encontrada");
         return;
     }
@@ -44,7 +44,7 @@ function _pintarMiCita() {
     const c = _cita;
     $("cita-estado").textContent = ESTADOS[c.estado] || c.estado;
     $("cita-estado").className = `chip chip-${c.estado}`;
-    $("cita-resumen").innerHTML = htmlResumen(c);
+    $("cita-resumen").innerHTML = c.estado === "activa" ? htmlResumen(c) : "";
 
     const modificable = c.estado === "activa" && !_yaEmpezo(c);
     $("cita-acciones").classList.toggle("oculto", !modificable);
@@ -74,7 +74,9 @@ function _pintarMiCita() {
 async function cancelarMiCita() {
     if (!confirm("¿Seguro que quieres cancelar tu cita? Esta hora quedará libre para otros clientes.")) return;
     try {
-        _cita = await apiPublica(`/cita/${_token}/cancelar`, "POST");
+        await apiPublica(`/cita/${_token}/cancelar`, "POST");
+        _quitarMiCita(_slug, _token);
+        _cita = { estado: "cancelada", slug: _slug };
         _pintarMiCita();
         _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
     } catch (e) {

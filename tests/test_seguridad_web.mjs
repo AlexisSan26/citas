@@ -104,3 +104,18 @@ test("el superadmin limpia las contraseñas al cerrar el formulario o salir", ()
     assert.equal(campo.value, "");
     assert.equal(nodos["listo-texto"].value, "");
 });
+
+test("M01: el aviso de cambio de hora no incluye el enlace privado", async () => {
+    const nodos = {};
+    const contexto = vm.createContext({
+        document: { getElementById: id => nodos[id] ??= {} }, URL,
+        api: async () => ({ slug: "salon" }), urlDeNegocio: () => "https://agenda.example/salon",
+        fechaLarga: String, abrirModal() {},
+    });
+    vm.runInContext(readFileSync("web/js/avisar-cliente.js", "utf8"), contexto);
+    await contexto.ofrecerAvisoCliente("movida",
+        {token, cliente_telefono: "2281112233", hora_inicio: "10:00"}, {hora: "12:00"});
+    const texto = decodeURIComponent(nodos["avi-enlace"].href);
+    assert.match(texto, /12:00/);
+    assert.ok(!texto.includes(token));
+});

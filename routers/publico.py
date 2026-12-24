@@ -15,7 +15,7 @@ import hashlib
 import re
 import secrets
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Response
 from mysql.connector import IntegrityError
@@ -454,7 +454,14 @@ def ver_cita(request: Request, token: str = TokenCita):
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        return _respuesta_cita(_cita_por_token(cursor, token), token)
+        cita = _cita_por_token(cursor, token)
+        ahora = ahora_mx()
+        fin = datetime.combine(cita["fecha"], datetime.min.time()) + cita["hora_fin"]
+        if (cita["estado"] != "activa" or not cita["negocio_activo"]
+                or (cita["vence_el"] is not None and cita["vence_el"] < ahora.date())
+                or ahora >= fin + timedelta(hours=24)):
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        return _respuesta_cita(cita, token)
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -498,7 +505,7 @@ def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: st
         conexion.commit()
         cita['estado'] = 'cancelada'
         background_tasks.add_task(push.avisar_cita_cancelada, cita['negocio_id'], cita)  # aviso al dueño
-        return _respuesta_cita(cita, token)
+        return {"estado": "cancelada"}
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise

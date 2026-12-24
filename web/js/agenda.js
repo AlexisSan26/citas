@@ -194,6 +194,7 @@ function _htmlAgenda(fecha, citas) {
                 <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" data-panel-action="agenda-ver-mas"><i class="bi bi-three-dots" aria-hidden="true"></i> Más</button>
             </div>
             <div class="acciones acciones-mas oculto">
+                ${!enCurso && !pendienteCierre ? `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-renovar-enlace" data-id="${c.id}">Renovar enlace</button>` : ""}
                 ${tel ? `<a class="btn btn-outline-dark btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
                 ${enCurso || pendienteCierre ? `
                     <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-mover-cita" data-id="${c.id}">Cambiar hora</button>
@@ -268,6 +269,27 @@ function verMasCita(boton) {
     const abierto = !boton.closest(".tarjeta").querySelector(".acciones-mas").classList.toggle("oculto");
     boton.setAttribute("aria-expanded", abierto);
     boton.innerHTML = abierto ? '<i class="bi bi-chevron-up" aria-hidden="true"></i> Menos' : '<i class="bi bi-three-dots" aria-hidden="true"></i> Más';
+}
+
+async function renovarEnlaceCita(id, boton) {
+    if (boton.disabled || !confirm("El enlace anterior dejará de funcionar. ¿Generar uno nuevo para el cliente?")) return;
+    boton.disabled = true;
+    try {
+        const { slug, token } = await api(`/panel/citas/${id}/renovar-enlace`, "POST");
+        const url = new URL(urlDeNegocio(slug));
+        url.hash = "t=" + encodeURIComponent(token);
+        try {
+            await navigator.clipboard.writeText(url.href);
+            mostrarToast("Enlace renovado y copiado. Compártelo solo con el cliente.");
+        } catch {
+            prompt("Copia el nuevo enlace privado para el cliente", url.href);
+        }
+        cargarAgenda();
+    } catch (e) {
+        mostrarToast(e.message, true);
+    } finally {
+        boton.disabled = false;
+    }
 }
 
 function completarCita(id) {

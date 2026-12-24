@@ -102,6 +102,7 @@ document.addEventListener("click", event => {
         case "agenda-reservar-hora":
             if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(control.dataset.hora)) reservarHoraAgenda(control.dataset.hora);
             break;
+        case "agenda-renovar-enlace": if (id) renovarEnlaceCita(id, control); break;
         case "agenda-completar": if (id) completarCita(id); break;
         case "agenda-ver-mas": verMasCita(control); break;
         case "agenda-mover-cita": if (id) abrirMoverCita(id); break;

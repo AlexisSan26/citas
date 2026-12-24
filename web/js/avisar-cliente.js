@@ -30,15 +30,8 @@ async function ofrecerAvisoCliente(tipo, cita, nueva = null) {
             + (enlace ? ` Si quieres otra hora, agenda aquí: ${enlace}` : "");
         texto = "La cita quedó cancelada.";
     } else {
-        let enlaceCita = "";
-        if (enlace && cita.token) {
-            const url = new URL(enlace);
-            url.hash = "t=" + encodeURIComponent(cita.token);
-            enlaceCita = url.href;
-        }
         mensaje = `${saludo} Movimos tu cita de ${cita.servicio}: era el ${antes} y ahora es el `
-            + `${_cuandoCita(nueva.fecha, nueva.hora)}.`
-            + (enlaceCita ? ` Si necesitas cambiar la hora o cancelar: ${enlaceCita}` : "");
+            + `${_cuandoCita(nueva.fecha, nueva.hora)}.`;
         texto = "La cita quedó en la nueva hora.";
     }
 

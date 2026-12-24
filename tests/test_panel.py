@@ -254,7 +254,8 @@ def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futu
     assert url.startswith("https://wa.me/522281112233?text=")
     texto = unquote(url.split("text=")[1])
     assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
-    assert f"https://citas.ejemplo.mx/{negocio['slug']}#t={token}" in texto
+    assert texto.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}")
+    assert token not in texto and "#t=" not in texto
 
     id_cita = _id_cita(sql, token)
     assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200
@@ -691,3 +692,47 @@ def test_cambiar_password_revoca_tokens_anteriores_y_entrega_sesion_nueva(
     claims = jwt.decode(token_nuevo, SECRET_KEY, algorithms=[ALGORITHM])
     assert claims["rol"] == "dueno"
     assert claims["token_version"] == version_despues
+
+
+@pytest.mark.parametrize("cambio", ["cancelada", "completada", "no_llego", "suspendido", "vencido"])
+def test_enlace_sin_datos_al_cerrar_o_suspender(client, negocio, fecha_futura, sql, cambio):
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    if cambio == "cancelada":
+        assert client.post(f"/cita/{token}/cancelar").json() == {"estado": "cancelada"}
+    elif cambio == "suspendido":
+        sql("UPDATE negocios SET activo=0 WHERE id=%s", (negocio["id"],))
+    elif cambio == "vencido":
+        sql("UPDATE negocios SET vence_el='2020-01-01' WHERE id=%s", (negocio["id"],))
+    else:
+        sql("UPDATE citas SET estado=%s WHERE token=%s", (cambio, token))
+    respuesta = client.get(f"/cita/{token}")
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Cita no encontrada"}
+
+
+def test_vigencia_enlace_hasta_24_horas_despues_del_fin(client, negocio, fecha_futura, monkeypatch):
+    from datetime import datetime, timedelta
+    from routers import publico
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    limite = datetime.fromisoformat(fecha_futura + "T10:30") + timedelta(days=1)
+    monkeypatch.setattr(publico, "ahora_mx", lambda: limite - timedelta(seconds=1))
+    assert client.get(f"/cita/{token}").status_code == 200
+    monkeypatch.setattr(publico, "ahora_mx", lambda: limite)
+    assert client.get(f"/cita/{token}").status_code == 404
+
+
+def test_renovar_enlace_solo_dueno_de_cita_vigente(client, negocio, dueno, fecha_futura, sql,
+                                                  crear_usuario, crear_negocio):
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    ruta = f"/panel/citas/{_id_cita(sql, token)}/renovar-enlace"
+    otro = crear_usuario(crear_negocio()["id"])
+    assert client.post(ruta, headers=otro["headers"]).status_code == 404
+    r = client.post(ruta, headers=dueno["headers"])
+    assert r.status_code == 200
+    nuevo = r.json()["token"]
+    assert nuevo != token and r.json()["slug"] == negocio["slug"]
+    assert client.get(f"/cita/{token}").status_code == 404
+    assert client.post(f"/cita/{token}/cancelar").status_code == 404
+    assert client.get(f"/cita/{nuevo}").status_code == 200
+    assert client.post(f"/cita/{nuevo}/cancelar").status_code == 200
+    assert client.post(ruta, headers=dueno["headers"]).status_code == 409

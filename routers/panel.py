@@ -192,6 +192,35 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
         cerrar_recursos(cursor, conexion)
 
 
+@router.post("/citas/{id_cita}/renovar-enlace")
+def renovar_enlace(id_cita: int, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT c.estado, c.fecha, c.hora_inicio, n.slug
+            FROM citas c JOIN negocios n ON n.id = c.negocio_id
+            WHERE c.id = %s AND c.negocio_id = %s FOR UPDATE OF c
+        """, (id_cita, user.id_negocio))
+        cita = cursor.fetchone()
+        if not cita:
+            raise HTTPException(status_code=404, detail="Cita no encontrada")
+        if cita["estado"] != "activa" or ya_empezo(cita):
+            raise HTTPException(status_code=409, detail="Solo puedes renovar el enlace de una cita próxima")
+        token = secrets.token_hex(16)
+        cursor.execute("UPDATE citas SET token=%s WHERE id=%s AND negocio_id=%s",
+                       (token, id_cita, user.id_negocio))
+        conexion.commit()
+        return {"token": token, "slug": cita["slug"]}
+    except Exception:
+        revertir_transaccion(conexion, "routers/panel.py")
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+
 @router.put("/citas/{id_cita}/estado")
 def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depends(get_current_user)):
     """Cancelar, marcar «no llegó» o «completada». Una cita cancelada ya no se revive
@@ -443,7 +472,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
                        f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
             if url_publica:
-                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}#t={c['token']}"
+                mensaje += f" Consulta «Mis citas» en {url_publica}/{slug}"
             fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
             resultado.append(fila)
         return resultado
