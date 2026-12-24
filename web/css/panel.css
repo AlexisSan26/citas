@@ -25,6 +25,7 @@ input, select, textarea { font-size: 16px !important; }
 .sancodex-credit {
     display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .25rem;
     margin: .5rem 0 0; font-size: .875rem; color: var(--texto-secundario);
+    text-decoration: none;
 }
 .sancodex-credit img { display: block; max-width: 100%; height: auto; }
 .sancodex-credit .sancodex-credit-dark,
