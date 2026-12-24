@@ -276,9 +276,35 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
     page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
     page.goto(SITIO + "/admin.html")
+    def verificar_dialogo(nombre, origen):
+        modal = page.locator("#modal-" + nombre)
+        expect(modal).to_be_visible()
+        assert modal.evaluate("el => el.contains(document.activeElement)")
+        expect(modal).to_have_role("dialog")
+        expect(modal).to_have_accessible_name(modal.locator("h5").inner_text())
+        assert page.locator("#contenido").evaluate("el => el.inert")
+        if nombre == "horario":
+            assert page.locator("#modal-catalogo").evaluate("el => el.inert")
+        modal.locator("button").last.focus()
+        for tecla in ("Tab", "Shift+Tab", "Tab"):
+            page.keyboard.press(tecla)
+            assert modal.evaluate("el => el.contains(document.activeElement)")
+        page.keyboard.press("Escape")
+        expect(modal).to_be_hidden()
+        expect(origen).to_be_focused()
+
+    for nombre, accion in (("vence", "vence"), ("pwd", "password"), ("catalogo", "catalogo"), ("alta", "alta")):
+        origen = page.locator(f'[data-admin-action="abrir-{accion}"], [data-admin-click="abrir-{accion}"]')
+        origen.focus()
+        origen.press("Enter")
+        verificar_dialogo(nombre, origen)
+
     page.locator('[data-admin-action="abrir-catalogo"]').click()
     page.locator('[data-admin-click="catalogo-equipo"]').click()
     abrir = page.locator('[data-admin-action="abrir-horario"]')
+    abrir.focus()
+    abrir.press("Enter")
+    verificar_dialogo("horario", abrir)
     abrir.click()
     inicio = page.locator('#horarios-semana [type="time"]').first
     expect(inicio).to_have_value("09:00")
@@ -330,7 +356,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     texto = page.locator("#listo-texto").input_value()
     enlace = SITIO + "/cuenta/activar.html#invitacion=" + "z" * 43
     assert enlace in texto and "contraseña" not in texto.lower()
-    page.locator('[data-admin-click="cerrar-listo"]').click()
+    verificar_dialogo("listo", page.locator('[data-admin-click="abrir-alta"]'))
     expect(page.locator("#listo-texto")).to_have_value("")
     activar = ctx.new_page()
     activar.goto(enlace)

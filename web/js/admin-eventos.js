@@ -76,3 +76,27 @@ document.getElementById("horarios-semana").addEventListener("change", event => {
     const control = event.target.closest('[data-panel-change="horario-turno"]');
     if (control) editarHora(control);
 });
+
+document.addEventListener("keydown", event => {
+    const modal = dialogosAdmin.at(-1)?.modal;
+    if (!modal || event.defaultPrevented) return;
+    if (event.key === "Escape") {
+        event.preventDefault();
+        cerrarModal(modal.id);
+    } else if (event.key === "Tab") {
+        const titulo = modal.querySelector("h5");
+        const controles = [...modal.querySelectorAll("input, select, textarea, button, a[href]")]
+            .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+        const ultimo = controles.at(-1);
+        if (!ultimo || !modal.contains(document.activeElement)) {
+            event.preventDefault();
+            titulo.focus();
+        } else if (event.shiftKey && [titulo, controles[0]].includes(document.activeElement)) {
+            event.preventDefault();
+            ultimo.focus();
+        } else if (!event.shiftKey && document.activeElement === ultimo) {
+            event.preventDefault();
+            controles[0].focus();
+        }
+    }
+});

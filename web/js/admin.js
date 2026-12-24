@@ -27,10 +27,38 @@ function mostrarToast(mensaje, esError = false) {
     _timerToast = setTimeout(() => { el.className = ""; }, 3000);
 }
 
-function abrirModal(id) { $(id).classList.add("abierto"); }
+// El editor de horario se abre encima del catálogo.
+const dialogosAdmin = [];
+
+function actualizarFondoAdmin() {
+    const superior = dialogosAdmin.at(-1)?.modal;
+    document.querySelectorAll("#barra, #contenido, #pantalla-login, .modal-fondo").forEach(el => {
+        el.inert = !!superior && el !== superior;
+    });
+}
+
+function abrirModal(id) {
+    const modal = $(id);
+    if (modal.classList.contains("abierto")) return;
+    dialogosAdmin.push({ modal, origen: document.activeElement });
+    modal.classList.add("abierto");
+    actualizarFondoAdmin();
+    $(id + "-titulo").focus();
+}
+
 function cerrarModal(id) {
-    $(id).classList.remove("abierto");
-    $(id).querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
+    const modal = $(id);
+    modal.classList.remove("abierto");
+    modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
+    if (id === "modal-listo") $("listo-texto").value = "";
+    const indice = dialogosAdmin.findIndex(d => d.modal === modal);
+    if (indice < 0) return;
+    const [{ origen }] = dialogosAdmin.splice(indice, 1);
+    actualizarFondoAdmin();
+    if (indice === dialogosAdmin.length) {
+        if (origen.isConnected) origen.focus();
+        else dialogosAdmin.at(-1)?.modal.querySelector("h5").focus();
+    }
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
@@ -102,7 +130,11 @@ async function cargarNegocios() {
         return;
     }
     $("pantalla-login").classList.add("oculto");
+    const previo = document.activeElement.dataset;
     pintarNegocios();
+    if (previo.adminAction && previo.id) {
+        document.querySelector(`#lista [data-admin-action="${previo.adminAction}"][data-id="${previo.id}"]`)?.focus();
+    }
 }
 
 function pintarNegocios() {

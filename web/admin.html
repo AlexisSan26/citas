@@ -37,9 +37,9 @@
 <div id="toast"></div>
 
 <!-- ───────── Alta ───────── -->
-<div id="modal-alta" class="modal-fondo">
+<div id="modal-alta" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-alta-titulo">
     <form class="card modal-caja" data-admin-submit="guardar-alta">
-        <h5 class="fw-bold mb-3">Nuevo negocio</h5>
+        <h5 id="modal-alta-titulo" tabindex="-1" class="fw-bold mb-3">Nuevo negocio</h5>
         <label class="form-label" for="alta-nombre">Nombre</label>
         <input id="alta-nombre" class="form-control mb-2" minlength="2" maxlength="120" required data-admin-input="sugerir-slug">
         <label class="form-label" for="alta-slug">Dirección de su página</label>
@@ -64,9 +64,9 @@
 </div>
 
 <!-- ───────── Datos para entregar al dueño ───────── -->
-<div id="modal-listo" class="modal-fondo">
+<div id="modal-listo" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-listo-titulo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-2">Invitación para el dueño</h5>
+        <h5 id="modal-listo-titulo" tabindex="-1" class="fw-bold mb-2">Invitación para el dueño</h5>
         <p class="small text-muted">El enlace funciona una sola vez durante 24 horas. Compártelo únicamente con el dueño.</p>
         <textarea id="listo-texto" aria-label="Invitación privada" class="form-control mb-3" rows="9" readonly></textarea>
         <button class="btn btn-dark w-100 mb-2" data-admin-click="copiar-datos">Copiar</button>
@@ -75,9 +75,9 @@
 </div>
 
 <!-- ───────── Vencimiento ───────── -->
-<div id="modal-vence" class="modal-fondo">
+<div id="modal-vence" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-vence-titulo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-1">Vencimiento</h5>
+        <h5 id="modal-vence-titulo" tabindex="-1" class="fw-bold mb-1">Vencimiento</h5>
         <p class="vence-nombre text-muted"></p>
         <input type="date" id="vence-fecha" class="form-control mb-2">
         <button class="btn btn-outline-dark w-100 mb-3" data-admin-click="sumar-mes">+1 mes</button>
@@ -88,9 +88,9 @@
 </div>
 
 <!-- ───────── Contraseña del dueño ───────── -->
-<div id="modal-pwd" class="modal-fondo">
+<div id="modal-pwd" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-pwd-titulo">
     <form class="card modal-caja" data-admin-submit="guardar-password">
-        <h5 class="fw-bold mb-1">Restablecer contraseña</h5>
+        <h5 id="modal-pwd-titulo" tabindex="-1" class="fw-bold mb-1">Restablecer contraseña</h5>
         <p id="pwd-nombre" class="text-muted"></p>
         <input type="password" id="pwd-nueva" class="form-control mb-3" placeholder="Contraseña nueva (mínimo 8)" minlength="8" maxlength="72" autocomplete="off" autocapitalize="none" required>
         <div id="pwd-msg" class="small text-danger mb-2"></div>
@@ -100,9 +100,9 @@
 </div>
 
 <!-- ───────── Servicios y equipo ───────── -->
-<div id="modal-catalogo" class="modal-fondo">
+<div id="modal-catalogo" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-catalogo-titulo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-1">Servicios y equipo</h5>
+        <h5 id="modal-catalogo-titulo" tabindex="-1" class="fw-bold mb-1">Servicios y equipo</h5>
         <p id="cat-nombre" class="text-muted"></p>
 
         <div class="pestanas mb-3" role="tablist" aria-label="Qué editar">
@@ -144,9 +144,9 @@
 </div>
 
 <!-- ───────── Horario de una persona (va encima de la ventana anterior) ───────── -->
-<div id="modal-horario" class="modal-fondo">
+<div id="modal-horario" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-horario-titulo">
     <div class="card modal-caja">
-        <h5 class="fw-bold mb-1">Horario</h5>
+        <h5 id="modal-horario-titulo" tabindex="-1" class="fw-bold mb-1">Horario</h5>
         <p id="hor-nombre" class="text-muted"></p>
         <div id="horarios-semana" class="mb-3"></div>
         <button type="button" id="btn-horario" class="btn btn-dark w-100 mb-2" data-admin-click="guardar-horario">Guardar horario</button>
