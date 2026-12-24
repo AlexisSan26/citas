@@ -186,20 +186,18 @@ async function cargarHorasCita(horaSugerida = null) {
                 _campo("cit-msg").textContent = "Puedes elegir hasta 20 extras.";
                 return;
             }
-            if (extrasIds.length) {
-                _campo("cit-total").textContent = "Calculando total…";
-                cotizacion = await api("/panel/cotizar", "POST", {
-                    prestador_id: Number(prestador), servicio_id: Number(servicio), extras_ids: extrasIds,
-                });
-                if (peticion !== _horasCitaReq) return;
-                params.set("cotizacion", cotizacion.cotizacion_token);
-            }
+            _campo("cit-total").textContent = "Calculando total…";
+            cotizacion = await api("/panel/cotizar", "POST", {
+                prestador_id: Number(prestador), servicio_id: Number(servicio), extras_ids: extrasIds,
+            });
+            if (peticion !== _horasCitaReq) return;
+            if (!cotizacion.cotizacion_token) throw new Error("No se pudo verificar el precio. Intenta de nuevo.");
+            params.set("cotizacion", cotizacion.cotizacion_token);
         }
         const { horas } = await api(`/panel/horas_libres?${params}`);
         if (peticion !== _horasCitaReq) return;
         _cotizacionCita = cotizacion?.cotizacion_token ?? null;
-        const total = cotizacion ?? _srvCita.find(s => s.id === Number(servicio));
-        if (!citaId && total) _campo("cit-total").textContent = `${dinero(total.precio)} · ${total.duracion_min} min`;
+        if (cotizacion) _campo("cit-total").textContent = `${dinero(cotizacion.precio)} · ${cotizacion.duracion_min} min`;
         _pintarHorasCita(horas);
         if (horaSugerida && horas.includes(horaSugerida)) elegirHoraCita(horaSugerida);
         else if (horaSugerida) _campo("cit-msg").textContent = "Ese horario ya no está libre. Elige otra hora.";
@@ -220,6 +218,7 @@ async function guardarCita() {
     if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
     if (!_citaMover && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
+    const peticion = _horasCitaReq;
     const boton = _campo("btn-guardar-cita");
     boton.disabled = true;
     try {
@@ -240,9 +239,12 @@ async function guardarCita() {
             ofrecerAvisoCliente("movida", _citaMover, { fecha, hora });   // si cambió la hora, avisar al cliente
         }
     } catch (e) {
-        if (!_citaMover && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+        if (peticion === _horasCitaReq && !_citaMover && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
             await cargarHorasCita();
-            if (!msg.textContent) msg.textContent = "Revisa el total actualizado y vuelve a elegir la hora.";
+            if (peticion + 1 === _horasCitaReq && _cotizacionCita) {
+                msg.textContent = `Total actualizado a ${_campo("cit-total").textContent}. ` +
+                    (msg.textContent || "Vuelve a elegir la hora y confirma.");
+            }
         } else {
             msg.textContent = e.message;
         }

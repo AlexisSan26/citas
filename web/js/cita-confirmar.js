@@ -22,7 +22,7 @@ function htmlResumen(c) {
 function prepararDatos() {
     const servicio = servicioElegido();
     const raiz = _negocio.servicios.find(s => s.id === _sel.servicioRaiz);
-    const extras = (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
+    const extras = _sel.extrasCotizados ?? (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
         servicio: servicio.nombre, extras, prestador: prestador.nombre, fecha: _sel.fecha,
@@ -81,8 +81,7 @@ async function confirmar() {
         if (peticion !== _horasReq) return;
         if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
         else if (_sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
-            const botonPrestador = $("lista-prestadores").querySelector(".sel");
-            if (botonPrestador) await elegirPrestador(_sel.prestador, botonPrestador);
+            await renovarCotizacionPublica();
         } else error.textContent = _mensajeErrorReserva(e);
     } finally {
         boton.disabled = false;

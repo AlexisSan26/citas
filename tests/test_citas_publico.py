@@ -674,3 +674,26 @@ def test_reserva_y_reprogramacion_publicas_con_fin_a_medianoche(
     assert sql("SELECT fecha, hora_fin FROM citas WHERE token = %s", (token,), uno=True) == {
         "fecha": siguiente, "hora_fin": timedelta(days=1),
     }
+
+
+@pytest.mark.parametrize("panel", [False, True])
+@pytest.mark.parametrize("precio,minutos", [(240, 30), (150, 45)])
+def test_reconfirmar_sin_extras(client, negocio, dueno, sql, fecha_futura, monkeypatch, panel, precio, minutos):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-pruebas-de-cotizacion-distinta-del-jwt")
+    base = "/panel" if panel else f"/publico/{negocio['slug']}"
+    ruta = base + ("/citas" if panel else "/agendar")
+    headers = dueno["headers"] if panel else {}
+    seleccion = {"prestador_id": negocio["luis"], "servicio_id": negocio["corte"]}
+    datos = dict(seleccion, fecha=fecha_futura, hora="11:00", cliente_nombre="Ana", cliente_telefono="2281112233")
+    anterior = client.post(base + "/cotizar", json=seleccion, headers=headers).json()
+    assert (anterior["precio"], anterior["duracion_min"]) == (150, 30)
+    sql("UPDATE servicios SET precio=%s, duracion_min=%s WHERE id=%s", (precio, minutos, negocio["corte"]))
+    datos["cotizacion_token"] = anterior["cotizacion_token"]
+    assert client.post(ruta, json=datos, headers=headers).status_code == 409
+    assert not sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))
+    nueva = client.post(base + "/cotizar", json=seleccion, headers=headers).json()
+    assert (nueva["precio"], nueva["duracion_min"]) == (precio, minutos)
+    datos["cotizacion_token"] = nueva["cotizacion_token"]
+    assert client.post(ruta, json=datos, headers=headers).status_code == 200
+    assert sql("SELECT precio, TIME_TO_SEC(TIMEDIFF(hora_fin, hora_inicio)) AS segundos "
+               "FROM citas WHERE negocio_id=%s", (negocio["id"],)) == [{"precio": precio, "segundos": minutos * 60}]

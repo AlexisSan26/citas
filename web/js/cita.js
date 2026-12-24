@@ -345,6 +345,7 @@ function _limpiarCotizacionPublica() {
     ++_cotizacionReq;
     ++_horasReq;
     _sel.prestador = _sel.fecha = _sel.hora = null;
+    _sel.extrasCotizados = null;
     _sel.cotizacionToken = _sel.precioTotal = _sel.duracionTotal = null;
     $("estado-cotizacion").textContent = "";
     _ocultarPasos("paso-dia", "paso-hora", "paso-datos");
@@ -413,36 +414,37 @@ function _continuarServicio() {
 }
 
 // ───────── Paso 2: prestador ─────────
-async function elegirPrestador(id, boton) {
+async function elegirPrestador(id, boton, renovar = false) {
     _marcar("lista-prestadores", boton);
     _limpiarCotizacionPublica();
     const peticion = _cotizacionReq;
     _sel.prestador = id;
-    if (_sel.extrasIds.length) {
-        actualizarResumenReserva("prestador");
-        $("estado-cotizacion").textContent = "Calculando precio y duración…";
-        try {
-            const cotizacion = await apiPublica(`/publico/${_slug}/cotizar`, "POST", {
-                prestador_id: id, servicio_id: _sel.servicio, extras_ids: _sel.extrasIds
-            });
-            if (peticion !== _cotizacionReq) return;
-            _sel.cotizacionToken = cotizacion.cotizacion_token;
-            _sel.precioTotal = cotizacion.precio;
-            _sel.duracionTotal = cotizacion.duracion_min;
-        } catch (e) {
-            if (peticion === _cotizacionReq) {
-                $("estado-cotizacion").textContent = e.message;
-            }
-            return;
-        }
-        $("estado-cotizacion").textContent = "";
-    } else {
-        const servicio = servicioElegido();
-        _sel.precioTotal = servicio ? servicio.precio : 0;
-        _sel.duracionTotal = servicio ? servicio.duracion_min : 0;
+    actualizarResumenReserva("prestador");
+    $("estado-cotizacion").textContent = "Calculando precio y duración…";
+    try {
+        const cotizacion = await apiPublica(`/publico/${_slug}/cotizar`, "POST", {
+            prestador_id: id, servicio_id: _sel.servicio, extras_ids: _sel.extrasIds
+        });
+        if (peticion !== _cotizacionReq) return;
+        if (!cotizacion.cotizacion_token) throw new Error("No se pudo verificar el precio. Intenta de nuevo.");
+        _sel.cotizacionToken = cotizacion.cotizacion_token;
+        _sel.precioTotal = cotizacion.precio;
+        _sel.duracionTotal = cotizacion.duracion_min;
+        _sel.extrasCotizados = cotizacion.extras;
+    } catch (e) {
+        if (peticion === _cotizacionReq) $("estado-cotizacion").textContent = e.message;
+        return;
     }
+    $("estado-cotizacion").textContent = renovar
+        ? `Total actualizado a ${_dinero(_sel.precioTotal)} · ${_sel.duracionTotal} min. Elige día y hora y vuelve a confirmar.`
+        : "";
     _pintarDias("tira-dias", "elegirDia");
     _revelar("paso-dia");
+    if (renovar) $("estado-cotizacion").scrollIntoView?.({ block: "center" });
+}
+
+function renovarCotizacionPublica() {
+    return elegirPrestador(_sel.prestador, $("lista-prestadores").querySelector(".sel"), true);
 }
 
 // ───────── Paso 3: día ─────────
@@ -521,6 +523,9 @@ async function elegirDia(fecha, boton) {
         $("lista-horas").innerHTML = _htmlHoras(horas, "elegirHora");
     } catch (e) {
         if (peticion !== _horasReq) return;
+        if (/cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+            return renovarCotizacionPublica();
+        }
         $("lista-horas").innerHTML = `<p class="sin-horas">${esc(e.message)}</p>`;
     }
 }

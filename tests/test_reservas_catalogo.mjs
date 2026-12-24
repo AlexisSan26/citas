@@ -50,6 +50,9 @@ test("panel: el mismo paquete cotizado se usa para horarios y para reservar", as
     const llamadas = [];
     contexto.api = async (ruta, metodo, datos) => {
         llamadas.push({ruta, metodo, datos});
+        if (ruta === "/panel/cotizar" && !datos.extras_ids.length) {
+            return { cotizacion_token: "sin-extras", precio: 100, duracion_min: 30 };
+        }
         if (ruta === "/panel/cotizar") return { cotizacion_token: "cotizacion-A", precio: 125, duracion_min: 45 };
         if (ruta.startsWith("/panel/horas_libres")) return { horas: ["10:00"] };
         return { id: 1 };
@@ -63,8 +66,12 @@ test("panel: el mismo paquete cotizado se usa para horarios y para reservar", as
     assert.equal(llamadas[2].datos.cotizacion_token, "cotizacion-A");
     controles.set("cit-extras-lista", []);
     await contexto.cargarHorasCita();
-    assert.doesNotMatch(llamadas[3].ruta, /cotizacion/);
-    assert.equal(correr("_cotizacionCita"), null);
+    assert.equal(llamadas[3].ruta, "/panel/cotizar");
+    assert.deepEqual([...llamadas[3].datos.extras_ids], []);
+    assert.match(llamadas[4].ruta, /cotizacion=sin-extras/);
+    assert.doesNotMatch(llamadas[4].ruta, /cotizacion-A/);
+    assert.equal(correr("_cotizacionCita"), "sin-extras");
+    assert.equal(elemento("cit-total").textContent, "$100 · 30 min");
     assert.equal(elemento("cit-hora").value, "");
 });
 
@@ -77,17 +84,23 @@ test("panel: una cotización tardía se descarta al cambiar los extras", async (
     controles.set("cit-extras-lista", [{value: "8"}]);
     const vieja = diferida();
     const rutas = [];
-    contexto.api = ruta => {
+    contexto.api = (ruta, metodo, datos) => {
         rutas.push(ruta);
+        if (ruta === "/panel/cotizar" && !datos.extras_ids.length) {
+            return Promise.resolve({ cotizacion_token: "vigente", precio: 100, duracion_min: 30 });
+        }
         return ruta === "/panel/cotizar" ? vieja.promesa : Promise.resolve({ horas: ["10:00"] });
     };
     const anterior = contexto.cargarHorasCita();
     controles.set("cit-extras-lista", []);
-    await contexto.cargarHorasCita();
+    const actual = contexto.cargarHorasCita();
+    assert.equal(correr("_cotizacionCita"), null);
+    await actual;
     vieja.resolver({ cotizacion_token: "obsoleta", precio: 150, duracion_min: 60 });
     await anterior;
-    assert.equal(rutas.length, 2);
-    assert.equal(correr("_cotizacionCita"), null);
+    assert.equal(rutas.length, 3);
+    assert.match(rutas[2], /cotizacion=vigente/);
+    assert.equal(correr("_cotizacionCita"), "vigente");
     assert.equal(elemento("cit-total").textContent, "$100 · 30 min");
 });
 
@@ -125,3 +138,53 @@ test("el precio desde excluye variantes inactivas y cae al precio base", () => {
     assert.doesNotMatch(contexto._htmlServicios(), /Desde/);
     assert.match(contexto._htmlServicios(), /\$100/);
 });
+
+for (const panel of [false, true]) {
+    test(`A01: ${panel ? "panel" : "público"} vuelve a pedir confirmación sin extras`, async () => {
+        const { contexto, correr, elemento } = interfaz(panel ? ["agendar"] : ["cita", "cita-confirmar"]);
+        const envios = [];
+        let version = 0;
+        contexto.api = async (ruta, metodo, datos) => {
+            if (ruta.endsWith("/cotizar")) {
+                assert.deepEqual([...datos.extras_ids], []);
+                return ++version === 1 ? { cotizacion_token: "antes", precio: 150, duracion_min: 30 }
+                    : { cotizacion_token: "despues", precio: 240, duracion_min: 45 };
+            }
+            if (ruta.includes("horas_libres")) return { horas: ["10:00"] };
+            envios.push(datos.cotizacion_token);
+            if (envios.length === 1) throw new Error("El precio o la duración cambió. Vuelve a cotizar.");
+            return {};
+        };
+        if (panel) {
+            elemento("cit-servicio").value = "1";
+            elemento("cit-prestador").value = "4";
+            elemento("cit-fecha").value = "2030-02-03";
+            elemento("cit-nombre").value = "Ana";
+            await contexto.cargarHorasCita();
+        } else {
+            correr(`apiPublica = api; _marcar = _ocultarPasos = _revelar = _pintarDias = mostrarListo = () => {};
+                _slug = "salon"; _negocio = { servicios: [{ id: 1, nombre: "Corte", precio: 150, duracion_min: 30 }],
+                    prestadores: [{id: 4, nombre: "Ana"}] };
+                _sel.servicio = _sel.servicioRaiz = 1;`);
+            elemento("lista-prestadores").querySelector = () => ({});
+            elemento("cli-nombre").value = "Ana";
+            elemento("cli-telefono").value = "2281112233";
+            elemento("cli-nombre").removeAttribute = elemento("cli-telefono").removeAttribute = () => {};
+            await contexto.elegirPrestador(4, {});
+        }
+        const enviar = panel ? contexto.guardarCita : contexto.confirmar;
+        function elegir() {
+            if (panel) elemento("cit-hora").value = "10:00";
+            else correr('_sel.fecha = "2030-02-03"; elegirHora("10:00", {})');
+        }
+        elegir();
+        await enviar();
+        assert.deepEqual(envios, ["antes"]);
+        assert.ok(panel ? !elemento("cit-hora").value : !correr("_sel.hora"));
+        assert.match(elemento(panel ? "cit-msg" : "estado-cotizacion").textContent, /240.*45 min/);
+        elegir();
+        assert.match(panel ? elemento("cit-total").textContent : elemento("resumen").innerHTML, /240/);
+        await enviar();
+        assert.deepEqual(envios, ["antes", "despues"]);
+    });
+}
