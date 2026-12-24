@@ -54,7 +54,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
                    "Access-Control-Allow-Headers": "Content-Type, Authorization"}
         if r.method == "OPTIONS":
             return route.fulfill(status=204, headers=headers)
-        carga = r.post_data_json if r.method in ("POST", "PUT") else None
+        carga = r.post_data_json if r.post_data else None
         ruta = u.path
         if ruta == "/publico/salon":
             datos = {"nombre": "Estudio Norte", "plantilla": "clasica", "color_principal": "#285bc9",
@@ -96,6 +96,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
                 datos = {"mensaje": "Horario guardado", "cantidad_conflictos": 2}
             else:
                 datos = estado.get("semana_admin", [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}])
+        elif ruta == "/yo/salir" and r.method == "POST":
+            datos = {"mensaje": "Sesión cerrada"}
         elif ruta == "/yo":
             estado["peticiones_yo"] += 1
             if estado["sesion_expirada"]:
@@ -255,6 +257,13 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#pantalla-login")).to_be_visible()
     assert page.evaluate("localStorage.getItem('citas_ficha:1')") is None
     assert page.evaluate("localStorage.getItem('citas_token')") is None
+    estado["sesion_expirada"] = False
+    page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
+    page.evaluate("iniciarPanel()")
+    with page.expect_request(lambda r: r.method == "POST" and urlsplit(r.url).path == "/yo/salir") as salida:
+        page.evaluate("cerrarSesion()")
+    assert salida.value.headers["authorization"] == "Bearer " + JWT_DUENO
+    assert page.evaluate("localStorage.getItem('citas_token')") is None
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
@@ -305,6 +314,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(aviso).to_contain_text("1 cita ")
     expect(aviso).to_be_in_viewport()
     assert page.locator("#modal-catalogo .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator('[data-admin-click="cerrar-catalogo"]').click()
+    with page.expect_request(lambda r: r.method == "POST" and urlsplit(r.url).path == "/yo/salir") as salida:
+        page.locator('[data-admin-click="cerrar-sesion"]').click()
+    assert salida.value.headers["authorization"] == "Bearer admin-de-prueba"
+    assert page.evaluate("localStorage.getItem('citas_admin_token')") is None
     assert not errores, errores
     ctx.close()
 

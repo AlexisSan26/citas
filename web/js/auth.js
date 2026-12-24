@@ -163,13 +163,11 @@ function mostrarLogin() {
     delete document.body.dataset.pantalla;
 }
 
-function cerrarSesion() {
-    // Primero se avisa al servidor (con el token de ahora) y después se borra
-    if (typeof quitarAvisosDeEsteDispositivo === "function") {
-        let token = null;
-        try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
-        quitarAvisosDeEsteDispositivo(token);
-    }
+function cerrarSesion(revocar = true) {
+    let token = null;
+    try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+    const baja = typeof quitarAvisosDeEsteDispositivo === "function" && quitarAvisosDeEsteDispositivo(token);
+    if (revocar && token) revocarSesion(token, originalFetch, baja);
     cerrarCachePanel();
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     cerrarMenu();

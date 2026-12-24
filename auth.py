@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -34,17 +35,17 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int) -> str:
     if rol == "admin":
-        expire = datetime.now(tz=timezone.utc) + timedelta(days=2)
+        expire = datetime.now(tz=timezone.utc) + timedelta(hours=8)
     else:
         expire = datetime.now(tz=timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
         {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol,
-         "token_version": token_version, "exp": expire},
+         "token_version": token_version, "jti": secrets.token_hex(16), "exp": expire},
         SECRET_KEY, algorithm=ALGORITHM
     )
 
 
-def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
+def get_current_user(token: str = Depends(oauth2_scheme), request: Request = None) -> TokenData:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Credenciales inválidas, token expirado o cuenta desactivada",
@@ -65,6 +66,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
     except (jwt.InvalidTokenError, TypeError, OverflowError):
         raise credentials_exception
 
+    # Los JWT anteriores no traían jti. Cada emisión nueva tiene un identificador independiente.
+    sesion = payload.get("jti", f"prev-{token_version}-{payload['exp']}")
     # La versión se valida directamente en MySQL en cada petición autenticada.
     # La revocación no depende de la memoria de una instancia.
 
@@ -78,7 +81,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
             FROM usuarios u
             LEFT JOIN negocios n ON n.id = u.negocio_id
             WHERE u.id = %s AND u.activo = 1
-        """, (id_usuario,))
+              AND NOT EXISTS (SELECT 1 FROM sesiones_revocadas r WHERE r.usuario_id = u.id AND r.sesion = %s)
+        """, (id_usuario, sesion))
         u = cursor.fetchone()
         if not u or u['token_version'] != token_version or u['negocio_id'] != id_negocio:
             raise credentials_exception
@@ -86,7 +90,9 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
         if u['rol'] not in ('admin', 'dueno', 'prestador') or (u['rol'] == 'admin') != (id_negocio is None):
             raise credentials_exception
 
-        if u['negocio_id'] is not None:
+        # Una suscripción vencida tampoco debe impedir la salida.
+        saliendo = request is not None and request.scope["endpoint"] is cerrar_sesion
+        if u['negocio_id'] is not None and not saliendo:
             if not u['negocio_activo']:
                 raise credentials_exception
             hoy = datetime.now(TZ_MX).date()
@@ -98,7 +104,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> TokenData:
 
         # El rol viene de la base de datos, no del token
         return TokenData(id_negocio=id_negocio, id_usuario=id_usuario, rol=u['rol'],
-                         token_version=token_version)
+                         token_version=token_version, sesion=sesion, expira=payload["exp"])
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -201,7 +207,28 @@ def register_google_route(app):
             cerrar_recursos(cursor, conexion)
 
 
+def cerrar_sesion(user: TokenData = Depends(get_current_user)):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("DELETE FROM sesiones_revocadas WHERE expira <= UNIX_TIMESTAMP() LIMIT 100")
+        cursor.execute("""
+            INSERT INTO sesiones_revocadas (usuario_id, sesion, expira) VALUES (%s, %s, %s)
+            ON DUPLICATE KEY UPDATE expira = GREATEST(expira, %s)
+        """, (user.id_usuario, user.sesion, user.expira, user.expira))
+        conexion.commit()
+        return {"mensaje": "Sesión cerrada"}
+    except Exception:
+        revertir_transaccion(conexion, "auth.py")
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+
 def register_yo_route(app):
+    app.post("/yo/salir")(cerrar_sesion)
+
     @app.get("/yo")
     def obtener_yo(user: TokenData = Depends(get_current_user)):
         conexion = conectar_bd()

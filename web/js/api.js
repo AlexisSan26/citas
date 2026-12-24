@@ -29,7 +29,7 @@ window.fetch = async (url, options = {}) => {
     }
     const res = await originalFetch(url, options);
     if (res.status === 401 && token && token === localStorage.getItem(TOKEN_KEY)) {
-        if (typeof cerrarSesion === "function") cerrarSesion();
+        if (typeof cerrarSesion === "function") cerrarSesion(false);
         throw new Error("Sesión expirada");
     }
     return res;

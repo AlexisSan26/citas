@@ -13,6 +13,8 @@ class TokenData(BaseModel):
     id_usuario: int
     rol: Rol
     token_version: int
+    sesion: str | None = Field(None, exclude=True)
+    expira: int | None = Field(None, exclude=True)
 
 
 def validar_password_bcrypt(valor: str) -> str:

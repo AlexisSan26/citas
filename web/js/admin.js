@@ -49,7 +49,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
     }
     const datos = await res.json().catch(() => ({}));
     if (res.status === 401 && ruta !== "/login") {
-        cerrarSesion();
+        if (token === localStorage.getItem(TOKEN_KEY)) cerrarSesion(false);
         throw new Error("Sesión expirada");
     }
     if (!res.ok) {
@@ -63,7 +63,9 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
 }
 
 // ───────── Sesión ─────────
-function cerrarSesion() {
+function cerrarSesion(revocar = true) {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token && revocar) revocarSesion(token, fetch);
     localStorage.removeItem(TOKEN_KEY);
     _negocios = [];
     $("lista").innerHTML = "";

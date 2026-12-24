@@ -226,3 +226,29 @@ def test_sesion_valida_con_rol_real_y_sin_cache(client, monkeypatch, rol, negoci
     assert respuesta.status_code == 200
     assert respuesta.json()["rol"] == rol
     assert respuesta.headers["cache-control"] == "no-store, private"
+
+
+@pytest.mark.parametrize("rol,horas", [("admin", 8), ("dueno", 720)])
+def test_salir_revoca_solo_una_sesion_y_respeta_vigencia(client, negocio, crear_usuario, rol, horas):
+    import auth
+    import jwt
+    import time
+
+    negocio_id = negocio["id"] if rol == "dueno" else None
+    cuenta = crear_usuario(negocio_id, rol)
+    inicio = int(time.time())
+    tokens = [auth._crear_token(negocio_id, cuenta["id_usuario"], rol, 0) for _ in range(2)]
+    exp = jwt.decode(tokens[0], auth.SECRET_KEY, algorithms=[auth.ALGORITHM])["exp"]
+    assert inicio + horas * 3600 <= exp <= int(time.time()) + horas * 3600
+    assert tokens[0] != tokens[1]
+    a, b = [{"Authorization": "Bearer " + token} for token in tokens]
+    assert client.get("/yo", headers=a).status_code == 200
+    assert client.post("/yo/salir", headers=a).status_code == 200
+    assert client.get("/yo", headers=a).status_code == 401
+    assert client.get("/yo", headers=b).status_code == 200
+
+
+def test_salida_de_sesion_anterior_sin_jti(client, dueno):
+    assert client.get("/yo", headers=dueno["headers"]).status_code == 200
+    assert client.post("/yo/salir", headers=dueno["headers"]).status_code == 200
+    assert client.get("/yo", headers=dueno["headers"]).status_code == 401
