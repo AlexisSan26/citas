@@ -178,3 +178,14 @@ def test_bloqueos_mysql_al_subir_y_quitar_imagen_responden_503(
     assert borrado.status_code == 503
     assert borrado.headers.get("retry-after") == "2"
     assert rollbacks
+
+
+def test_pillow_con_correccion_de_metadatos_png():
+    """M04: tanto el pin como la biblioteca cargada deben incluir la corrección EXIF."""
+    from importlib.metadata import version
+    from pathlib import Path
+
+    instalada = version("pillow")
+    assert int(instalada.split(".")[0]) >= 13
+    requisitos = (Path(__file__).parents[1] / "requirements.txt").read_text().lower().splitlines()
+    assert f"pillow=={instalada}" in requisitos
