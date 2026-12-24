@@ -26,7 +26,7 @@
 
 <header id="barra">
     <span id="titulo-pantalla" class="flex-grow-1">Negocios</span>
-    <button class="btn btn-sm btn-outline-light" data-admin-click="cerrar-sesion">Salir</button>
+    <button class="btn btn-sm btn-dark" data-admin-click="cerrar-sesion">Salir</button>
 </header>
 
 <main id="contenido">
@@ -79,6 +79,7 @@
     <div class="card modal-caja">
         <h5 id="modal-vence-titulo" tabindex="-1" class="fw-bold mb-1">Vencimiento</h5>
         <p class="vence-nombre text-muted"></p>
+        <label for="vence-fecha" class="form-label">Fecha de vencimiento</label>
         <input type="date" id="vence-fecha" class="form-control mb-2">
         <button class="btn btn-outline-dark w-100 mb-3" data-admin-click="sumar-mes">+1 mes</button>
         <button class="btn btn-dark w-100 mb-2" data-admin-click="guardar-vencimiento">Guardar</button>

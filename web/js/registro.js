@@ -7,7 +7,8 @@ function mostrarRegistro(credential) {
         <h4 class="fw-bold text-center mb-1">Crea tu negocio</h4>
         <p class="text-center text-muted small">15 días de prueba gratis</p>
         <input name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
-        <select name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
+        <label class="form-label small" for="registro-tipo">Giro del negocio</label>
+        <select id="registro-tipo" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
         <input name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
         <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted mb-2">agenda-ya.pages.dev/<span data-slug></span></div>

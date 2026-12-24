@@ -271,15 +271,43 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         page.evaluate("cerrarSesion()")
     assert salida.value.headers["authorization"] == "Bearer " + JWT_DUENO
     assert page.evaluate("localStorage.getItem('citas_token')") is None
+    page.evaluate('mostrarRegistro("identidad-simulada")')
+    giro = page.get_by_role("combobox", name="Giro del negocio")
+    expect(giro).to_be_visible()
+    expect(page.locator('label[for="registro-tipo"]')).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
     page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
     page.goto(SITIO + "/admin.html")
+
+    salir = page.get_by_role("button", name="Salir", exact=True)
+    expect(salir).to_be_visible()
+    contraste = salir.evaluate(r"""el => {
+        const luminancia = color => {
+            const rgb = color.match(/\d+/g).slice(0, 3).map(n => Number(n)/255)
+                .map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+            return .2126*rgb[0] + .7152*rgb[1] + .0722*rgb[2];
+        };
+        const estilo = getComputedStyle(el);
+        const fondo = estilo.backgroundColor === "rgba(0, 0, 0, 0)"
+            ? getComputedStyle(el.parentElement).backgroundColor : estilo.backgroundColor;
+        const a = luminancia(estilo.color), b = luminancia(fondo);
+        return (Math.max(a, b)+.05)/(Math.min(a, b)+.05);
+    }""")
+    assert contraste >= 4.5, contraste
+    page.keyboard.press("Tab")
+    expect(salir).to_be_focused()
+    assert salir.evaluate("el => getComputedStyle(el).outlineStyle !== 'none'")
+
     def verificar_dialogo(nombre, origen):
         modal = page.locator("#modal-" + nombre)
         expect(modal).to_be_visible()
         assert modal.evaluate("el => el.contains(document.activeElement)")
+        if nombre == "vence":
+            expect(page.get_by_label("Fecha de vencimiento")).to_be_visible()
+            expect(page.locator('label[for="vence-fecha"]')).to_be_visible()
         expect(modal).to_have_role("dialog")
         expect(modal).to_have_accessible_name(modal.locator("h5").inner_text())
         assert page.locator("#contenido").evaluate("el => el.inert")

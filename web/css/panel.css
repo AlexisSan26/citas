@@ -718,3 +718,8 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
 #modal-cita #cit-dias .dia-ficha b {
     font-size: 1.15rem;
 }
+
+#barra [data-admin-click="cerrar-sesion"]:focus-visible {
+    outline: 3px solid #2458a6;
+    outline-offset: 2px;
+}
