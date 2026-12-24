@@ -97,7 +97,7 @@
         details p { margin: .6rem 0 0; color: var(--suave); }
 
         footer { padding: 2rem 0 3rem; color: var(--suave); font-size: .92rem; }
-        footer .fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
+        footer .fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
         .sancodex-credit { display: inline-flex; align-items: center; gap: .25rem; }
         .sancodex-credit img { display: block; max-width: 100%; height: auto; }
         @media (max-width: 480px) { .sancodex-credit { flex-basis: 100%; } }
