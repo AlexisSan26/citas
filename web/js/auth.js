@@ -67,14 +67,14 @@ function ponerLogoNegocio(url) {
         img.classList.toggle("d-none", !src);
     });
     document.getElementById("menu-icono").classList.toggle("d-none", !!src);
-    document.getElementById("favicon").href = src || "icons/icon-192.png";
+    document.getElementById("favicon").href = src || "icons/icon-192-v2.png";
 
     // App instalada: con logo subido usa el nombre y el icono del negocio
     const partes = (url || "").match(/^\/publico\/([^/]+)\/imagen\/logo(\?.*)?$/);
     document.getElementById("manifiesto").href = partes
         ? `/negocio/${partes[1]}/manifest.webmanifest${partes[2] || ""}` : "manifest.webmanifest";
     document.getElementById("icono-apple").href = partes
-        ? `${API_URL}/publico/${partes[1]}/icono/192${partes[2] || ""}` : "icons/icon-192.png";
+        ? `${API_URL}/publico/${partes[1]}/icono/192${partes[2] || ""}` : "icons/icon-192-apple-v2.png";
 }
 
 // ───────── Sesión ─────────

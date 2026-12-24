@@ -223,7 +223,7 @@ function aplicarApariencia(n) {
 
     const logo = _urlImagen(n.logo_url);
     _asignarImagenCabecera("logo", logo);
-    $("favicon").href = logo || "icons/icon-192.png";
+    $("favicon").href = logo || "icons/icon-192-v2.png";
 
     const portada = _urlImagen(n.portada_url);
     _asignarImagenCabecera("portada", portada);

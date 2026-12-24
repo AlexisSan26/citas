@@ -50,7 +50,7 @@ async function conVistaPrevia(respuesta, api, slug, origen) {
         "og:title": negocio.nombre,
         "og:description": negocio.mensaje_bienvenida || "Agenda tu cita en línea",
         "og:url": `${origen}/${encodeURIComponent(slug)}`,   // sin ?t=: el enlace de la cita no se repite aquí
-        "og:image": imagen || `${origen}/icons/icon-512.png`,
+        "og:image": imagen || `${origen}/icons/icon-512-v2.png`,
     };
     const etiquetas = Object.entries(datos)
         .map(([nombre, valor]) => `<meta property="${nombre}" content="${esc(valor)}">`).join("");
