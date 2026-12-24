@@ -10,7 +10,7 @@ self.addEventListener("push", event => {
     try { aviso = event.data.json(); } catch (e) { /* aviso sin datos: se muestra el texto de abajo */ }
     event.waitUntil(self.registration.showNotification(aviso.titulo || "Nueva cita", {
         body: aviso.cuerpo || "Abre Agenda Ya para verla.",
-        icon: "/icons/icon-192.png",
+        icon: "/icons/icon-192-v2.png",
         data: { url: aviso.url || "/negocio" },
     }));
     // Solo el panel necesita refrescar la agenda.
