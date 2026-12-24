@@ -254,10 +254,16 @@ def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futu
     assert url.startswith("https://wa.me/522281112233?text=")
     texto = unquote(url.split("text=")[1])
     assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
-    assert texto.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}")
-    assert token not in texto and "#t=" not in texto
+    assert texto.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}#t={token}")
+    assert "#" not in url and cancelada not in texto
 
     id_cita = _id_cita(sql, token)
+    nuevo = client.post(f"/panel/citas/{id_cita}/renovar-enlace", headers=dueno["headers"]).json()["token"]
+    renovada = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()
+    mensaje = unquote(renovada[0]["whatsapp_url"].split("text=")[1])
+    assert mensaje.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}#t={nuevo}")
+    assert token not in mensaje
+
     assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200
     lista = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()
     assert lista[0]["recordatorio_enviado"] is True

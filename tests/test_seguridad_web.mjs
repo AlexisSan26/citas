@@ -106,7 +106,7 @@ test("el superadmin limpia las contraseñas al cerrar el formulario o salir", ()
     assert.equal(nodos["listo-texto"].value, "");
 });
 
-test("M01: el aviso de cambio de hora no incluye el enlace privado", async () => {
+test("M01: solo el aviso de cita movida incluye el enlace privado", async () => {
     const nodos = {};
     const contexto = vm.createContext({
         document: { getElementById: id => nodos[id] ??= {} }, URL,
@@ -114,11 +114,18 @@ test("M01: el aviso de cambio de hora no incluye el enlace privado", async () =>
         fechaLarga: String, abrirModal() {},
     });
     vm.runInContext(readFileSync("web/js/avisar-cliente.js", "utf8"), contexto);
-    await contexto.ofrecerAvisoCliente("movida",
-        {token, cliente_telefono: "2281112233", hora_inicio: "10:00"}, {hora: "12:00"});
-    const texto = decodeURIComponent(nodos["avi-enlace"].href);
-    assert.match(texto, /12:00/);
-    assert.ok(!texto.includes(token));
+    const cita = {token, cliente_telefono: "2281112233", hora_inicio: "10:00"};
+    const mensaje = () => new URL(nodos["avi-enlace"].href).searchParams.get("text");
+    await contexto.ofrecerAvisoCliente("movida", cita, {hora: "12:00"});
+    assert.match(mensaje(), /12:00/);
+    assert.ok(mensaje().endsWith("https://agenda.example/salon#t=" + token));
+
+    await contexto.ofrecerAvisoCliente("cancelada", cita);
+    assert.ok(mensaje().endsWith("https://agenda.example/salon"));
+    assert.ok(!mensaje().includes(token));
+
+    await contexto.ofrecerAvisoCliente("movida", {...cita, token: null}, {hora: "12:00"});
+    assert.doesNotMatch(mensaje(), /#t=/);
 });
 
 test("M07: el alta no acepta ni copia la contraseña inicial", () => {

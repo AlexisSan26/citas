@@ -472,7 +472,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
             mensaje = (f"Hola {c['cliente_nombre']}, te recordamos tu cita de {c['servicio']} "
                        f"{cuando} a las {fila['hora_inicio']} con {c['prestador']} en {negocio}.")
             if url_publica:
-                mensaje += f" Consulta «Mis citas» en {url_publica}/{slug}"
+                mensaje += f" Si necesitas cancelar o cambiar la hora: {url_publica}/{slug}#t={c['token']}"
             fila["whatsapp_url"] = f"https://wa.me/52{c['cliente_telefono']}?text={quote(mensaje)}"
             resultado.append(fila)
         return resultado
