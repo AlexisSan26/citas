@@ -83,6 +83,16 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = cita
         elif ruta == f"/cita/{TOKEN}":
             datos = cita
+        elif ruta == "/admin/negocios":
+            datos = [{"id": 7, "nombre": "Estudio", "slug": "salon", "activo": True}]
+        elif ruta == "/admin/negocios/7/catalogo":
+            datos = {"servicios": [RAIZ], "prestadores": [PERSONA]}
+        elif ruta == "/admin/negocios/7/prestadores/4/horarios":
+            if r.method == "PUT":
+                estado["semana_admin"] = carga
+                datos = {"mensaje": "Horario guardado"}
+            else:
+                datos = estado.get("semana_admin", [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}])
         elif ruta == "/yo":
             estado["peticiones_yo"] += 1
             if estado["sesion_expirada"]:
@@ -223,6 +233,43 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
+    page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
+    page.goto(SITIO + "/admin.html")
+    page.locator('[data-admin-action="abrir-catalogo"]').click()
+    page.locator('[data-admin-click="catalogo-equipo"]').click()
+    abrir = page.locator('[data-admin-action="abrir-horario"]')
+    abrir.click()
+    inicio = page.locator('#horarios-semana [type="time"]').first
+    expect(inicio).to_have_value("09:00")
+    inicio.fill("10:00")
+    inicio.blur()
+    expect(page.locator("#hor-resumen")).to_contain_text("10:00 a.m.")
+    lunes = page.locator('[data-panel-action="horario-alternar-dia"][data-dia="0"]')
+    lunes.click()
+    expect(lunes).to_have_attribute("aria-pressed", "true")
+    distinto = page.locator('[data-panel-action="horario-alternar-distinto"][data-dia="1"]')
+    distinto.click()
+    page.locator('.hor-distinto [type="time"]').first.fill("11:00")
+    agregar = page.locator('[data-panel-action="horario-agregar-descanso"][data-clave="g"]')
+    agregar.click()
+    page.get_by_role("button", name="Quitar descanso").click()
+    expect(page.locator(".hor-descanso")).to_have_count(0)
+    agregar.click()
+    page.locator('.hor-descanso [type="time"]').last.fill("16:30")
+    expect(page.locator("#hor-resumen")).to_contain_text("4:30 p.m.")
+    assert page.locator("#modal-horario .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#btn-horario").click()
+    expect(page.locator("#modal-horario")).to_be_hidden()
+    assert estado["semana_admin"] == [
+        {"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "15:00"},
+        {"dia_semana": 0, "hora_inicio": "16:30", "hora_fin": "20:00"},
+        {"dia_semana": 1, "hora_inicio": "11:00", "hora_fin": "20:00"},
+    ]
+    abrir.click()
+    expect(inicio).to_have_value("10:00")
+    expect(lunes).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#hor-resumen")).to_contain_text("4:30 p.m.")
+    expect(page.locator("#hor-resumen")).to_contain_text("11:00 a.m.")
     assert not errores, errores
     ctx.close()
 
@@ -236,7 +283,7 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
         try:
-            for ancho, alto, tactil in ((1440, 1000, False), (390, 844, True)):
+            for ancho, alto, tactil in ((1440, 1000, False), (390, 844, True), (360, 800, True)):
                 probar_recorrido(browser, {"width": ancho, "height": alto}, tactil, args.bootstrap_css)
                 print(f"Recorrido público y panel verificados a {ancho} × {alto}")
         finally:

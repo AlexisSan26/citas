@@ -114,24 +114,12 @@ document.addEventListener("click", event => {
             if (/^\d{4}-\d{2}-\d{2}$/.test(control.dataset.fecha)) verCitaAfectada(control.dataset.fecha);
             break;
         case "bloqueo-quitar": if (id) quitarBloqueo(id); break;
-        case "horario-quitar-descanso": {
-            const clave = control.dataset.clave, indice = Number(control.dataset.indice);
-            if (/^(g|[0-6])$/.test(clave) && Number.isInteger(indice) && indice >= 0) quitarDescanso(clave, indice);
-            break;
-        }
+        case "horario-quitar-descanso":
         case "horario-agregar-descanso":
-            if (/^(g|[0-6])$/.test(control.dataset.clave)) agregarDescanso(control.dataset.clave);
+        case "horario-alternar-dia":
+        case "horario-alternar-distinto":
+            accionHorario(control);
             break;
-        case "horario-alternar-dia": {
-            const dia = Number(control.dataset.dia);
-            if (Number.isInteger(dia) && dia >= 0 && dia <= 6) alternarDia(dia);
-            break;
-        }
-        case "horario-alternar-distinto": {
-            const dia = Number(control.dataset.dia);
-            if (Number.isInteger(dia) && dia >= 0 && dia <= 6 && ["true", "false"].includes(control.dataset.distinto)) alternarDistinto(dia, control.dataset.distinto === "true");
-            break;
-        }
         case "prestador-ir-horario": if (id) irAHorario(id); break;
         case "prestador-editar": if (id) abrirFormPrestador(id); break;
         case "prestador-alternar": if (id) alternarPrestador(id); break;
@@ -176,15 +164,7 @@ document.addEventListener("change", event => {
         case "subir-logo": subirImagen("logo", control); break;
         case "subir-portada": subirImagen("portada", control); break;
         case "elegir-dia-cita": elegirDiaCita(control.value); break;
-        case "horario-turno": {
-            const clave = control.dataset.clave;
-            const indice = Number(control.dataset.indice);
-            const campo = control.dataset.campo;
-            if (/^(g|[0-6])$/.test(clave) && Number.isInteger(indice) && indice >= 0 && ["ini", "fin"].includes(campo)) {
-                cambiarTurno(clave, indice, campo, control.value);
-            }
-            break;
-        }
+        case "horario-turno": editarHora(control); break;
     }
 });
 

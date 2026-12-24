@@ -65,3 +65,13 @@ document.addEventListener("click", event => {
         default: console.warn("Acción dinámica de superadmin no reconocida.");
     }
 });
+
+document.getElementById("horarios-semana").addEventListener("click", event => {
+    const control = event.target.closest("[data-panel-action]");
+    if (control) accionHorario(control);
+});
+
+document.getElementById("horarios-semana").addEventListener("change", event => {
+    const control = event.target.closest('[data-panel-change="horario-turno"]');
+    if (control) editarHora(control);
+});

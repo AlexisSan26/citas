@@ -200,6 +200,38 @@ function _pintarHorarios() {
         </div>`;
 }
 
+// Los dos paneles renderizan los mismos controles del editor semanal.
+function accionHorario(control) {
+    switch (control.dataset.panelAction) {
+        case "horario-quitar-descanso": {
+            const clave = control.dataset.clave, indice = Number(control.dataset.indice);
+            if (/^(g|[0-6])$/.test(clave) && Number.isInteger(indice) && indice >= 0) quitarDescanso(clave, indice);
+            break;
+        }
+        case "horario-agregar-descanso":
+            if (/^(g|[0-6])$/.test(control.dataset.clave)) agregarDescanso(control.dataset.clave);
+            break;
+        case "horario-alternar-dia": {
+            const dia = Number(control.dataset.dia);
+            if (Number.isInteger(dia) && dia >= 0 && dia <= 6) alternarDia(dia);
+            break;
+        }
+        case "horario-alternar-distinto": {
+            const dia = Number(control.dataset.dia);
+            if (Number.isInteger(dia) && dia >= 0 && dia <= 6 && ["true", "false"].includes(control.dataset.distinto)) alternarDistinto(dia, control.dataset.distinto === "true");
+            break;
+        }
+    }
+}
+
+function editarHora(control) {
+    const { clave, campo } = control.dataset;
+    const indice = Number(control.dataset.indice);
+    if (/^(g|[0-6])$/.test(clave) && Number.isInteger(indice) && indice >= 0 && ["ini", "fin"].includes(campo)) {
+        cambiarTurno(clave, indice, campo, control.value);
+    }
+}
+
 function alternarDia(dia) {
     _dias[dia] = !_dias[dia];
     if (!_dias[dia]) delete _propios[dia];
