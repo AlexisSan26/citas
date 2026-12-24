@@ -111,13 +111,27 @@ def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
         executor.shutdown(wait=True)
 
 
-def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, dueno):
+def test_actualizar_prestador_espera_el_candado_de_reservas(
+        client, negocio, dueno, fecha_futura, sql, monkeypatch):
     """Desactivar o cambiar servicios del prestador debe serializarse con una reserva."""
+    import secrets
     import threading
     import time
     from concurrent.futures import ThreadPoolExecutor
     from database import conectar_bd
 
+    from routers import panel
+
+    bloqueo = panel._bloquear_prestador
+    esperando = threading.Event()
+
+    def bloquear(*args):
+        esperando.set()
+        return bloqueo(*args)
+
+    monkeypatch.setattr(panel, "_bloquear_prestador", bloquear)
+    previa = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=dueno["headers"])
+    assert previa.status_code == 200
     conexion = conectar_bd()
     cursor = conexion.cursor()
     iniciado = threading.Event()
@@ -126,6 +140,13 @@ def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, due
         conexion.start_transaction()
         cursor.execute("SELECT id FROM prestadores WHERE id = %s FOR UPDATE", (negocio["luis"],))
         assert cursor.fetchone()
+
+        cursor.execute("""
+            INSERT INTO citas (negocio_id, prestador_id, servicio_id, precio, cliente_nombre, cliente_telefono,
+                               fecha, hora_inicio, hora_fin, token)
+            VALUES (%s, %s, %s, 220, 'Ana', '', %s, '12:00', '13:00', %s)
+        """, (negocio["id"], negocio["luis"], negocio["combo"], fecha_futura, secrets.token_hex(16)))
+        concurrente = cursor.lastrowid
 
         datos = {"nombre": "Luis", "activo": False, "servicio_ids": [negocio["combo"]]}
 
@@ -139,11 +160,18 @@ def test_actualizar_prestador_espera_el_candado_de_reservas(client, negocio, due
 
         futuro = executor.submit(actualizar)
         assert iniciado.wait(timeout=2)
+        assert esperando.wait(timeout=2)
         time.sleep(0.2)
         assert not futuro.done()
         conexion.commit()
         respuesta = futuro.result(timeout=5)
         assert respuesta.status_code == 200, respuesta.text
+        activas = sql("SELECT id FROM citas WHERE negocio_id=%s AND prestador_id=%s "
+                      "AND fecha=%s AND estado='activa' ORDER BY hora_inicio",
+                      (negocio["id"], negocio["luis"], fecha_futura))
+        ids = [c["id"] for c in activas]
+        assert ids == [previa.json()["id"], concurrente]
+        assert [c["id"] for c in respuesta.json()["citas_en_conflicto"]] == ids
     finally:
         if conexion.is_connected():
             conexion.rollback()

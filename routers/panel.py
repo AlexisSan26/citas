@@ -806,9 +806,8 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        conexion.start_transaction()
-        _prestador_del_negocio(cursor, user.id_negocio, prestador_id)
-        # Sincroniza cambios de estado/asignaciones con reservas y reprogramaciones.
+        # El bloqueo valida el negocio antes de leer las citas confirmadas durante la espera.
+        conexion.start_transaction(isolation_level="READ COMMITTED")
         _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
         cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
