@@ -64,6 +64,20 @@ function _htmlServicios() {
 }
 
 
+function _limpiarErrorPrecio(campo) {
+    campo.removeAttribute("aria-invalid");
+    document.getElementById(campo.id + "-error").textContent = "";
+}
+
+function _precioExplicito(campo) {
+    if (campo.value.trim() && campo.validity.valid) return true;
+    campo.setAttribute("aria-invalid", "true");
+    document.getElementById(campo.id + "-error").textContent =
+        "Escribe un precio válido. Si es gratis, escribe 0.";
+    campo.focus();
+    return false;
+}
+
 function abrirFormVariante(servicioId, varianteId = null) {
     const v = varianteId ? _servicios.find(x => x.id === varianteId) : null;
     _varianteOriginal = v ? { ...v } : null;
@@ -74,17 +88,20 @@ function abrirFormVariante(servicioId, varianteId = null) {
     document.getElementById("var-duracion").value = v ? v.duracion_min : 30;
     document.getElementById("var-activo").checked = v ? v.activo : true;
     document.getElementById("var-msg").textContent = "";
+    _limpiarErrorPrecio(document.getElementById("var-precio"));
     document.getElementById("var-titulo").textContent = v ? "Editar variante" : "Nueva variante";
     document.getElementById("btn-guardar-variante").disabled = false;
     abrirModal("modal-variante");
 }
 
 async function guardarVariante() {
+    const precio = document.getElementById("var-precio");
+    if (!_precioExplicito(precio)) return;
     const servicioId = document.getElementById("var-servicio-id").value;
     const id = document.getElementById("var-id").value;
     const datos = {
         nombre: document.getElementById("var-nombre").value.trim(),
-        precio: Number(document.getElementById("var-precio").value),
+        precio: Number(precio.value),
         duracion_min: Number(document.getElementById("var-duracion").value),
         activo: document.getElementById("var-activo").checked,
     };
@@ -131,17 +148,20 @@ function abrirFormExtra(servicioId, extraId = null) {
     document.getElementById("ext-duracion").value = e ? e.duracion_min : 0;
     document.getElementById("ext-activo").checked = e ? e.activo : true;
     document.getElementById("ext-msg").textContent = "";
+    _limpiarErrorPrecio(document.getElementById("ext-precio"));
     document.getElementById("ext-titulo").textContent = e ? "Editar extra" : "Nuevo extra";
     document.getElementById("btn-guardar-extra").disabled = false;
     abrirModal("modal-extra");
 }
 
 async function guardarExtra() {
+    const precio = document.getElementById("ext-precio");
+    if (!_precioExplicito(precio)) return;
     const servicioId = document.getElementById("ext-servicio-id").value;
     const id = document.getElementById("ext-id").value;
     const datos = {
         nombre: document.getElementById("ext-nombre").value.trim(),
-        precio: Number(document.getElementById("ext-precio").value),
+        precio: Number(precio.value),
         duracion_min: Number(document.getElementById("ext-duracion").value),
         activo: document.getElementById("ext-activo").checked,
     };

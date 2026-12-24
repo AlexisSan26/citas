@@ -341,7 +341,8 @@
         <input type="hidden" id="var-servicio-id"><input type="hidden" id="var-id">
         <input type="text" id="var-nombre" class="form-control mb-2" maxlength="80" placeholder="Nombre de la variante">
         <label class="form-label small" for="var-precio">Precio ($)</label>
-        <input type="number" id="var-precio" class="form-control mb-2" min="0" step="0.01">
+        <input type="number" id="var-precio" class="form-control mb-2" min="0" step="0.01" max="99999" required aria-describedby="var-precio-error">
+        <div id="var-precio-error" class="small text-danger" role="alert"></div>
         <label class="form-label small" for="var-duracion">Duración en minutos</label>
         <input type="number" id="var-duracion" class="form-control mb-3" min="5" max="480" step="5" value="30">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="var-activo" checked><label class="form-check-label" for="var-activo">Activa</label></div>
@@ -357,7 +358,8 @@
         <input type="hidden" id="ext-servicio-id"><input type="hidden" id="ext-id">
         <input type="text" id="ext-nombre" class="form-control mb-2" maxlength="80" placeholder="Nombre del extra">
         <label class="form-label small" for="ext-precio">Precio adicional ($)</label>
-        <input type="number" id="ext-precio" class="form-control mb-2" min="0" step="0.01">
+        <input type="number" id="ext-precio" class="form-control mb-2" min="0" step="0.01" max="99999" required aria-describedby="ext-precio-error">
+        <div id="ext-precio-error" class="small text-danger" role="alert"></div>
         <label class="form-label small" for="ext-duracion">Tiempo adicional en minutos</label>
         <input type="number" id="ext-duracion" class="form-control mb-3" min="0" max="480" step="5" value="0">
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="ext-activo" checked><label class="form-check-label" for="ext-activo">Activo y visible al cliente</label></div>

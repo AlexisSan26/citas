@@ -107,6 +107,9 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = [estado["servicio"], VARIANTE]
         elif ruta == "/panel/servicios/extras":
             datos = [EXTRA]
+        elif ruta in ("/panel/servicios/1/variantes", "/panel/servicios/1/extras") and r.method == "POST":
+            estado.setdefault(ruta.split("/")[-1][:-1], []).append(carga["precio"])
+            datos = {"id": 9}
         elif ruta == "/panel/servicios/1" and r.method == "PUT":
             estado["servicio"].update(carga)
             datos = {"mensaje": "Servicio actualizado"}
@@ -172,6 +175,25 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.locator("#btn-guardar-servicio").click()
     expect(page.locator("#toast")).to_have_text("Servicio actualizado")
     assert estado["servicio"] == dict(RAIZ, nombre="Corte nuevo", precio=180, duracion_min=45)
+
+
+    for tipo, prefijo, accion in (("variante", "var", "nueva-variante"), ("extra", "ext", "nuevo-extra")):
+        page.locator(f'[data-panel-action="servicio-{accion}"]').click()
+        page.locator(f"#{prefijo}-nombre").fill("Cortesía")
+        precio = page.locator(f"#{prefijo}-precio")
+        guardar_precio = page.locator(f"#btn-guardar-{tipo}")
+        guardar_precio.click()
+        expect(precio).to_be_focused()
+        expect(precio).to_have_attribute("aria-invalid", "true")
+        expect(precio).to_have_attribute("aria-describedby", f"{prefijo}-precio-error")
+        expect(page.locator(f"#{prefijo}-precio-error")).to_contain_text("precio")
+        assert tipo not in estado
+        assert page.locator(f"#modal-{tipo} .modal-caja").evaluate("el => el.scrollWidth <= el.clientWidth")
+        precio.fill("0")
+        expect(precio).not_to_have_attribute("aria-invalid", "true")
+        guardar_precio.click()
+        expect(page.locator(f"#modal-{tipo}")).to_be_hidden()
+        assert estado[tipo] == [0]
 
     page.evaluate('irA("apariencia")')
     guardar = page.locator("#btn-guardar-apariencia")

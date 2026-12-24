@@ -169,6 +169,7 @@ document.addEventListener("change", event => {
 });
 
 document.addEventListener("input", event => {
+    if (event.target.matches("#var-precio, #ext-precio")) _limpiarErrorPrecio(event.target);
     if (event.target.closest('[data-panel-input="resumen-bloqueo"]')) {
         pintarResumenBloqueo();
     }
