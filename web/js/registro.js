@@ -12,7 +12,7 @@ function mostrarRegistro(credential) {
         <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted mb-2">agenda-ya.pages.dev/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">
-        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required> Acepto las <a href="/privacidad" target="_blank">condiciones y el aviso de privacidad</a></label>
+        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required> Acepto las <a href="/privacidad.html" target="_blank" rel="noopener">condiciones y el aviso de privacidad</a></label>
         <div data-msg class="small text-danger mb-2"></div>
         <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
         <button type="button" class="btn btn-link btn-sm" data-accion="cancelar-registro">Cancelar</button>`;
@@ -28,7 +28,7 @@ function mostrarRegistro(credential) {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ credential, ...Object.fromEntries(new FormData(f)),
-                    acepta_privacidad: f.elements.acepta_privacidad.checked })
+                    aviso_version: "2026-12-24", acepta_privacidad: f.elements.acepta_privacidad.checked })
             });
             const datos = await res.json();
             if (!res.ok) {

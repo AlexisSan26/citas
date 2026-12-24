@@ -139,7 +139,7 @@ def test_alta_requiere_aceptacion_explicita(client, monkeypatch, acepta, estado)
 
     verificar = Mock()
     monkeypatch.setattr(auth, "_verificar_google", verificar)
-    datos = dict(credential="x" * 40, nombre="Tienda", slug="tienda", whatsapp="2281112233")
+    datos = dict(aviso_version="2026-12-24", credential="x" * 40, nombre="Tienda", slug="tienda", whatsapp="2281112233")
     if acepta is not None:
         datos["acepta_privacidad"] = acepta
     assert client.post("/auth/google/registro", json=datos).status_code == estado

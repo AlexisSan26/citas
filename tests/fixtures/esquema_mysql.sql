@@ -35,6 +35,8 @@ CREATE TABLE usuarios (
   token_version INT NOT NULL DEFAULT 0,
   activo        TINYINT(1)   NOT NULL DEFAULT 1,
   creado_en     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  aviso_version VARCHAR(32) NULL,
+  aviso_aceptado_utc DATETIME NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_usuarios_email (email),
   CONSTRAINT fk_usuarios_negocio FOREIGN KEY (negocio_id)

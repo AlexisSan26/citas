@@ -11,6 +11,7 @@ from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_erro
 from models import NegocioNuevo
 
 router = APIRouter()
+AVISO_VERSION = "2026-12-24"
 
 SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
              "unas": [("Manicura", 180, 60), ("Uñas acrílicas", 350, 120)],
@@ -20,6 +21,7 @@ SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
 class Registro(BaseModel):
     credential: str = Field(min_length=20, max_length=4096)
     acepta_privacidad: bool = Field(strict=True)
+    aviso_version: str = Field(max_length=32)
     nombre: str = Field(max_length=120)
     slug: str = Field(max_length=60)
     tipo: str = Field(default="barberia", max_length=20)
@@ -32,6 +34,8 @@ class Registro(BaseModel):
 def registrar(request: Request, datos: Registro):
     if not datos.acepta_privacidad:
         raise HTTPException(status_code=400, detail="Debes aceptar las condiciones y el aviso de privacidad.")
+    if datos.aviso_version != AVISO_VERSION:
+        raise HTTPException(status_code=409, detail="El aviso cambió. Recarga y lee la versión actual.")
     if datos.web:
         raise HTTPException(status_code=400, detail="No se pudo crear el negocio")
     try:
@@ -70,9 +74,9 @@ def registrar(request: Request, datos: Registro):
         vence = datetime.now(auth.TZ_MX).date() + timedelta(days=15)
         negocio = insertar("INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, plan) "
                            "VALUES (%s, %s, %s, %s, %s, 'prueba')", (n.nombre, n.slug, n.tipo, n.whatsapp, vence))
-        usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol) "
-                           "VALUES (%s, %s, %s, %s, 'dueno')",
-                           (negocio, email, auth.pwd_context.hash(n.password), info["sub"]))
+        usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol, "
+                           "aviso_version, aviso_aceptado_utc) VALUES (%s, %s, %s, %s, 'dueno', %s, UTC_TIMESTAMP())",
+                           (negocio, email, auth.pwd_context.hash(n.password), info["sub"], AVISO_VERSION))
         nombre = (info.get("given_name") or n.nombre)[:60]
         prestador = insertar("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, %s)", (negocio, nombre))
         for servicio, precio, minutos in SERVICIOS[n.tipo]:

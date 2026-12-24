@@ -4,7 +4,7 @@
 def _registrar(client, monkeypatch, email="nuevo@gmail.com", **cambios):
     monkeypatch.setattr("auth._verificar_google",
                         lambda c: {"email": email, "sub": "s-" + email, "email_verified": True})
-    datos = {"credential": "x" * 40, "acepta_privacidad": True, "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
+    datos = {"credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-24", "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
     return client.post("/auth/google/registro", json=datos)
 
 
@@ -35,9 +35,35 @@ def test_registro_error_temporal_de_google_responde_503(client, monkeypatch):
 
     monkeypatch.setattr("auth._verificar_google", falla)
     respuesta = client.post("/auth/google/registro", json={
-        "credential": "x" * 40, "acepta_privacidad": True, "nombre": "El Filo", "slug": "nuevo-filo",
+        "credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-24", "nombre": "El Filo", "slug": "nuevo-filo",
         "whatsapp": "2281112233"
     })
     assert respuesta.status_code == 503
     assert respuesta.headers["retry-after"] == "5"
     assert respuesta.json()["detail"] == "Google no está disponible temporalmente. Intenta de nuevo."
+
+
+def test_version_aceptada_y_fecha_del_servidor(client, sql, monkeypatch):
+    antes = sql("SELECT UTC_TIMESTAMP() AS hora", uno=True)["hora"]
+    r = _registrar(client, monkeypatch, email="aviso@gmail.com", slug="aviso", whatsapp="2281112239",
+                   aviso_aceptado_utc="1990-01-01")
+    assert r.status_code == 200
+    fila = sql("SELECT aviso_version, aviso_aceptado_utc, UTC_TIMESTAMP() AS ahora FROM usuarios "
+               "WHERE email='aviso@gmail.com'", uno=True)
+    assert fila["aviso_version"] == "2026-12-24"
+    assert antes <= fila["aviso_aceptado_utc"] <= fila["ahora"]
+
+
+def test_aviso_obsoleto_no_registra_negocio(client, sql, monkeypatch):
+    r = _registrar(client, monkeypatch, email="viejo@gmail.com", slug="viejo", whatsapp="2281112240",
+                   aviso_version="2025-01-01")
+    assert r.status_code == 409
+    assert not sql("SELECT id FROM negocios WHERE slug='viejo'")
+
+
+def test_aviso_publicado_y_enlazado():
+    from pathlib import Path
+    web = Path(__file__).parents[1] / "web"
+    for nombre in ["cita.html", "js/registro.js"]:
+        assert 'href="/privacidad.html' in (web / nombre).read_text(encoding="utf8")
+    assert "2026-12-24" in (web / "privacidad.html").read_text(encoding="utf8")
