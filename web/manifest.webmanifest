@@ -2,6 +2,7 @@
   "name": "Agenda Ya",
   "short_name": "Agenda Ya",
   "description": "Panel del dueño: las citas de tu negocio",
+  "id": "/negocio",
   "start_url": "/negocio",
   "scope": "/",
   "display": "standalone",

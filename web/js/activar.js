@@ -3,7 +3,7 @@
     const mensaje = document.getElementById("mensaje");
     const boton = formulario.querySelector("button");
     let invitacion = new URLSearchParams(location.hash.slice(1)).get("invitacion");
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
     if (!/^[A-Za-z0-9_-]{43}$/.test(invitacion || "")) {
         formulario.hidden = true;
         mensaje.textContent = "Abre el enlace completo de invitación que recibiste.";

@@ -20,13 +20,20 @@ self.addEventListener("push", event => {
 
 // Solo se permite volver al panel propio. El contenido push no debe poder abrir
 // otro origen ni rutas arbitrarias aunque el payload llegue malformado.
+function esRutaPanel(ruta) {
+    const reservados = ["panel", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad",
+        "cuenta", "vendor", "icons", "www", "agenda", "citas", "caja", "paginas", "mail", "app"];
+    const slug = ruta.slice(1).replace(/\/$/, "").toLowerCase();
+    return slug.length >= 2 && slug.length <= 60 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
+        && !reservados.includes(slug);
+}
+
 function destinoNotificacion(valor) {
     const fallback = "/negocio";
     try {
         const destino = new URL(typeof valor === "string" ? valor : fallback, self.location.origin);
-        if (destino.origin !== self.location.origin
-            || !/^\/negocio(?:\/[a-z0-9-]+)?\/?$/i.test(destino.pathname)) return fallback;
-        return destino.pathname.replace(/\/+$/, "") || fallback;
+        if (destino.origin !== self.location.origin || !esRutaPanel(destino.pathname)) return fallback;
+        return destino.pathname.replace(/\/$/, "");
     } catch (e) {
         return fallback;
     }
@@ -36,8 +43,9 @@ function destinoNotificacion(valor) {
 function esVentanaPanel(valor) {
     try {
         const url = new URL(valor);
-        return url.origin === self.location.origin
-            && /^\/(?:negocio(?:\/[a-z0-9-]+)?\/?|panel(?:\.html)?\/?)$/i.test(url.pathname);
+        if (url.origin !== self.location.origin) return false;
+        return url.hostname === "agenda.sancodex.com" ? esRutaPanel(url.pathname)
+            : /^\/panel(?:\.html)?\/?$/.test(url.pathname);
     } catch (e) {
         return false;
     }
@@ -45,7 +53,8 @@ function esVentanaPanel(valor) {
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    const ruta = destinoNotificacion(event.notification.data?.url);
+    const ruta = self.location.origin === "https://agenda.sancodex.com"
+        ? destinoNotificacion(event.notification.data?.url) : "/panel.html";
     const destino = new URL(ruta, self.location.origin).href;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async ventanas => {
         const paneles = ventanas.filter(v => esVentanaPanel(v.url) && typeof v.focus === "function");

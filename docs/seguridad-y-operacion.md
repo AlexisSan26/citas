@@ -386,7 +386,7 @@ Los recordatorios de WhatsApp muestran citas activas que aún no empiezan y cuen
 | Situación | Comprobación |
 |---|---|
 | Avisos del dueño ausentes | Revisar permiso del navegador, suscripción del dispositivo, vigencia del dueño y del negocio y configuración VAPID. Los avisos se originan después de guardar una reserva, cancelación o reprogramación pública. El proveedor push puede caducar una suscripción con 404 o 410. |
-| El mensaje de WhatsApp carece del enlace de la cita | Revisar `URL_PUBLICA`. El mensaje preparado incluye el enlace de gestión cuando esa variable tiene valor. |
+| El mensaje de WhatsApp carece del enlace de la cita | En desarrollo, revisar `URL_PUBLICA`. En producción el enlace usa `https://citas.sancodex.com`. |
 | La marca de enviado devuelve `409` | Recargar Recordatorios y revisar el estado y horario actual de la cita. Reprogramar desde el panel o la página pública restablece la marca para el horario nuevo. |
 
 Los recorridos automatizados simulan la entrega push y cubren la navegación del service worker. Sigue pendiente la prueba con permisos reales en Android, iOS y escritorio.
@@ -529,7 +529,7 @@ Los modales del panel y superadmin ahora usan la clase `.modal-fondo.abierto`, y
 
 ### Revisión de Functions HTML e imágenes de negocio
 
-Las rutas limpias `/{slug}` y `/negocio/{slug}` son respuestas generadas/transformadas por Pages Functions. La documentación de Cloudflare confirma que `_headers` no se aplica a respuestas de Functions; las cabeceras de seguridad deben adjuntarse en el código que devuelve la respuesta. La rama ya contiene `functions/_security-headers.js`, helper compartido invocado por las dos Functions y limitado a respuestas `text/html`. Clona la respuesta preservando body, status, statusText y cabeceras funcionales. Añade nosniff, Referrer-Policy strict-origin-when-cross-origin, X-Frame-Options SAMEORIGIN y Permissions-Policy sin cámara/micrófono/geolocalización. No es necesario introducir un middleware global sin demostrar que aporta cobertura adicional.
+Las rutas `citas.sancodex.com/{slug}` y `agenda.sancodex.com/{slug}` son respuestas generadas/transformadas por Pages Functions. La documentación de Cloudflare confirma que `_headers` no se aplica a respuestas de Functions; las cabeceras de seguridad deben adjuntarse en el código que devuelve la respuesta. La rama ya contiene `functions/_security-headers.js`, helper compartido invocado por las dos Functions y limitado a respuestas `text/html`. Clona la respuesta preservando body, status, statusText y cabeceras funcionales. Añade nosniff, Referrer-Policy strict-origin-when-cross-origin, X-Frame-Options SAMEORIGIN y Permissions-Policy sin cámara/micrófono/geolocalización. No es necesario introducir un middleware global sin demostrar que aporta cobertura adicional.
 
 La ruta de manifiesto dinámico devuelve JSON y no debe recibir una CSP pensada para documentos HTML. Los redirects deben conservar su `Location`. Antes de activar Report-Only hace falta un receptor de reportes propio y probado, con límites estrictos de tamaño/frecuencia, validación de esquema, retención mínima y redacción de URLs/datos. No se debe usar la BD transaccional Aiven para almacenar reportes crudos. El manifiesto JSON y los redirects no pasan por el helper. Se amplió CI para revisar sintaxis de los módulos de Pages Functions y se añadieron pruebas Node ejecutables: validación de URL frontend/Open Graph, preservación de status/body/cabeceras HTML y exclusión de JSON/redirects. CI `51103866516` terminó `success` (cuatro pruebas Node y `194 passed, 2 warnings` de pytest). No se ha desplegado ni probado en preview.
 
@@ -553,7 +553,7 @@ El formulario envía `acepta_privacidad` como booleano. El servidor exige `true`
 La baja de una suscripción exige coincidencia de endpoint, negocio y usuario propietario; otro usuario del mismo negocio no puede eliminar el dispositivo ajeno.
 
 
-El service worker valida ahora el destino incluido en el payload antes de navegar: acepta únicamente el origen actual y las rutas `/negocio` o `/negocio/{slug}`; ante un valor externo, esquema no permitido o ruta ajena, vuelve a `/negocio`. El parámetro query y el fragmento no se propagan. La prueba unitaria de esta normalización se ejecuta en CI mediante `tests/test_service_worker.mjs`; aún falta validar notificaciones reales en navegadores/dispositivos.
+El service worker valida ahora el destino incluido en el payload antes de navegar: acepta únicamente el origen actual y las rutas `/negocio` o `/{slug}` del panel; ante un valor externo, esquema no permitido o ruta ajena, vuelve a `/negocio`. El parámetro query y el fragmento no se propagan. La prueba unitaria de esta normalización se ejecuta en CI mediante `tests/test_service_worker.mjs`; aún falta validar notificaciones reales en navegadores/dispositivos.
 
 
 ### Cierre de sesión y suscripciones push

@@ -5,6 +5,13 @@ const API_URL = window.location.hostname === "127.0.0.1" || window.location.host
         ? `http://${window.location.hostname}:8000`
         : "https://agenda-ya-api-epsh.onrender.com";
 
+function enlaceClientes(slug) {
+    const direccion = encodeURIComponent(slug.trim().toLowerCase());
+    return API_URL.startsWith("http://")
+        ? `${window.location.origin}/cita.html?n=${direccion}`
+        : `https://citas.sancodex.com/${direccion}`;
+}
+
 // Llave distinta a la del panel: entrar aquí no cierra la sesión de dueño en el mismo navegador.
 const TOKEN_KEY = "citas_admin_token";
 
@@ -151,7 +158,7 @@ function pintarNegocios() {
             <div class="tarjeta-fila">
                 <div class="tarjeta-titulo">${esc(n.nombre)}</div>${estado}
             </div>
-            <div class="tarjeta-detalle"><a href="/${encodeURIComponent(n.slug)}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
+            <div class="tarjeta-detalle"><a href="${esc(enlaceClientes(n.slug))}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
             <div class="tarjeta-detalle">${vence}</div>
             <div class="acciones">
                 <button class="btn btn-sm btn-dark" data-admin-action="abrir-catalogo" data-id="${n.id}">Servicios y prestadores</button>
@@ -195,7 +202,7 @@ function sugerirSlug() {
 }
 
 function verSlug() {
-    $("alta-slug-vista").textContent = `${window.location.host}/${$("alta-slug").value.trim().toLowerCase()}`;
+    $("alta-slug-vista").textContent = `citas.sancodex.com/${$("alta-slug").value.trim().toLowerCase()}`;
 }
 
 async function guardarAlta(evento) {
@@ -223,13 +230,12 @@ async function guardarAlta(evento) {
 }
 
 function mostrarInvitacion(negocio, invitacion) {
-    const origen = window.location.origin;
     const local = API_URL.startsWith("http://");
-    const pagina = local ? "cita.html?n=" + negocio.slug : negocio.slug;
-    const panel = local ? "panel.html" : "negocio";
+    const origen = local ? window.location.origin : "https://agenda.sancodex.com";
+    const panel = local ? "panel.html" : encodeURIComponent(negocio.slug.trim().toLowerCase());
     $("listo-texto").value = `${negocio.nombre.trim()}\nCorreo de acceso: ${negocio.email.trim().toLowerCase()}\n\n`
         + `Activa tu cuenta en 24 horas (un solo uso):\n${origen}/cuenta/activar.html#invitacion=${invitacion}\n\n`
-        + `Tu panel: ${origen}/${panel}\nPágina para tus clientes: ${origen}/${pagina}`;
+        + `Tu panel: ${origen}/${panel}\nPágina para tus clientes: ${enlaceClientes(negocio.slug)}`;
     abrirModal("modal-listo");
 }
 

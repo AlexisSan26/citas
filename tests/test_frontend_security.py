@@ -326,8 +326,8 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
     assert 'import { protegerRespuestaHtml } from "../_security-headers.js";' in panel
     assert publico.count("return protegerRespuestaHtml(respuesta);") == 2
     assert "return protegerRespuestaHtml(respuesta);" in panel
-    # El manifiesto JSON sale antes del bloque HTML y no pasa por el helper.
-    assert panel.index('if (app) return manifiesto(env, url, app[1]);') < panel.index("return protegerRespuestaHtml(respuesta);")
+    manifiesto = (raiz / "functions" / "[slug]" / "manifest.webmanifest.js").read_text(encoding="utf-8")
+    assert "application/manifest+json" in manifiesto and "protegerRespuestaHtml" not in manifiesto
     assert "Content-Security-Policy" not in helper
     assert "Strict-Transport-Security" not in helper
 

@@ -39,7 +39,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Validar sintaxis de JavaScript
         run: |
-          for f in web/js/*.js web/sw.js functions/*.js functions/negocio/*.js; do node --check "$f"; done
+          for f in web/js/*.js web/sw.js functions/*.js functions/*/*.js; do node --check "$f"; done
       - name: Ejecutar todas las pruebas JavaScript
         run: node --test tests/*.mjs
       - name: Configurar TLS efímero en el MySQL desechable

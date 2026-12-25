@@ -56,13 +56,21 @@ def _cuando(fecha, hora_inicio) -> str:
     return f"{dia}, {_hora12(hora_inicio)}"
 
 
+def _detalle(cita: dict) -> str:
+    nombres = [cita["servicio"], *(extra["nombre"] for extra in cita.get("extras", []))]
+    texto = " + ".join(nombres)
+    # Dejar espacio para las horas y el cifrado incluso con 20 extras y emojis.
+    datos = texto.encode("utf-8")
+    return texto if len(datos) <= 3000 else datos[:2997].decode("utf-8", errors="ignore") + "…"
+
+
 def avisar_nueva_cita(negocio_id: int, cita: dict):
     """Aviso de «cita nueva» para todos los dispositivos del negocio."""
     avisar_negocio(
         negocio_id,
         titulo="Nueva cita",
-        cuerpo=_cuando(cita['fecha'], cita['hora_inicio']),
-        url="/negocio",
+        cuerpo=f"{_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}",
+        url=f"/{cita['slug']}",
     )
 
 
@@ -71,8 +79,8 @@ def avisar_cita_cancelada(negocio_id: int, cita: dict):
     avisar_negocio(
         negocio_id,
         titulo="Cita cancelada",
-        cuerpo=f"Era {_cuando(cita['fecha'], cita['hora_inicio'])}",
-        url="/negocio",
+        cuerpo=f"Era {_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}",
+        url=f"/{cita['slug']}",
     )
 
 
@@ -82,8 +90,8 @@ def avisar_cita_reprogramada(negocio_id: int, cita: dict, antes: tuple):
         negocio_id,
         titulo="Cita reprogramada",
         cuerpo=(f"De {_cuando(*antes)} "
-                f"a {_cuando(cita['fecha'], cita['hora_inicio'])}"),
-        url="/negocio",
+                f"a {_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}"),
+        url=f"/{cita['slug']}",
     )
 
 
@@ -133,7 +141,7 @@ def avisar_negocio(negocio_id: int, titulo: str, cuerpo: str, url: str = "/negoc
         if not dispositivos:
             return
 
-        mensaje = json.dumps({"titulo": titulo, "cuerpo": cuerpo, "url": url})
+        mensaje = json.dumps({"titulo": titulo, "cuerpo": cuerpo, "url": url}, ensure_ascii=False)
         caducadas = []
         for d in dispositivos:
             try:

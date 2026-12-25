@@ -240,7 +240,12 @@ def test_marcar_no_llego_y_completada(client, negocio, dueno, fecha_futura, sql)
 
 
 # ─── Recordatorios ────────────────────────────────────────────────────────────
-def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futura, sql, monkeypatch):
+@pytest.mark.parametrize("entorno, origen", [
+    ("development", "https://citas.ejemplo.mx"),
+    ("production", "https://citas.sancodex.com"),
+])
+def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futura, sql, monkeypatch, entorno, origen):
+    monkeypatch.setenv("ENV", entorno)
     monkeypatch.setenv("URL_PUBLICA", "https://citas.ejemplo.mx/")
     token = _agendar(client, negocio, fecha_futura, "16:00")["token"]
     cancelada = _agendar(client, negocio, fecha_futura, "17:00")["token"]
@@ -254,14 +259,14 @@ def test_recordatorios_con_enlace_de_whatsapp(client, negocio, dueno, fecha_futu
     assert url.startswith("https://wa.me/522281112233?text=")
     texto = unquote(url.split("text=")[1])
     assert "Ana López" in texto and "16:00" in texto and "Luis" in texto
-    assert texto.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}#t={token}")
+    assert texto.endswith(f"{origen}/{negocio['slug']}#t={token}")
     assert "#" not in url and cancelada not in texto
 
     id_cita = _id_cita(sql, token)
     nuevo = client.post(f"/panel/citas/{id_cita}/renovar-enlace", headers=dueno["headers"]).json()["token"]
     renovada = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()
     mensaje = unquote(renovada[0]["whatsapp_url"].split("text=")[1])
-    assert mensaje.endswith(f"https://citas.ejemplo.mx/{negocio['slug']}#t={nuevo}")
+    assert mensaje.endswith(f"{origen}/{negocio['slug']}#t={nuevo}")
     assert token not in mensaje
 
     assert client.put(f"/panel/recordatorios/{id_cita}/enviado", headers=dueno["headers"]).status_code == 200

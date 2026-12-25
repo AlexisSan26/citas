@@ -103,11 +103,12 @@ def test_un_dueno_no_puede_reclamar_endpoint_push_de_otro_negocio(
     assert fila["usuario_id"] == dueno["id_usuario"]
 
 
-def _comprobar_aviso(aviso, titulo, fecha):
+def _comprobar_aviso(aviso, titulo, fecha, slug):
     assert set(aviso) == {"titulo", "cuerpo", "url"}
-    assert aviso["titulo"] == titulo and aviso["url"] == "/negocio"
+    assert aviso["titulo"] == titulo and aviso["url"] == f"/{slug}"
+    assert "Corte" in aviso["cuerpo"]
     assert f" {date.fromisoformat(fecha).day} " in aviso["cuerpo"]
-    for privado in ("Juan", "Pérez", "Corte", "Luis", "2281234567"):
+    for privado in ("Juan", "Pérez", "Luis", "2281234567"):
         assert privado not in aviso["cuerpo"]
 
 
@@ -117,7 +118,7 @@ def test_agendar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activ
     assert len(push_activo) == 1
     assert push_activo[0]["subscription_info"]["endpoint"] == ENDPOINT
     aviso = json.loads(push_activo[0]["data"])
-    _comprobar_aviso(aviso, "Nueva cita", fecha_futura)
+    _comprobar_aviso(aviso, "Nueva cita", fecha_futura, negocio["slug"])
     assert "10:00 am" in aviso["cuerpo"]
 
 
@@ -180,7 +181,7 @@ def test_cancelar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_acti
     assert client.post(f"/cita/{token}/cancelar").status_code == 200
     assert len(push_activo) == 2                       # la cita nueva y la cancelación
     aviso = json.loads(push_activo[1]["data"])
-    _comprobar_aviso(aviso, "Cita cancelada", fecha_futura)
+    _comprobar_aviso(aviso, "Cita cancelada", fecha_futura, negocio["slug"])
     assert "10:00 am" in aviso["cuerpo"]
 
 
@@ -190,7 +191,7 @@ def test_reprogramar_avisa_hora_anterior_y_nueva(client, negocio, dueno, fecha_f
     r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"})
     assert r.status_code == 200
     aviso = json.loads(push_activo[1]["data"])
-    _comprobar_aviso(aviso, "Cita reprogramada", fecha_futura)
+    _comprobar_aviso(aviso, "Cita reprogramada", fecha_futura, negocio["slug"])
     assert "10:00 am" in aviso["cuerpo"] and "2:00 pm" in aviso["cuerpo"]
 
 
@@ -247,3 +248,36 @@ def test_mysql_protege_el_tenant_de_la_suscripcion_y_borra_en_cascada(
 
     sql("DELETE FROM usuarios WHERE id = %s", (usuario,))
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (ENDPOINT,), uno=True) is None
+
+
+def test_avisos_con_extras_sin_datos_del_cliente(client, negocio, dueno, fecha_futura, push_activo, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "s" * 48)
+    _suscribir(client, dueno["headers"])
+    ids = [sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+               "VALUES (%s, %s, %s, 25, 15)", (negocio["id"], negocio["corte"], extra))
+           for extra in ("Cejas", "Peinado")]
+    base = f"/publico/{negocio['slug']}"
+    seleccion = dict(prestador_id=negocio["luis"], servicio_id=negocio["corte"])
+    cotizacion = client.post(base + "/cotizar", json=dict(seleccion, extras_ids=ids)).json()
+    cita = client.post(base + "/agendar", json=dict(
+        seleccion, cotizacion_token=cotizacion["cotizacion_token"], fecha=fecha_futura,
+        hora="10:00", cliente_nombre="Juan Pérez", cliente_telefono="2281234567")).json()
+    ruta = "/cita/" + cita["token"]
+    assert client.post(ruta + "/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"}).status_code == 200
+    assert client.post(ruta + "/cancelar").status_code == 200
+    assert len(push_activo) == 3
+    for envio, titulo in zip(push_activo, ("Nueva cita", "Cita reprogramada", "Cita cancelada")):
+        aviso = json.loads(envio["data"])
+        _comprobar_aviso(aviso, titulo, fecha_futura, negocio["slug"])
+        assert "Cejas" in aviso["cuerpo"] and "Peinado" in aviso["cuerpo"]
+        assert cita["token"] not in envio["data"]
+
+
+def test_detalle_push_con_veinte_extras_largos(app):
+    from push import _detalle
+
+    cita = {"servicio": "Corte", "extras": [{"nombre": "a" * 100}] * 20}
+    assert _detalle(cita).count(" + ") == 20
+    cita["extras"] = [{"nombre": "💈" * 100}] * 20
+    texto = _detalle(cita)
+    assert len(texto.encode("utf-8")) <= 3000 and texto.endswith("…")

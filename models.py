@@ -233,7 +233,8 @@ class EndpointPush(BaseModel):
 # ─── Modelos del superadmin ───────────────────────────────────────────────────
 # Rutas del sitio: ningún negocio puede usarlas como dirección.
 # Debe coincidir con SLUGS_RESERVADOS (web/js/cita.js) y RESERVADOS (functions/[slug].js).
-SLUGS_RESERVADOS = {"panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"}
+SLUGS_RESERVADOS = {"panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad",
+    "cuenta", "vendor", "icons", "www", "agenda", "citas", "caja", "paginas", "mail", "app"}
 
 
 class NegocioNuevo(BaseModel):

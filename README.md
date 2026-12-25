@@ -1,10 +1,10 @@
 # Agenda Ya
 
-Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio tiene su página pública para agendar (`/elfilo`), un panel para el dueño (`/negocio/elfilo`) y hay un superadmin (`/admin`).
+Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio tiene su página pública para agendar (`https://citas.sancodex.com/elfilo`) y su panel (`https://agenda.sancodex.com/elfilo`). El inicio de sesión y el registro están en `agenda.sancodex.com/negocio` y el superadmin en `agenda.sancodex.com/admin`.
 
 - **Backend:** FastAPI (Python 3.12) con `mysql-connector`, en Render.
 - **Base de datos:** MySQL 8 (Aiven en producción).
-- **Frontend:** HTML, CSS y JavaScript sin build, en Cloudflare Pages (carpeta `web/`), con dos Pages Functions en `functions/`.
+- **Frontend:** HTML, CSS y JavaScript sin build, en Cloudflare Pages (carpeta `web/`), con Pages Functions en `functions/`.
 
 ## Estructura
 
@@ -16,7 +16,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
 | `db/migraciones/` | Migraciones 001 a 014, se ejecutan en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
-| `functions/` | Pages Functions: `[slug].js` (dirección corta y vista previa al compartir) y `negocio/[[slug]].js` (panel y manifiesto por negocio) |
+| `functions/` | Pages Functions para el panel, las reservas, las invitaciones, la vista previa al compartir y el manifiesto de cada negocio |
 | `tests/` | Pruebas de API, MySQL, JavaScript y navegador |
 | `crear_admin.py`, `generar_vapid.py`, `generar_iconos.py` | Scripts de una sola vez |
 
@@ -55,7 +55,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
 | `ENV` | `development` habilita `/docs` y los orígenes locales de CORS; cualquier otro valor es producción |
 | `ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin comodines ni rutas. Fuera de desarrollo se exige HTTPS |
-| `URL_PUBLICA` | URL pública del frontend, para armar los enlaces de los recordatorios |
+| `URL_PUBLICA` | Solo en desarrollo, URL de los recordatorios. En producción siempre se usa `https://citas.sancodex.com` |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Avisos push. `VAPID_SUBJECT` es un `mailto:` de contacto |
 | `GOOGLE_CLIENT_ID` | Entrar y registrarse con Google. Tiene un valor por defecto en `auth.py` |
 | `TELEFONOS_BLOQUEADOS` | Lista global de números bloqueados, separados por coma (además de los que bloquea cada dueño) |
@@ -76,7 +76,7 @@ La [guía de pruebas](tests/README.md) cubre MySQL 8 local desechable, Node y el
 
 **Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free puede suspender la instancia tras un periodo sin tráfico. Si se utiliza un monitor externo para mantenerla activa, su configuración vive fuera de este repositorio y debe revisarse en el panel del proveedor.
 
-**Frontend (Cloudflare Pages):** carpeta de salida `web`, sin comando de build. La URL de la API se define en `web/js/api.js`, `web/js/cita.js`, `web/js/admin.js`, `functions/[slug].js` y `functions/negocio/[[slug]].js`.
+**Frontend (Cloudflare Pages)**. Agrega `agenda.sancodex.com` y `citas.sancodex.com` como dominios personalizados del mismo proyecto con salida `web` y sin comando de build. En Render configura `ALLOWED_ORIGINS=https://agenda.sancodex.com,https://citas.sancodex.com`. En el cliente OAuth de Google autoriza el origen JavaScript `https://agenda.sancodex.com`. La URL de la API se define en `web/js/api.js`, `web/js/cita.js`, `web/js/admin.js`, `functions/[slug].js` y `functions/[slug]/manifest.webmanifest.js`.
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 

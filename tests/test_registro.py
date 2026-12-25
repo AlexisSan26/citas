@@ -67,3 +67,19 @@ def test_aviso_publicado_y_enlazado():
     for nombre in ["cita.html", "js/registro.js"]:
         assert 'href="/privacidad.html' in (web / nombre).read_text(encoding="utf8")
     assert "2026-12-24" in (web / "privacidad.html").read_text(encoding="utf8")
+
+
+def test_direcciones_reservadas_coinciden_en_api_pages_y_reservas():
+    import json
+    import re
+    from pathlib import Path
+    import pytest
+    from models import NegocioNuevo, SLUGS_RESERVADOS
+
+    raiz = Path(__file__).resolve().parents[1]
+    for archivo in ("functions/[slug].js", "web/js/cita.js"):
+        lista = re.search(r"RESERVADOS = (\[.*?\]);", (raiz / archivo).read_text(encoding="utf8"), re.S)
+        assert set(json.loads(lista[1])) == SLUGS_RESERVADOS
+    for slug in "cuenta vendor icons www agenda citas caja paginas mail app".split():
+        with pytest.raises(ValueError, match="reservada"):
+            NegocioNuevo._validar_slug(slug.upper())

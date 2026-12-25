@@ -12,7 +12,7 @@ function urlDeNegocio(slug) {
     const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
     return local
         ? new URL(`cita.html?n=${encodeURIComponent(slug)}`, window.location.href).href
-        : `${window.location.origin}/${encodeURIComponent(slug)}`;
+        : `https://citas.sancodex.com/${encodeURIComponent(slug)}`;
 }
 
 // Solo las rutas privadas del panel reciben el JWT. Un 401 anterior no debe cerrar una sesión nueva.

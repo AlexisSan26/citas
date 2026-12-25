@@ -452,7 +452,8 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
     dia = fecha or ahora.date()
     if dia < ahora.date():
         return []
-    url_publica = os.getenv("URL_PUBLICA", "").rstrip("/")
+    url_publica = (os.getenv("URL_PUBLICA", "").rstrip("/") if os.getenv("ENV") == "development"
+                   else "https://citas.sancodex.com")
     conexion = conectar_bd()
     cursor = None
     try:

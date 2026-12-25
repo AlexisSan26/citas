@@ -58,7 +58,7 @@ document.addEventListener("keydown", e => {
 });
 
 // ───────── Logo del negocio (barra, menú e icono de la pestaña) ─────────
-function ponerLogoNegocio(url) {
+function ponerLogoNegocio(url, slug) {
     const src = !url ? null : url.startsWith("/publico/") ? API_URL + url : url;
     ["barra-logo", "menu-logo"].forEach(id => {
         const img = document.getElementById(id);
@@ -71,8 +71,8 @@ function ponerLogoNegocio(url) {
 
     // App instalada: con logo subido usa el nombre y el icono del negocio
     const partes = (url || "").match(/^\/publico\/([^/]+)\/imagen\/logo(\?.*)?$/);
-    document.getElementById("manifiesto").href = partes
-        ? `/negocio/${partes[1]}/manifest.webmanifest${partes[2] || ""}` : "manifest.webmanifest";
+    document.getElementById("manifiesto").href = slug && window.location.hostname === "agenda.sancodex.com"
+        ? `/${encodeURIComponent(slug)}/manifest.webmanifest${partes?.[2] || ""}` : "manifest.webmanifest";
     document.getElementById("icono-apple").href = partes
         ? `${API_URL}/publico/${partes[1]}/icono/192${partes[2] || ""}` : "icons/icon-192-apple-v2.png";
 }
@@ -208,7 +208,7 @@ async function iniciarSesion(evento) {
 function pintarFichaPanel(yo) {
     document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
     document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";
-    ponerLogoNegocio(yo?.logo_url);
+    ponerLogoNegocio(yo?.logo_url, yo?.slug);
     ponerNegocioEnDireccion(yo?.slug);
     if (!yo || document.body.dataset.pantalla === "enlace") abrirEnlace(yo);
 }
@@ -261,14 +261,14 @@ function reintentarPanel() {
     iniciarPanel();
 }
 
-// En producción la barra de direcciones muestra /negocio/nombre-del-negocio.
+// En producción la barra de direcciones muestra /nombre-del-negocio.
 // En local o por la red local no se toca: ahí no existe la Function de Cloudflare.
 function ponerNegocioEnDireccion(slug) {
     const h = window.location.hostname;
     const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
-    if (local || !slug) return;
-    const ruta = `/negocio/${encodeURIComponent(slug)}`;
-    if (window.location.pathname !== ruta) history.replaceState(null, "", ruta);
+    if (local) return;
+    const ruta = slug ? `/${encodeURIComponent(slug)}` : "/negocio";
+    if (window.location.pathname !== ruta) history.replaceState(null, "", ruta + window.location.search + window.location.hash);
 }
 
 // ───────── Menú y pantallas ─────────

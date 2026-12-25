@@ -17,9 +17,9 @@ function pagina(url) {
 }
 
 test("enlaces nuevos sin query y compatibilidad con enlaces previos", () => {
-    const contexto = pagina("https://agenda.example/salon?t=" + token);
+    const contexto = pagina("https://citas.sancodex.com/salon?t=" + token);
     const enlace = contexto.enlaceMiCita("salon", token);
-    assert.equal(enlace, "https://agenda.example/salon#t=" + token);
+    assert.equal(enlace, "https://citas.sancodex.com/salon#t=" + token);
     assert.equal(contexto._leerUrl().token, token);
     assert.equal(contexto.window.location.href, enlace);
     assert.equal(pagina(enlace)._leerUrl().token, token);
@@ -30,7 +30,7 @@ test("enlaces nuevos sin query y compatibilidad con enlaces previos", () => {
 });
 
 test("solo se admiten tokens de cita completos, también en almacenamiento local", () => {
-    const contexto = pagina("https://agenda.example/salon");
+    const contexto = pagina("https://citas.sancodex.com/salon");
     contexto.localStorage = { getItem: () => JSON.stringify(["../yo", "x", token, null, token + "/"]) };
     vm.runInContext(script("mis-citas"), contexto);
     assert.deepEqual([...contexto._leerCitas("salon")], [token]);
@@ -38,14 +38,14 @@ test("solo se admiten tokens de cita completos, también en almacenamiento local
 });
 
 test("el aviso al negocio no comparte el enlace privado del cliente", () => {
-    const contexto = pagina("https://agenda.example/salon");
+    const contexto = pagina("https://citas.sancodex.com/salon");
     const nodos = {};
     contexto.document.getElementById = id => nodos[id] ??= { addEventListener() {}, classList: { remove() {} } };
     contexto.guardarMiCita = () => {};
     vm.runInContext(script("cita-confirmar"), contexto);
     vm.runInContext('_slug = "salon"; mostrarVista = () => {};', contexto);
     contexto.mostrarListo({ token, fecha: "2030-01-01", hora_inicio: "12:00", whatsapp_negocio: "522281112233" });
-    assert.equal(nodos["listo-enlace"].href, "https://agenda.example/salon#t=" + token);
+    assert.equal(nodos["listo-enlace"].href, "https://citas.sancodex.com/salon#t=" + token);
     assert.ok(!decodeURIComponent(nodos["btn-whatsapp"].href).includes(token));
 });
 
@@ -111,7 +111,7 @@ test("M01: solo el aviso de cita movida incluye el enlace privado", async () => 
     const nodos = {};
     const contexto = vm.createContext({
         document: { getElementById: id => nodos[id] ??= {} }, URL,
-        api: async () => ({ slug: "salon" }), urlDeNegocio: () => "https://agenda.example/salon",
+        api: async () => ({ slug: "salon" }), urlDeNegocio: () => "https://citas.sancodex.com/salon",
         fechaLarga: String, abrirModal() {},
     });
     vm.runInContext(script("hora"), contexto);
@@ -120,10 +120,10 @@ test("M01: solo el aviso de cita movida incluye el enlace privado", async () => 
     const mensaje = () => new URL(nodos["avi-enlace"].href).searchParams.get("text");
     await contexto.ofrecerAvisoCliente("movida", cita, {hora: "12:00"});
     assert.match(mensaje(), /12:00/);
-    assert.ok(mensaje().endsWith("https://agenda.example/salon#t=" + token));
+    assert.ok(mensaje().endsWith("https://citas.sancodex.com/salon#t=" + token));
 
     await contexto.ofrecerAvisoCliente("cancelada", cita);
-    assert.ok(mensaje().endsWith("https://agenda.example/salon"));
+    assert.ok(mensaje().endsWith("https://citas.sancodex.com/salon"));
     assert.ok(!mensaje().includes(token));
 
     await contexto.ofrecerAvisoCliente("movida", {...cita, token: null}, {hora: "12:00"});

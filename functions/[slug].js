@@ -1,11 +1,11 @@
 import { protegerRespuestaHtml } from "./_security-headers.js";
+import { onRequest as login, servirPanel } from "./negocio/[[slug]].js";
 
-// Cloudflare Pages Function: dirección corta por negocio.
-//   /elfilo  ->  sirve la página de citas (web/cita.html) sin cambiar la URL.
-// Todo lo demás (/panel, /cita, /index, /css, /js, archivos con punto) se sirve normal.
+// El mismo slug identifica el panel en agenda y la reserva en citas.
 // La lista RESERVADOS debe coincidir con SLUGS_RESERVADOS en web/js/cita.js.
 
-const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"];
+export const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad",
+    "cuenta", "vendor", "icons", "www", "agenda", "citas", "caja", "paginas", "mail", "app"];
 
 // Vista previa al compartir el enlace: WhatsApp y las redes leen el HTML sin ejecutar JavaScript,
 // así que a ellos se les entrega la página ya con el nombre y el logo del negocio.
@@ -66,14 +66,34 @@ export async function onRequest(context) {
     const slug = String(params.slug || "").toLowerCase();
     const url = new URL(request.url);
 
-    // Archivos (cita.html, favicon.ico...) y nombres reservados: contenido estático normal.
+    const agenda = "https://agenda.sancodex.com";
+    const citas = "https://citas.sancodex.com";
+    const ruta = slug.replace(/\.html$/, "");
+    const enAgenda = url.origin === agenda;
+    const enCitas = url.origin === citas;
+
+    if (slug === "negocio") return login(context);
+
+    // El iframe de Apariencia conserva SAMEORIGIN y los filtros de postMessage.
+    const previa = ruta === "cita" && url.searchParams.get("vista_previa") === "1";
+    if (enCitas && (["panel", "index", "admin", "manifest.webmanifest", "sw.js"].includes(ruta) || previa)) {
+        return Response.redirect(agenda + url.pathname + url.search, 302);
+    }
+    if (enAgenda && ruta === "cita" && !previa) {
+        return Response.redirect(citas + url.pathname + url.search, 302);
+    }
     if (slug.includes(".") || RESERVADOS.includes(slug)) return context.next();
+    if (enAgenda && url.searchParams.has("t")) {
+        return Response.redirect(citas + url.pathname + url.search, 302);
+    }
 
     // /elfilo/ -> /elfilo (con diagonal final se romperían las rutas relativas de css/ y js/).
     // 302 y no 301: el navegador no la guarda para siempre si algún día hay que cambiarla.
     if (url.pathname.endsWith("/")) {
         return Response.redirect(`${url.origin}/${encodeURIComponent(slug)}${url.search}`, 302);
     }
+
+    if (enAgenda) return servirPanel(context);
 
     // Se pide /cita (sin .html) para que Pages no responda con una redirección.
     let respuesta = await env.ASSETS.fetch(new Request(new URL("/cita", url.origin), request));

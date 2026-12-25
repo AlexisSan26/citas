@@ -13,11 +13,12 @@ function urlDeNegocio(slug) {
     const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
     return local
         ? new URL(`cita.html?n=${encodeURIComponent(slug)}`, window.location.href).href
-        : `${window.location.origin}/${encodeURIComponent(slug)}`;
+        : `https://citas.sancodex.com/${encodeURIComponent(slug)}`;
 }
 
 // Nombres que no pueden ser un negocio (rutas del sitio). Deben coincidir con functions/[slug].js
-const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad"];
+const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad",
+    "cuenta", "vendor", "icons", "www", "agenda", "citas", "caja", "paginas", "mail", "app"];
 
 const DIAS_A_MOSTRAR = 30;
 let _slug = null;

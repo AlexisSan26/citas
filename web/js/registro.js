@@ -11,7 +11,7 @@ function mostrarRegistro(credential) {
         <select id="registro-tipo" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
         <input name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
         <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
-        <div class="small text-muted mb-2">agenda-ya.pages.dev/<span data-slug></span></div>
+        <div class="small text-muted text-break mb-2">citas.sancodex.com/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">
         <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required> Acepto las <a href="/privacidad.html" target="_blank" rel="noopener">condiciones y el aviso de privacidad</a></label>
         <div data-msg class="small text-danger mb-2"></div>
