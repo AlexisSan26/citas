@@ -15,3 +15,15 @@ def test_ci_sin_excepciones_para_main():
     assert tarea.index("db/migraciones/*.sql") < tarea.index("TEST_SOURCE_SCHEMA=citas")
     assert tarea.index("TEST_DB_SSL_CA=") < tarea.index("pytest tests/ -q")
     assert tarea.index("TEST_SOURCE_SCHEMA=citas") < tarea.rindex("pytest tests/ -q")
+
+
+def test_b06_pytest_actualizado_solo_en_desarrollo():
+    from importlib.metadata import version
+    from packaging.version import Version
+
+    raiz = Path(__file__).parents[1]
+    desarrollo = (raiz / "requirements-dev.txt").read_text(encoding="utf8").splitlines()
+    instalada = version("pytest")
+    assert Version(instalada) >= Version("9.0.3")
+    assert f"pytest=={instalada}" in desarrollo
+    assert "pytest" not in (raiz / "requirements.txt").read_text(encoding="utf8")
