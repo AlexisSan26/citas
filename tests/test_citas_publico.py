@@ -312,7 +312,9 @@ def test_limite_diario_por_ip_y_negocio(client, negocio, crear_negocio, fecha_fu
     try:
         assert _agendar(client, negocio, fecha_futura, "10:00").status_code == 200
         assert _agendar(client, negocio, fecha_futura, "11:00", telefono="2289998877").status_code == 200
-        assert _agendar(client, negocio, fecha_futura, "12:00", telefono="2285550000").status_code == 429
+        limitada = _agendar(client, negocio, fecha_futura, "12:00", telefono="2285550000")
+        assert limitada.status_code == 429
+        assert limitada.headers["X-Codigo-Reserva"] == "LIMITE_DIARIO"
         # otro negocio: la misma IP cuenta aparte
         otro = crear_negocio()
         assert _agendar(client, otro, fecha_futura, "10:00").status_code == 200
@@ -697,3 +699,21 @@ def test_reconfirmar_sin_extras(client, negocio, dueno, sql, fecha_futura, monke
     assert client.post(ruta, json=datos, headers=headers).status_code == 200
     assert sql("SELECT precio, TIME_TO_SEC(TIMEDIFF(hora_fin, hora_inicio)) AS segundos "
                "FROM citas WHERE negocio_id=%s", (negocio["id"],)) == [{"precio": precio, "segundos": minutos * 60}]
+
+def test_causas_reserva_estables_y_visibles_desde_el_navegador(client, negocio, fecha_futura, monkeypatch):
+    monkeypatch.setenv("TELEFONOS_BLOQUEADOS", "2280001111")
+    assert _agendar(client, negocio, fecha_futura, "10:00").status_code == 200
+    assert _agendar(client, negocio, fecha_futura, "11:00").status_code == 200
+    for prestador, servicio, telefono, estado, codigo in [
+        ("mario", "combo", "2289999999", 404, "SERVICIO_NO_DISPONIBLE"),
+        ("luis", "corte", "2280001111", 403, "CONTACTAR_NEGOCIO"),
+        ("luis", "corte", "2289999999", 409, "HORA_OCUPADA"),
+        ("luis", "corte", "2281112233", 409, "LIMITE_CITAS"),
+    ]:
+        r = client.post(f"/publico/{negocio['slug']}/agendar", headers={"Origin": "http://localhost:5500"}, json={
+            "prestador_id": negocio[prestador], "servicio_id": negocio[servicio], "fecha": fecha_futura,
+            "hora": "10:00", "cliente_nombre": "Prueba", "cliente_telefono": telefono})
+        assert r.status_code == estado
+        assert r.headers["X-Codigo-Reserva"] == codigo
+        assert "x-codigo-reserva" in r.headers["access-control-expose-headers"].lower()
+        assert "retry-after" in r.headers["access-control-expose-headers"].lower()

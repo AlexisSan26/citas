@@ -137,7 +137,7 @@ async function confirmarReprogramar() {
         window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
         error.textContent = e.message;
-        if (e.message.startsWith("Esa hora ya no está disponible")) {   // alguien la tomó: se recargan las horas de ese día
+        if (e.codigo === "HORA_OCUPADA" || (!e.codigo && e.message.startsWith("Esa hora ya no está disponible"))) {   // alguien la tomó: se recargan las horas de ese día
             _rep.hora = null;
             try {
                 const r = await apiPublica(`/cita/${_token}/horas_libres?fecha=${_rep.fecha}`);

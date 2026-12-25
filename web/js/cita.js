@@ -62,9 +62,17 @@ async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
     }
     const datos = await res.json().catch(() => ({}));
     if (!res.ok) {
-        if (res.status === 429) throw new Error("Demasiados intentos. Espera un momento y vuelve a intentar. Si sigue, escríbele al negocio por WhatsApp.");
+        const codigo = res.headers?.get("X-Codigo-Reserva");
+        if (res.status === 429) {
+            const limite = codigo === "LIMITE_DIARIO" ? "Alcanzaste el límite diario de intentos." : "Demasiados intentos.";
+            const segundos = Number(res.headers?.get("Retry-After"));
+            const espera = Number.isSafeInteger(segundos) && segundos > 0
+                ? `Vuelve a intentarlo en ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`
+                : "Inténtalo más tarde o contacta al negocio.";
+            throw Object.assign(new Error(`${limite} ${espera}`), { codigo, status: 429 });
+        }
         const detalle = Array.isArray(datos.detail) ? datos.detail.map(d => d.msg).join(". ") : datos.detail;
-        throw new Error(detalle || "Algo salió mal. Intenta de nuevo.");
+        throw Object.assign(new Error(detalle || "Algo salió mal. Intenta de nuevo."), { codigo, status: res.status });
     }
     return datos;
 }

@@ -37,7 +37,15 @@ app = FastAPI(
 )
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RateLimitExceeded)
+def limite_intentos(request: Request, exc: RateLimitExceeded):
+    respuesta = _rate_limit_exceeded_handler(request, exc)
+    if request.url.path.startswith("/publico/"):
+        diario = exc.limit.limit.get_expiry() == 86400
+        respuesta.headers["X-Codigo-Reserva"] = "LIMITE_DIARIO" if diario else "LIMITE_INTENTOS"
+    return respuesta
 
 
 @app.exception_handler(RequestValidationError)
@@ -117,7 +125,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "X-Codigo-Reserva", "Retry-After"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 

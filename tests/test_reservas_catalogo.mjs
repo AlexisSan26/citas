@@ -188,3 +188,33 @@ for (const panel of [false, true]) {
         assert.deepEqual(envios, ["antes", "despues"]);
     });
 }
+
+test("B03: causas de reserva y espera solo cuando la indica el servidor", async () => {
+    const { contexto } = interfaz(["cita", "cita-confirmar"]);
+    const clasificar = contexto._mensajeErrorReserva;
+    assert.match(clasificar(new Error("Ese servicio no está disponible con ese prestador")), /otro servicio/i);
+    const telefono = clasificar(new Error("No se pudo agendar con este número. Comunícate con el negocio por WhatsApp."));
+    assert.match(telefono, /negocio/i);
+    assert.doesNotMatch(telefono, /bloquead|otra hora/i);
+    for (const [status, codigo, espera, patron] of [
+        [404, "SERVICIO_NO_DISPONIBLE", null, /otro servicio/i],
+        [403, "CONTACTAR_NEGOCIO", null, /comunícate/i],
+        [409, "HORA_OCUPADA", null, /otra hora/i],
+        [409, "LIMITE_CITAS", null, /Mis citas/],
+        [429, "LIMITE_DIARIO", null, /diario/i],
+        [429, null, null, /intentos/i],
+        [429, null, "45", /45 segundos/],
+    ]) {
+        const headers = new Headers();
+        if (codigo) headers.set("X-Codigo-Reserva", codigo);
+        if (espera) headers.set("Retry-After", espera);
+        contexto.fetch = async () => ({ok: false, status, headers, json: async () => ({detail: "Mensaje actualizado"})});
+        await assert.rejects(contexto.apiPublica("/publico/salon/agendar", "POST", {}), error => {
+            const texto = clasificar(error);
+            assert.match(texto, patron);
+            assert.doesNotMatch(texto, /bloquead/i);
+            if (!espera) assert.doesNotMatch(texto, /minuto|segundo/i);
+            return true;
+        });
+    }
+});

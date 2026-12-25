@@ -111,7 +111,7 @@ def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
           AND (fecha > %s OR (fecha = %s AND hora_inicio > %s))
     """, (id_negocio, telefono, fecha, fecha, ahora.time()))
     if cursor.fetchone()['total'] >= MAX_CITAS_POR_CLIENTE:
-        raise HTTPException(status_code=409, detail=LIMITE_ALCANZADO)
+        raise HTTPException(status_code=409, detail=LIMITE_ALCANZADO, headers={"X-Codigo-Reserva": "LIMITE_CITAS"})
 
 
 def _bloquear_limite_cliente(cursor, id_negocio: int, telefono: str) -> str:
@@ -371,9 +371,9 @@ def _clave_ip_negocio(request: Request) -> str:
 def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: BackgroundTasks):
     if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
         logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
-        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
     if datos.cliente_telefono in _telefonos_bloqueados():
-        raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
+        raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO, headers={"X-Codigo-Reserva": "CONTACTAR_NEGOCIO"})
     conexion = conectar_bd()
     cursor = None
     bloqueo_cliente = None
@@ -385,7 +385,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
 
         negocio = _negocio_activo(cursor, slug)
         if _telefono_bloqueado_en_negocio(cursor, negocio['id'], datos.cliente_telefono):
-            raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO)
+            raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO, headers={"X-Codigo-Reserva": "CONTACTAR_NEGOCIO"})
         if datos.cotizacion_token:
             paquete = paquete_con_cotizacion(cursor, negocio["id"], datos.prestador_id,
                                               datos.servicio_id, datos.cotizacion_token, bloquear=True)
@@ -398,7 +398,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         bloqueo_cliente = _bloquear_limite_cliente(cursor, negocio["id"], datos.cliente_telefono)
         _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
-            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
 
         inicio, fin = intervalo_cita(datos.hora, duracion)
         token = secrets.token_hex(16)
@@ -424,7 +424,7 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         return _respuesta_cita(cita, token)
     except IntegrityError:
         revertir_transaccion(conexion, "routers/publico.py")  # respaldo: el UNIQUE detectó la cita doble
-        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise
@@ -551,7 +551,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                               excluir_cita_id=cita['id'])
         if datos.hora not in libres:
-            raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+            raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
 
         inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
@@ -565,7 +565,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         return _respuesta_cita(cita, token)
     except IntegrityError:
         revertir_transaccion(conexion, "routers/publico.py")
-        raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
+        raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
     except HTTPException:
         revertir_transaccion(conexion, "routers/publico.py")
         raise

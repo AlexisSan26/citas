@@ -57,7 +57,8 @@ def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id
     cursor.execute(sql, (servicio_id, prestador_id, id_negocio))
     fila = cursor.fetchone()
     if not fila:
-        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+        raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador",
+                            headers={"X-Codigo-Reserva": "SERVICIO_NO_DISPONIBLE"})
     return fila
 
 
@@ -79,14 +80,16 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
             (prestador_id, id_negocio)
         )
         if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador",
+                            headers={"X-Codigo-Reserva": "SERVICIO_NO_DISPONIBLE"})
         cursor.execute(
             "SELECT padre_id FROM servicios WHERE id = %s AND negocio_id = %s",
             (servicio_id, id_negocio)
         )
         fila_servicio = cursor.fetchone()
         if not fila_servicio:
-            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador")
+            raise HTTPException(status_code=404, detail="Ese servicio no está disponible con ese prestador",
+                            headers={"X-Codigo-Reserva": "SERVICIO_NO_DISPONIBLE"})
         raiz_id_bloqueo = int(fila_servicio["padre_id"] or servicio_id)
         cursor.execute(
             "SELECT id FROM servicios WHERE negocio_id = %s AND (id = %s OR padre_id = %s) "
@@ -114,7 +117,8 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
         )
         extras = cursor.fetchall()
         if len(extras) != len(extras_ids):
-            raise HTTPException(status_code=422, detail="Uno o más extras ya no están disponibles")
+            raise HTTPException(status_code=422, detail="Uno o más extras ya no están disponibles",
+                                headers={"X-Codigo-Reserva": "EXTRAS_NO_DISPONIBLES"})
 
     precio_base = Decimal(str(servicio["precio"]))
     duracion_base = int(servicio["duracion_min"])

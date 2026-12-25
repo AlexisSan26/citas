@@ -79,8 +79,8 @@ async function confirmar() {
         mostrarListo(cita);
     } catch (e) {
         if (peticion !== _horasReq) return;
-        if (e.message.startsWith("Esa hora ya no está disponible")) await _horaOcupada(e.message);
-        else if (_sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+        if (e.codigo === "HORA_OCUPADA" || (!e.codigo && e.message.startsWith("Esa hora ya no está disponible"))) await _horaOcupada(e.message);
+        else if (!e.codigo && _sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
             await renovarCotizacionPublica();
         } else error.textContent = _mensajeErrorReserva(e);
     } finally {
@@ -91,13 +91,24 @@ async function confirmar() {
 
 function _mensajeErrorReserva(e) {
     const m = e && e.message ? e.message : "";
+    if (e?.status === 429) return m;
+    const mensajes = {
+        SERVICIO_NO_DISPONIBLE: "Ese servicio ya no está disponible con la persona seleccionada. Elige otro servicio o profesional.",
+        EXTRAS_NO_DISPONIBLES: "Uno o más extras ya no están disponibles. Revisa tu selección.",
+        CONTACTAR_NEGOCIO: "No se pudo confirmar la reserva con este número. Comunícate con el negocio.",
+        LIMITE_CITAS: "Ya tienes el máximo de citas próximas permitido. Cancela una desde «Mis citas» para reservar otra.",
+        HORA_OCUPADA: "Ese horario acaba de ocuparse. Elige otra hora disponible.",
+    };
+    if (Object.hasOwn(mensajes, e?.codigo)) return mensajes[e.codigo];
+    // Compatibilidad durante el despliegue si la API aún no envía el código.
     if (/sin conexi[oó]n|fetch|network/i.test(m)) return "No pudimos conectar con el servidor. Revisa tu internet e inténtalo de nuevo.";
-    if (/no est[aá] disponible|ocupad/i.test(m)) return "Ese horario acaba de ocuparse. Elige otra hora disponible.";
-    if (/ya tienes \d+ citas próximas|máximo de citas/i.test(m)) return "Ya tienes el máximo de citas próximas permitido. Cancela una desde «Mis citas» para reservar otra.";
-    if (/bloqueado|no puede agendar/i.test(m)) return "Este número no puede reservar con este negocio. Comunícate directamente con el negocio.";
-    if (/servicio no está disponible/i.test(m)) return "Ese servicio ya no está disponible con la persona seleccionada. Elige otro servicio o profesional.";
-    if (/429|demasiados intentos/i.test(m)) return "Hiciste varios intentos seguidos. Espera un minuto y vuelve a intentarlo.";
-    if (/500|error interno/i.test(m)) return "El servicio tiene problemas por el momento. Inténtalo de nuevo en unos minutos.";
+    if (/429|demasiados intentos|límite diario/i.test(m)) return "Demasiados intentos. Inténtalo más tarde o contacta al negocio.";
+    if (/servicio (ya )?no está disponible/i.test(m)) return mensajes.SERVICIO_NO_DISPONIBLE;
+    if (/extras ya no están disponibles/i.test(m)) return mensajes.EXTRAS_NO_DISPONIBLES;
+    if (/bloqueado|no puede agendar|no se pudo agendar con este número/i.test(m)) return mensajes.CONTACTAR_NEGOCIO;
+    if (/ya tienes \d+ citas próximas|máximo de citas/i.test(m)) return mensajes.LIMITE_CITAS;
+    if (/hora(?:rio)? (ya )?no está disponible|hora(?:rio)? ocupad/i.test(m)) return mensajes.HORA_OCUPADA;
+    if (e?.status >= 500 || /500|error interno/i.test(m)) return "El servicio tiene problemas por el momento. Inténtalo más tarde.";
     return "No pudimos confirmar tu cita. Revisa tus datos o contacta al negocio.";
 }
 
