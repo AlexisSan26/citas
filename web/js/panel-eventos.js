@@ -26,6 +26,7 @@ document.addEventListener("click", event => {
         case "toggle-menu": toggleMenu(); break;
         case "dia-anterior": moverDiaAgenda(-1); break;
         case "dia-siguiente": moverDiaAgenda(1); break;
+        case "agenda-reintentar": actualizarAgenda(); break;
         case "hoy-agenda": hoyAgenda(); break;
         case "agenda-mes-anterior": moverMesAgenda(-1); break;
         case "agenda-mes-siguiente": moverMesAgenda(1); break;

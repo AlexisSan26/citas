@@ -132,6 +132,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = {"nombre_negocio": estado["apariencia"]["nombre"], "slug": "salon",
                      "email": "dueno@example.org", "logo_url": estado["apariencia"].get("logo_url")}
         elif ruta == "/panel/agenda":
+            if estado.get("fallo_agenda"):
+                return route.fulfill(status=503, json={"detail": "Temporal"}, headers=headers)
             datos = [cita] if parse_qs(u.query).get("fecha") == [cita.get("fecha")] else []
         elif ruta == "/panel/prestadores":
             datos = [dict(PERSONA, tiene_horario=bool(estado["horarios"]))]
@@ -192,6 +194,30 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#agenda-servicio-libre")).to_have_value("2")
     expect(page.locator("#agenda-horas-libres button").first).to_be_visible()
     assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
+    aviso = page.locator("#agenda-desactualizada")
+    estado["fallo_agenda"] = True
+    page.evaluate("actualizarAgenda()")
+    expect(aviso).to_be_hidden()
+    page.evaluate("actualizarAgenda()")
+    expect(aviso).to_be_visible()
+    expect(aviso).to_contain_text("09:00")
+    if tactil:
+        assert aviso.locator("button").evaluate("""boton =>
+            boton.getBoundingClientRect().bottom <= document.querySelector("#barra-inferior").getBoundingClientRect().top
+        """)
+    expect(page.locator("#agenda-lista")).to_contain_text("Ana")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    estado["fallo_agenda"] = False
+    aviso.get_by_role("button", name="Reintentar").click()
+    expect(aviso).to_be_hidden()
+    estado["fallo_agenda"] = True
+    page.evaluate("actualizarAgenda()")
+    expect(aviso).to_be_hidden()
+    page.evaluate("actualizarAgenda()")
+    expect(aviso).to_be_visible()
+    estado["fallo_agenda"] = False
+    page.evaluate("actualizarAgenda()")
+    expect(aviso).to_be_hidden()
     # La navegación usa los mismos cargadores que el menú. Los guardados se disparan con los botones.
     page.evaluate('irA("enlace")')
     expect(page.locator("#enlace-url")).to_have_value(SITIO + "/cita.html?n=salon")

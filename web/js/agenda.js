@@ -1,6 +1,9 @@
 // Pantalla de agenda: citas de un día, con acciones para el dueño.
 let _agendaReq = 0;  // descarta respuestas viejas si el dueño cambia de día rápido
 let _contenidoAgenda = "";
+let _ultimaLectura = null;
+let _fallosAgenda = 0;
+let _refrescoAgenda = 0;
 let _citasAgenda = [];  // las usa agendar.js para mover una cita
 
 const ETIQUETA_ESTADO = { activa: "Activa", cancelada: "Cancelada", no_llego: "No llegó", completada: "Completada" };
@@ -103,6 +106,9 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
     const prestador = document.getElementById("agenda-prestador").value;
     const sesion = sesionCachePanel;
     const peticion = ++_agendaReq;
+    _ultimaLectura = null;
+    _fallosAgenda = 0;
+    document.getElementById("agenda-desactualizada").hidden = true;
     mostrarAvisoProximaCita(fecha, []);
     lista.innerHTML = '<div class="vacio">Cargando…</div>';
     try {
@@ -112,6 +118,7 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
         mostrarAvisoProximaCita(fecha, citas);
         _contenidoAgenda = _htmlAgenda(fecha, citas);
         lista.innerHTML = _contenidoAgenda;
+        registrarLecturaAgenda();
     } catch (e) {
         if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
         lista.innerHTML = htmlEstadoError(e.message, "agenda");
@@ -314,17 +321,26 @@ function _sePuedeActualizar() {
         && !document.activeElement?.closest("#agenda-lista, #agenda-horas-libres");   // ni cerrar un «Más» abierto
 }
 
-// Sin «Cargando…» ni errores: si falla, se queda lo que ya se ve y se intenta en la siguiente vuelta.
+function registrarLecturaAgenda() {
+    _ultimaLectura = new Date();
+    _fallosAgenda = 0;
+    document.getElementById("agenda-desactualizada").hidden = true;
+}
+
+// Conserva las citas visibles y advierte si fallan dos lecturas seguidas.
 async function actualizarAgenda() {
     if (!_sePuedeActualizar()) return;
     const lista = document.getElementById("agenda-lista");
     const fecha = _fechaAgenda();
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = _agendaReq;
+    const refresco = ++_refrescoAgenda;
+    const sesion = sesionCachePanel;
+    const vigente = () => peticion === _agendaReq && refresco === _refrescoAgenda && cachePanelVigente(sesion);
     try {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         // Mientras llegaba la respuesta el dueño pudo cambiar de día o abrir algo
-        if (peticion !== _agendaReq || !_sePuedeActualizar()) return;
+        if (!vigente() || !_sePuedeActualizar()) return;
         const contenido = _htmlAgenda(fecha, citas);
         _citasAgenda = citas;
         mostrarAvisoProximaCita(fecha, citas);
@@ -332,8 +348,15 @@ async function actualizarAgenda() {
             _contenidoAgenda = contenido;
             lista.innerHTML = contenido;
         }
+        registrarLecturaAgenda();
         cargarHorasLibresAgenda({ silencioso: true });
-    } catch (e) { /* se reintenta solo */ }
+    } catch (e) {
+        if (!vigente() || !_ultimaLectura || ++_fallosAgenda < 2) return;
+        document.getElementById("agenda-ultima-hora").textContent = _ultimaLectura.toLocaleTimeString("en-GB", {
+            timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,
+        });
+        document.getElementById("agenda-desactualizada").hidden = false;
+    }
 }
 
 setInterval(actualizarAgenda, SEGUNDOS_ACTUALIZAR * 1000);
