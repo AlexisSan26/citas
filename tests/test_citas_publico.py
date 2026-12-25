@@ -730,3 +730,52 @@ def test_cita_distingue_profesionales_homonimos_con_referencia_publica(client, n
     for datos in (reserva, ficha, movida):
         assert datos["prestador_id"] == negocio["mario"]
         assert not {"cliente_telefono", "negocio_id", "id", "servicio_id"} & datos.keys()
+
+
+@pytest.mark.parametrize("panel", [False, True])
+def test_cotizacion_maxima_unicode_de_ida_y_vuelta(client, negocio, dueno, fecha_futura, sql, monkeypatch, panel):
+    from cotizaciones import leer_cotizacion
+
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-sintetica-para-cotizaciones-de-prueba")
+    base = "/panel" if panel else f"/publico/{negocio['slug']}"
+    headers = dueno["headers"] if panel else {}
+    seleccion = {"prestador_id": negocio["luis"], "servicio_id": negocio["corte"]}
+    nombres = [chr(0x1F600 + i) * 80 for i in range(20)]
+    ids = [sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+               "VALUES (%s, %s, %s, 1, 0)", (negocio["id"], negocio["corte"], n)) for n in nombres]
+    r = client.post(base + "/cotizar", headers=headers, json=dict(seleccion, extras_ids=ids))
+    assert r.status_code == 200 and r.json()["precio"] == 170 and r.json()["duracion_min"] == 30
+    assert [e["nombre"] for e in r.json()["extras"]] == nombres
+    token = r.json()["cotizacion_token"]
+    params = dict(seleccion, cotizacion=token, fecha=fecha_futura)
+    horas = client.get(base + "/horas_libres", params=params, headers=headers)
+    assert horas.status_code == 200, (horas.status_code, len(token))
+    assert len(str(horas.request.url)) < 1500 and "11:00" in horas.json()["horas"]
+    datos = leer_cotizacion(token)
+    assert datos["extras_ids"] == ids and datos["version_catalogo"] and "extras" not in datos
+    reserva = dict(seleccion, cotizacion_token=token, fecha=fecha_futura, hora="11:00",
+                   cliente_nombre="Ana", cliente_telefono="2281112233")
+    ruta = base + ("/citas" if panel else "/agendar")
+    respuesta = client.post(ruta, headers=headers, json=reserva)
+    assert respuesta.status_code == 200
+    assert [fila["nombre"] for fila in sql("SELECT nombre FROM cita_extras WHERE negocio_id=%s ORDER BY extra_id",
+                                          (negocio["id"],))] == nombres
+    sql("UPDATE servicio_extras SET nombre='Otro' WHERE id=%s", (ids[0],))
+    assert client.get(base + "/horas_libres", params=params, headers=headers).status_code == 409
+    assert client.post(ruta, headers=headers, json=dict(reserva, hora="12:00")).status_code == 409
+
+
+def test_cotizacion_anterior_sigue_vigente_y_se_revalida(client, negocio, fecha_futura, sql, monkeypatch):
+    from cotizaciones import crear_cotizacion
+
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-sintetica-para-cotizaciones-de-prueba")
+    extra = sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+                "VALUES (%s,%s,'Barba',10,5)", (negocio["id"], negocio["corte"]))
+    token = crear_cotizacion(dict(negocio_id=negocio["id"], prestador_id=negocio["luis"],
+        servicio_id=negocio["corte"], raiz_id=negocio["corte"], precio_base="150.00", duracion_base=30,
+        precio_total="160.00", duracion_min=35, extras=[dict(id=extra, nombre="Barba", precio="10.00", duracion_min=5)]))
+    params = dict(prestador_id=negocio["luis"], cotizacion=token, fecha=fecha_futura)
+    ruta = f"/publico/{negocio['slug']}/horas_libres"
+    assert client.get(ruta, params=params).json()["duracion_min"] == 35
+    sql("UPDATE servicio_extras SET precio=15 WHERE id=%s", (extra,))
+    assert client.get(ruta, params=params).status_code == 409

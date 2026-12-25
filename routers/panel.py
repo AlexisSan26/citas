@@ -20,7 +20,7 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, Servic
 from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
-from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
+from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           duracion_servicio, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo)
 from cotizaciones import crear_cotizacion, CotizacionInvalida
@@ -321,7 +321,8 @@ def cotizar_desde_panel(datos: CotizarServicio, user: TokenData = Depends(get_cu
         cursor = conexion.cursor(dictionary=True)
         paquete = detalle_paquete(cursor, user.id_negocio, datos.prestador_id,
                                    datos.servicio_id, datos.extras_ids)
-        payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id), **paquete}
+        payload = {"negocio_id": int(user.id_negocio), "prestador_id": int(datos.prestador_id),
+                   **resumen_cotizacion(paquete)}
         try:
             token = crear_cotizacion(payload)
         except CotizacionInvalida:

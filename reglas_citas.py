@@ -1,5 +1,7 @@
 """Reglas compartidas de citas, duración y selección de servicios."""
 
+import hashlib
+import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -143,6 +145,17 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
     return paquete
 
 
+def resumen_cotizacion(paquete: dict) -> dict:
+    """La firma cubre la selección completa sin transportar las descripciones en la URL."""
+    campos = ("servicio_id", "raiz_id", "precio_base", "duracion_base", "precio_total", "duracion_min")
+    resumen = {campo: paquete[campo] for campo in campos}
+    catalogo = json.dumps({**resumen, "extras": paquete["extras"]}, ensure_ascii=False,
+                          sort_keys=True, separators=(",", ":")).encode("utf-8")
+    resumen["version_catalogo"] = hashlib.sha256(catalogo).hexdigest()
+    resumen["extras_ids"] = [extra["id"] for extra in paquete["extras"]]
+    return resumen
+
+
 def paquete_con_cotizacion(cursor, negocio_id: int, prestador_id: int, servicio_id: int | None,
                            token: str, bloquear: bool = False) -> dict:
     """Revalida la cotización con el catálogo para consultar horarios o reservar."""
@@ -157,9 +170,15 @@ def paquete_con_cotizacion(cursor, negocio_id: int, prestador_id: int, servicio_
         contexto = "reserva" if bloquear else "selección"
         raise HTTPException(status_code=422, detail=f"La cotización no corresponde a esta {contexto}")
 
-    paquete = detalle_paquete(cursor, negocio_id, prestador_id, servicio_cotizado,
-                              [e["id"] for e in cotizacion.get("extras", [])], bloquear=bloquear)
-    campos = ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras")
-    if any(paquete[campo] != cotizacion.get(campo) for campo in campos):
+    # Compatibilidad con cotizaciones emitidas en los 30 minutos previos al despliegue.
+    compacta = "version_catalogo" in cotizacion
+    ids = cotizacion["extras_ids"] if compacta else [e["id"] for e in cotizacion.get("extras", [])]
+    paquete = detalle_paquete(cursor, negocio_id, prestador_id, servicio_cotizado, ids, bloquear=bloquear)
+    if compacta:
+        vigente = resumen_cotizacion(paquete)
+    else:
+        campos = ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras")
+        vigente = {campo: paquete[campo] for campo in campos}
+    if any(valor != cotizacion.get(campo) for campo, valor in vigente.items()):
         raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
     return paquete

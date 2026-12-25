@@ -24,7 +24,7 @@ from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_erro
 from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, CotizacionInvalida
-from reglas_citas import (NO_DISPONIBLE, detalle_paquete, duracion_cita,
+from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           duracion_servicio, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo)
 from disponibilidad import horas_libres, ahora_mx
@@ -316,7 +316,8 @@ def cotizar_servicio(request: Request, slug: str, datos: CotizarServicio):
         negocio = _negocio_activo(cursor, slug)
         paquete = detalle_paquete(cursor, negocio["id"], datos.prestador_id,
                                    datos.servicio_id, datos.extras_ids)
-        payload = {"negocio_id": int(negocio["id"]), "prestador_id": int(datos.prestador_id), **paquete}
+        payload = {"negocio_id": int(negocio["id"]), "prestador_id": int(datos.prestador_id),
+                   **resumen_cotizacion(paquete)}
         try:
             token = crear_cotizacion(payload)
         except CotizacionInvalida:
