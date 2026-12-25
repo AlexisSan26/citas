@@ -967,7 +967,7 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
     """Crea el bloqueo y avisa qué citas activas quedan dentro (no las cancela solo:
     el dueño decide si las mueve o avisa al cliente)."""
     _require_dueno(user)
-    inicio, fin = datos.inicio.replace(tzinfo=None), datos.fin.replace(tzinfo=None)
+    inicio, fin = datos.inicio, datos.fin
     if fin <= inicio:
         raise HTTPException(status_code=400, detail="El fin del bloqueo debe ser después del inicio")
     conexion = conectar_bd()

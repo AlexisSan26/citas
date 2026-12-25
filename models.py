@@ -4,6 +4,8 @@ from urllib.parse import urlparse
 from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
+from disponibilidad import TZ_MX
+
 Rol = Literal["admin", "dueno", "prestador"]
 
 
@@ -141,10 +143,21 @@ class RangoHorario(BaseModel):
 
 
 class BloqueoNuevo(BaseModel):
+    """Sin zona se usa la hora local (UTC−06). Con zona se convierte al mismo horario."""
     prestador_id: int = Field(gt=0)
     inicio: datetime
     fin: datetime
     motivo: str | None = Field(default=None, max_length=120)
+
+    @field_validator("inicio", "fin")
+    @classmethod
+    def hora_local(cls, valor: datetime) -> datetime:
+        if valor.tzinfo is None:
+            return valor
+        try:
+            return valor.astimezone(TZ_MX).replace(tzinfo=None)
+        except OverflowError as exc:
+            raise ValueError("Fecha fuera de rango") from exc
 
 
 class TelefonoBloqueado(BaseModel):

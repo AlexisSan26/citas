@@ -767,3 +767,27 @@ def test_nombres_contratados_en_reserva_publica_y_manual(client, negocio, dueno,
     sql("UPDATE citas SET servicio_nombre=NULL, prestador_nombre=NULL WHERE token=%s", (token,))
     anterior = client.get(f"/cita/{token}").json()
     assert (anterior["servicio"], anterior["prestador"]) == ("Estilo", "Leo")
+
+
+@pytest.mark.parametrize("inicio,fin", [("17:00Z", "18:00Z"), ("13:00-04:00", "14:00-04:00"),
+                                        ("11:00", "12:00")])
+def test_bloqueos_equivalentes_en_hora_local(client, negocio, dueno, fecha_futura, inicio, fin):
+    h = dueno["headers"]
+    _agendar(client, negocio, fecha_futura, "11:00")
+    r = client.post("/panel/bloqueos", headers=h, json={
+        "prestador_id": negocio["luis"], "inicio": f"{fecha_futura}T{inicio}", "fin": f"{fecha_futura}T{fin}"})
+    assert r.status_code == 200 and len(r.json()["citas_en_conflicto"]) == 1
+    bloqueo, = client.get("/panel/bloqueos", headers=h).json()
+    assert (bloqueo["inicio"], bloqueo["fin"]) == (fecha_futura + "T11:00", fecha_futura + "T12:00")
+
+
+def test_bloqueo_con_cambio_de_dia_y_orden_real(client, negocio, dueno, fecha_futura):
+    from datetime import date, timedelta
+    ayer = (date.fromisoformat(fecha_futura) - timedelta(days=1)).isoformat()
+    h = dueno["headers"]
+    datos = {"prestador_id": negocio["luis"], "inicio": fecha_futura + "T05:00Z", "fin": fecha_futura + "T06:30Z"}
+    assert client.post("/panel/bloqueos", json=datos, headers=h).status_code == 200
+    bloqueo, = client.get("/panel/bloqueos", headers=h).json()
+    assert (bloqueo["inicio"], bloqueo["fin"]) == (ayer + "T23:00", fecha_futura + "T00:30")
+    datos.update(inicio=fecha_futura + "T12:00-06:00", fin=fecha_futura + "T17:00Z")
+    assert client.post("/panel/bloqueos", json=datos, headers=h).status_code == 400
