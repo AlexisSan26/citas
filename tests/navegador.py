@@ -165,6 +165,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
 
     ctx.route("**/*", atender)
     page.goto(SITIO + "/cita.html?n=salon")
+    assert page.evaluate("hora12('00:00')") == "12:00 am"
+    assert page.evaluate("hora12('12:00')") == "12:00 pm"
+    assert "11:30 pm – medianoche del día siguiente" in page.evaluate("""htmlResumen({
+        hora_inicio: "23:30", hora_fin: "24:00", fecha: "2032-02-10", precio: 150
+    })""")
     page.get_by_role("button", name="Corte largo", exact=False).click()
     page.get_by_role("checkbox", name="Agregar Peinado").check()
     page.get_by_role("button", name="Continuar", exact=True).click()
@@ -188,6 +193,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     # Este JWT de prueba solo activa la interfaz; todas las respuestas de la API son simuladas.
     page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
     page.goto(SITIO + "/panel.html")
+    assert page.evaluate("_cuandoCita('2032-02-10', '24:00')").endswith("medianoche del día siguiente")
     assert page.evaluate("typeof Coloris === 'function' && typeof QRCode === 'function'")
     page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
     expect(page.locator("#agenda-lista")).to_contain_text("Ana")
@@ -328,6 +334,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
     page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
     page.goto(SITIO + "/admin.html")
+    assert page.evaluate("_hora12('24:00')") == "medianoche del día siguiente"
+    assert page.evaluate("_hora12('12:00')") == "12:00 p.m."
 
     salir = page.get_by_role("button", name="Salir", exact=True)
     expect(salir).to_be_visible()

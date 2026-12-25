@@ -105,7 +105,7 @@ test("panel: una cotización tardía se descarta al cambiar los extras", async (
 });
 
 test("público: prevalece la última cotización y agendar otra vuelve al catálogo", async () => {
-    const { contexto, correr, elemento } = interfaz(["cita", "cita-confirmar"]);
+    const { contexto, correr, elemento } = interfaz(["hora", "cita", "cita-confirmar"]);
     const anterior = diferida();
     const reciente = diferida();
     contexto.pedirCotizacion = (_ruta, _metodo, datos) => datos.prestador_id === 4 ? anterior.promesa : reciente.promesa;
@@ -141,7 +141,7 @@ test("el precio desde excluye variantes inactivas y cae al precio base", () => {
 
 for (const panel of [false, true]) {
     test(`A01: ${panel ? "panel" : "público"} vuelve a pedir confirmación sin extras`, async () => {
-        const { contexto, correr, elemento } = interfaz(panel ? ["agendar"] : ["cita", "cita-confirmar"]);
+        const { contexto, correr, elemento } = interfaz(panel ? ["agendar"] : ["hora", "cita", "cita-confirmar"]);
         const envios = [];
         let version = 0;
         contexto.api = async (ruta, metodo, datos) => {

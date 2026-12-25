@@ -2,8 +2,7 @@
 // No es automático a propósito: del cliente solo se tiene su WhatsApp, así que el mensaje sale de tu propio chat.
 
 function _hora12Cita(hhmm) {
-    const [h, m] = hhmm.split(":").map(Number);
-    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+    return hora12(hhmm);
 }
 
 function _cuandoCita(fecha, hhmm) {

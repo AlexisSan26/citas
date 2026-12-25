@@ -125,9 +125,7 @@ function _armarHorario() {   // lo de la pantalla -> la semana que se guarda
 function _turnos(clave) { return clave === "g" ? _general : _propios[clave]; }
 
 function _hora12(hhmm) {
-    if (!hhmm) return "--";
-    const [h, m] = hhmm.split(":").map(Number);
-    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a.m." : "p.m."}`;
+    return hora12(hhmm, true);
 }
 
 function _resumenHorario() {   // junta los días seguidos con el mismo horario

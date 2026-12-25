@@ -11,6 +11,7 @@ function pagina(url) {
     const window = { location, addEventListener() {},
         history: { replaceState(_a, _b, ruta) { location.href = new URL(ruta, location).href; } } };
     const contexto = vm.createContext({ URL, URLSearchParams, window, document: { addEventListener() {}, querySelectorAll: () => [] } });
+    vm.runInContext(script("hora"), contexto);
     vm.runInContext(script("cita"), contexto);
     return contexto;
 }
@@ -113,6 +114,7 @@ test("M01: solo el aviso de cita movida incluye el enlace privado", async () => 
         api: async () => ({ slug: "salon" }), urlDeNegocio: () => "https://agenda.example/salon",
         fechaLarga: String, abrirModal() {},
     });
+    vm.runInContext(script("hora"), contexto);
     vm.runInContext(readFileSync("web/js/avisar-cliente.js", "utf8"), contexto);
     const cita = {token, cliente_telefono: "2281112233", hora_inicio: "10:00"};
     const mensaje = () => new URL(nodos["avi-enlace"].href).searchParams.get("text");

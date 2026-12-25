@@ -20,6 +20,7 @@ function interfaz() {
             querySelectorAll: () => progreso,
         },
     });
+    vm.runInContext(readFileSync("web/js/hora.js", "utf8"), contexto);
     vm.runInContext(readFileSync("web/js/cita.js", "utf8"), contexto);
     return { contexto, atributos, nodos, correr: codigo => vm.runInContext(codigo, contexto) };
 }

@@ -47,11 +47,6 @@ function fechaLarga(fechaISO) {
         .toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 }
 
-function hora12(hhmm) {   // "17:30" -> "5:30 pm"
-    const [h, m] = hhmm.split(":").map(Number);
-    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
-}
-
 // Esta página es pública: no manda el token del panel ni ninguna credencial.
 async function apiPublica(ruta, metodo = "GET", cuerpo = null) {
     const opciones = { method: metodo };
