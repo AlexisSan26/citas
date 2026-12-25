@@ -165,9 +165,10 @@ SQL_CITAS = """
 
 def _citas_pendientes(cursor, id_negocio: int, prestador_id: int) -> list[dict]:
     """Citas activas de un prestador que todavía no empiezan (cursor dictionary=True)."""
-    cursor.execute(SQL_CITAS + " AND c.prestador_id = %s AND c.estado = 'activa' "
+    ahora = ahora_mx()
+    cursor.execute(SQL_CITAS + " AND c.prestador_id = %s AND c.estado = 'activa' AND c.fecha >= %s "
                    "AND TIMESTAMP(c.fecha, c.hora_inicio) > %s ORDER BY c.fecha, c.hora_inicio",
-                   (id_negocio, prestador_id, ahora_mx()))
+                   (id_negocio, prestador_id, ahora.date(), ahora))
     return cursor.fetchall()
 
 # ─── Agenda ───────────────────────────────────────────────────────────────────

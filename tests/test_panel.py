@@ -791,3 +791,29 @@ def test_bloqueo_con_cambio_de_dia_y_orden_real(client, negocio, dueno, fecha_fu
     assert (bloqueo["inicio"], bloqueo["fin"]) == (ayer + "T23:00", fecha_futura + "T00:30")
     datos.update(inicio=fecha_futura + "T12:00-06:00", fin=fecha_futura + "T17:00Z")
     assert client.post("/panel/bloqueos", json=datos, headers=h).status_code == 400
+
+
+def test_pendientes_acota_fecha_y_respeta_hora_exacta(negocio, fecha_futura, client, monkeypatch, sql):
+    from datetime import datetime, timedelta
+    from unittest.mock import Mock
+    from routers import panel
+
+    ahora = datetime.fromisoformat(fecha_futura + "T11:00")
+    siguiente = (ahora.date() + timedelta(days=1)).isoformat()
+    for i, (dia, hora) in enumerate([(fecha_futura, "10:30"), (fecha_futura, "11:00"),
+                                     (fecha_futura, "11:30"), (siguiente, "09:00")]):
+        r = client.post(f"/publico/{negocio['slug']}/agendar", json={
+            "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": dia,
+            "hora": hora, "cliente_nombre": "Ana", "cliente_telefono": f"228555112{i}"})
+        assert r.status_code == 200
+    reloj = Mock(return_value=ahora)
+    monkeypatch.setattr(panel, "ahora_mx", reloj)
+    cursor = Mock()
+    panel._citas_pendientes(cursor, negocio["id"], negocio["luis"])
+    consulta, parametros = cursor.execute.call_args.args
+    reloj.assert_called_once_with()
+    assert "c.fecha >= %s" in consulta and parametros[-2:] == (ahora.date(), ahora)
+    assert [(fila["fecha"], fila["hora_inicio"]) for fila in sql(consulta, parametros)] == [
+        (ahora.date(), timedelta(hours=11, minutes=30)),
+        (ahora.date() + timedelta(days=1), timedelta(hours=9)),
+    ]
