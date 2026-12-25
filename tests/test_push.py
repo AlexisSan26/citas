@@ -1,5 +1,6 @@
 """Avisos push: suscripción del dueño y aviso cuando un cliente agenda."""
 import json
+from datetime import date
 import pytest
 from pywebpush import WebPushException
 
@@ -102,13 +103,22 @@ def test_un_dueno_no_puede_reclamar_endpoint_push_de_otro_negocio(
     assert fila["usuario_id"] == dueno["id_usuario"]
 
 
+def _comprobar_aviso(aviso, titulo, fecha):
+    assert set(aviso) == {"titulo", "cuerpo", "url"}
+    assert aviso["titulo"] == titulo and aviso["url"] == "/negocio"
+    assert f" {date.fromisoformat(fecha).day} " in aviso["cuerpo"]
+    for privado in ("Juan", "Pérez", "Corte", "Luis", "2281234567"):
+        assert privado not in aviso["cuerpo"]
+
+
 def test_agendar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_activo, sql):
     _suscribir(client, dueno["headers"])
     assert _cita_publica(client, negocio, fecha_futura).status_code == 200
     assert len(push_activo) == 1
     assert push_activo[0]["subscription_info"]["endpoint"] == ENDPOINT
     aviso = json.loads(push_activo[0]["data"])
-    assert "Juan Pérez" in aviso["titulo"] and "Corte con Luis" in aviso["cuerpo"]
+    _comprobar_aviso(aviso, "Nueva cita", fecha_futura)
+    assert "10:00 am" in aviso["cuerpo"]
 
 
 def test_aviso_solo_al_negocio_de_la_cita(client, negocio, dueno, crear_negocio, crear_usuario,
@@ -170,7 +180,7 @@ def test_cancelar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_acti
     assert client.post(f"/cita/{token}/cancelar").status_code == 200
     assert len(push_activo) == 2                       # la cita nueva y la cancelación
     aviso = json.loads(push_activo[1]["data"])
-    assert aviso["titulo"] == "Cita cancelada: Juan Pérez"
+    _comprobar_aviso(aviso, "Cita cancelada", fecha_futura)
     assert "10:00 am" in aviso["cuerpo"]
 
 
@@ -180,7 +190,7 @@ def test_reprogramar_avisa_hora_anterior_y_nueva(client, negocio, dueno, fecha_f
     r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"})
     assert r.status_code == 200
     aviso = json.loads(push_activo[1]["data"])
-    assert aviso["titulo"] == "Cita reprogramada: Juan Pérez"
+    _comprobar_aviso(aviso, "Cita reprogramada", fecha_futura)
     assert "10:00 am" in aviso["cuerpo"] and "2:00 pm" in aviso["cuerpo"]
 
 
