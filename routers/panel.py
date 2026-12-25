@@ -780,8 +780,11 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id, nombre, activo FROM prestadores WHERE negocio_id = %s "
-                       "ORDER BY activo DESC, nombre", (user.id_negocio,))
+        cursor.execute("""
+            SELECT p.id, p.nombre, p.activo,
+                   EXISTS(SELECT 1 FROM horarios h WHERE h.prestador_id = p.id) AS tiene_horario
+            FROM prestadores p WHERE p.negocio_id = %s ORDER BY p.activo DESC, p.nombre
+        """, (user.id_negocio,))
         prestadores = cursor.fetchall()
         cursor.execute("""
             SELECT ps.prestador_id, ps.servicio_id FROM prestador_servicios ps
@@ -791,7 +794,8 @@ def listar_prestadores(user: TokenData = Depends(get_current_user)):
         servicios = {}
         for fila in cursor.fetchall():
             servicios.setdefault(fila['prestador_id'], []).append(fila['servicio_id'])
-        return [{**p, "activo": bool(p['activo']), "servicio_ids": sorted(servicios.get(p['id'], []))}
+        return [{**p, "activo": bool(p['activo']), "tiene_horario": bool(p['tiene_horario']),
+                 "servicio_ids": sorted(servicios.get(p['id'], []))}
                 for p in prestadores]
     finally:
         cerrar_recursos(cursor, conexion)

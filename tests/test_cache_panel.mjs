@@ -129,7 +129,7 @@ test("un cambio confirmado invalida los datos relacionados según la ruta y la c
         ["/panel/servicios/variantes/7", [equipo, servicios, extras]],
         ["/panel/servicios/extras/8", [equipo, servicios, extras]],
         ["/panel/prestadores/4", [equipo, servicios, extras, horarios]],
-        [horarios, [horarios]],
+        [horarios, [equipo, horarios]],
         [apariencia, [apariencia]],
         ["/panel/imagen/logo", [apariencia]],
         ["/panel/imagen/portada", [apariencia]],

@@ -134,7 +134,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         elif ruta == "/panel/agenda":
             datos = [cita] if parse_qs(u.query).get("fecha") == [cita.get("fecha")] else []
         elif ruta == "/panel/prestadores":
-            datos = [PERSONA]
+            datos = [dict(PERSONA, tiene_horario=bool(estado["horarios"]))]
         elif ruta == "/panel/servicios":
             datos = [estado["servicio"], VARIANTE]
         elif ruta == "/panel/servicios/extras":

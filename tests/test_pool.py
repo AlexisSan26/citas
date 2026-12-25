@@ -5,17 +5,19 @@ import pytest
 from mysql.connector.errors import PoolError
 
 
-def test_conectar_bd_espera_una_conexion_libre(client):
+def test_conectar_bd_espera_una_conexion_libre(client, caplog):
     import database
 
     ocupadas = [database.conectar_bd() for _ in range(database.db_pool.pool_size)]
     threading.Timer(0.3, ocupadas[0].close).start()
     inicio = time.monotonic()
-    extra = database.conectar_bd()          # antes fallaba al instante con PoolError
+    with caplog.at_level("INFO", logger="database"):
+        extra = database.conectar_bd()          # antes fallaba al instante con PoolError
     assert time.monotonic() - inicio >= 0.2
     extra.close()
     for c in ocupadas[1:]:
         c.close()
+    assert any(r.getMessage().startswith("espera_pool_ms=") and r.args[0] >= 200 for r in caplog.records)
 
 
 def test_conectar_bd_se_rinde_si_nunca_se_libera(client, monkeypatch):
@@ -280,3 +282,19 @@ def test_es_error_bloqueo_mysql_identifica_deadlock_y_timeout(_test_schema_listo
     assert database.es_error_bloqueo_mysql(ErrorMySQL(1205)) is True
     assert database.es_error_bloqueo_mysql(ErrorMySQL(1062)) is False
     assert database.es_error_bloqueo_mysql(RuntimeError("otro error")) is False
+
+def test_login_libera_mysql_antes_de_verificar_password(client, monkeypatch):
+    from unittest.mock import Mock
+    import auth
+
+    conexion = Mock()
+    conexion.cursor.return_value.fetchone.return_value = None
+    monkeypatch.setattr(auth, "conectar_bd", lambda: conexion)
+
+    def verificar(password, huella):
+        conexion.close.assert_called_once_with()
+        assert huella == auth._HASH_FALSO
+        return False
+
+    monkeypatch.setattr(auth.pwd_context, "verify", verificar)
+    assert client.post("/login", json={"email": "ausente@example.org", "password": "prueba123"}).status_code == 401

@@ -128,3 +128,16 @@ def test_horario_superadmin(pagina, client, negocio, crear_usuario, dueno):
     abrir.click()
     expect(inicio).to_have_value("10:00")
     expect(pagina.locator(".hor-descanso")).to_have_count(1)
+
+
+def test_inicio_con_seis_profesionales_sin_consultas_individuales(pagina, negocio, dueno, sql):
+    for i in range(4):
+        sql("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, %s)", (negocio["id"], f"Persona {i}"))
+    _sesion(pagina, "citas_token", dueno)
+    lecturas = []
+    pagina.on("request", lambda r: lecturas.append(urlsplit(r.url).path) if r.method == "GET" else None)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#agenda-prestador option")).to_have_count(7)
+    expect(pagina.locator('#onboarding-lista [data-destino="horarios"]')).to_be_visible()
+    assert lecturas.count("/panel/prestadores") == 1
+    assert [ruta for ruta in lecturas if ruta.endswith("/horarios")] == []

@@ -166,6 +166,7 @@ async function guardarCambioPanel(ruta, enviar) {
         sesion.datos.delete("/yo");
     } else if (RUTA_HORARIOS_PANEL.test(ruta)) {
         sesion.datos.delete(ruta);
+        sesion.datos.delete("/panel/prestadores");
     } else {
         CATALOGO_PANEL.forEach(dato => sesion.datos.delete(dato));
         for (const dato of sesion.datos.keys()) {

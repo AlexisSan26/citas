@@ -347,6 +347,7 @@ def test_crear_prestador_con_servicios_y_agendar(client, negocio, dueno, fecha_f
     pepe = next(p for p in client.get("/panel/prestadores", headers=h).json() if p["id"] == pid)
     assert pepe["servicio_ids"] == [negocio["combo"]]
 
+    assert pepe["tiene_horario"] is False
     # sin horario todavía: no tiene horas libres
     libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
         "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
@@ -357,6 +358,8 @@ def test_crear_prestador_con_servicios_y_agendar(client, negocio, dueno, fecha_f
     libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
         "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
     assert libres[0] == "10:00" and libres[-1] == "13:00"
+    actualizado = next(p for p in client.get("/panel/prestadores", headers=h).json() if p["id"] == pid)
+    assert actualizado["tiene_horario"] is True
 
 
 def test_desactivar_prestador_lo_quita_de_la_pagina(client, negocio, dueno, fecha_futura):

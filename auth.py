@@ -137,15 +137,16 @@ def register_auth_routes(app):
                 WHERE email = %s AND activo = 1
             """, (datos.email.strip().lower(),))
             user = cursor.fetchone()
-            password_hash = user['password_hash'] if user else _HASH_FALSO
-            password_ok = pwd_context.verify(datos.password, password_hash)
-            if not user or not password_ok:
-                raise HTTPException(status_code=401, detail="Credenciales inválidas")
-
-            token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
-            return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
         finally:
             cerrar_recursos(cursor, conexion)
+
+        password_hash = user['password_hash'] if user else _HASH_FALSO
+        password_ok = pwd_context.verify(datos.password, password_hash)
+        if not user or not password_ok:
+            raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+        token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
+        return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
 
 
 def _verificar_google(credential: str) -> dict:

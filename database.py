@@ -57,14 +57,22 @@ ESPERA_POOL_SEG = 8   # cuánto espera una petición por una conexión libre ant
 
 def conectar_bd():
     """Pide una conexión al pool; si todas están ocupadas, espera a que se libere una."""
-    limite = time.monotonic() + ESPERA_POOL_SEG
+    inicio = time.monotonic()
+    limite = inicio + ESPERA_POOL_SEG
+    esperando = False
     while True:
         try:
-            return db_pool.get_connection()
+            conexion = db_pool.get_connection()
         except PoolError:
+            esperando = True
             if time.monotonic() >= limite:
+                logging.getLogger("database").warning("espera_pool_ms=%.1f agotado=1", (time.monotonic() - inicio) * 1000)
                 raise
             time.sleep(0.05)
+            continue
+        if esperando:
+            logging.getLogger("database").info("espera_pool_ms=%.1f agotado=0", (time.monotonic() - inicio) * 1000)
+        return conexion
 
 
 def cerrar_recursos(cursor, conexion):
