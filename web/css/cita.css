@@ -103,7 +103,7 @@ button { font: inherit; color: inherit; }
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: .4rem;
     padding: 0;
-    margin: 0 0 1.15rem;
+    margin: 0;
     list-style: none;
 }
 .reserva-progreso li {
@@ -138,7 +138,7 @@ button { font: inherit; color: inherit; }
     padding: clamp(.95rem, 2.7vw, 1.55rem);
     margin-bottom: 1rem;
 }
-.paso { scroll-margin-top: 1rem; }
+.paso { scroll-margin-top: 4rem; }
 .paso > h3, .caja > h2 { margin-bottom: .85rem; font-size: 1.27rem; letter-spacing: -.02em; }
 .reserva-seleccion h3 { font-size: 1.02rem; }
 .seleccion-detalle {
@@ -312,7 +312,6 @@ html.vista-previa body { pointer-events: none; }
     #contenido { padding-top: 1.25rem; }
     .horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .acciones { grid-template-columns: 1fr; }
-    .reserva-progreso li { font-size: .7rem; }
 }
 
 /* Controles de fecha utilizables con gesto, toque o teclado. */
@@ -367,13 +366,27 @@ html.vista-previa body { pointer-events: none; }
 
 /* El avance de la reserva permanece visible mientras el cliente se desplaza
    entre servicios, profesional, fecha, hora y confirmación. */
-.reserva-progreso {
+.avance-reserva {
     position: sticky;
     top: 0;
     z-index: 30;
     padding: .55rem .25rem .4rem;
-    margin-top: -.55rem;
+    margin: -.55rem 0 1.15rem;
     background: var(--fondo);
     border-bottom: 1px solid var(--linea);
     box-shadow: 0 5px 12px color-mix(in srgb, var(--texto) 7%, transparent);
+}
+
+#paso-actual { display: none; }
+@media (max-width: 40rem) {
+    .reserva-progreso li { padding: 0; }
+    .reserva-progreso li span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    #paso-actual { display: block; margin-top: .35rem; font-size: .9rem; font-weight: 700; }
 }

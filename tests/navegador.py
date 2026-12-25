@@ -170,6 +170,15 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert "11:30 pm – medianoche del día siguiente" in page.evaluate("""htmlResumen({
         hora_inicio: "23:30", hora_fin: "24:00", fecha: "2032-02-10", precio: 150
     })""")
+    progreso = page.locator(".reserva-progreso")
+    expect(progreso.get_by_role("listitem")).to_have_count(5)
+    expect(progreso.locator('[aria-current="step"]')).to_have_text("Servicio")
+    if tactil:
+        page.evaluate("actualizarResumenReserva('prestador')")
+        compacto = page.locator("#paso-actual")
+        expect(compacto).to_be_visible()
+        expect(compacto).to_have_text("Paso 2 de 5 · Profesional")
+        page.evaluate("actualizarResumenReserva('servicio')")
     page.get_by_role("button", name="Corte largo", exact=False).click()
     page.get_by_role("checkbox", name="Agregar Peinado").check()
     page.get_by_role("button", name="Continuar", exact=True).click()
@@ -177,6 +186,21 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#lista-horas .hora.ocupada")).to_be_disabled()
     page.locator("#lista-horas [data-hora='10:30']").click()
     expect(page.locator("#seleccion-reserva")).to_contain_text("$145")
+    expect(progreso.locator('[aria-current="step"]')).to_have_text("Confirmación")
+    if tactil:
+        expect(compacto).to_have_text("Paso 5 de 5 · Confirmación")
+        for escala in ("100%", "200%"):
+            page.evaluate("s => document.documentElement.style.fontSize = s", escala)
+            assert compacto.evaluate("""el => {
+                const rango = document.createRange();
+                rango.setStart(el.firstChild, el.textContent.indexOf("Confirmación"));
+                rango.setEnd(el.firstChild, el.textContent.length);
+                return rango.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
+            }""")
+        page.evaluate("document.documentElement.style.fontSize = ''")
+    else:
+        expect(page.locator("#paso-actual")).to_be_hidden()
+        assert progreso.evaluate("el => [...el.children].every(li => li.scrollWidth <= li.clientWidth)")
     assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
     page.locator("#cli-nombre").fill("Ana")
     page.locator("#cli-telefono").fill("2281112233")

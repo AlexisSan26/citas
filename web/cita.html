@@ -53,13 +53,16 @@
             <h2 tabindex="-1">Reserva tu cita</h2>
             <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" data-accion="mis-citas"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
         </div>
-        <ol class="reserva-progreso" aria-label="Pasos de la reserva">
-            <li data-paso-reserva="servicio" aria-current="step">Servicio</li>
-            <li data-paso-reserva="prestador">Profesional</li>
-            <li data-paso-reserva="dia">Fecha</li>
-            <li data-paso-reserva="hora">Hora</li>
-            <li data-paso-reserva="datos">Confirmación</li>
-        </ol>
+        <div class="avance-reserva">
+            <ol class="reserva-progreso" aria-label="Pasos de la reserva">
+                <li data-paso-reserva="servicio" aria-current="step"><span>Servicio</span></li>
+                <li data-paso-reserva="prestador"><span>Profesional</span></li>
+                <li data-paso-reserva="dia"><span>Fecha</span></li>
+                <li data-paso-reserva="hora"><span>Hora</span></li>
+                <li data-paso-reserva="datos"><span>Confirmación</span></li>
+            </ol>
+            <div id="paso-actual" aria-hidden="true">Paso 1 de 5 · Servicio</div>
+        </div>
         <div class="reserva-columnas">
             <aside id="seleccion-reserva" class="caja reserva-seleccion" aria-labelledby="titulo-seleccion">
                 <details id="resumen-desplegable" open>

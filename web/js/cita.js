@@ -122,10 +122,13 @@ function servicioElegido() {
 
 function actualizarResumenReserva(paso) {
     let anterior = true;
-    document.querySelectorAll("[data-paso-reserva]").forEach(item => {
+    const pasos = document.querySelectorAll("[data-paso-reserva]");
+    pasos.forEach((item, indice) => {
         const actual = item.dataset.pasoReserva === paso;
-        if (actual) item.setAttribute("aria-current", "step");
-        else item.removeAttribute("aria-current");
+        if (actual) {
+            item.setAttribute("aria-current", "step");
+            $("paso-actual").textContent = `Paso ${indice + 1} de ${pasos.length} · ${item.textContent}`;
+        } else item.removeAttribute("aria-current");
         item.classList.toggle("completo", anterior && !actual);
         if (actual) anterior = false;
     });
