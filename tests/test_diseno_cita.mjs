@@ -60,3 +60,20 @@ test("el texto del botón cambia con el brillo del color del negocio", () => {
     assert.equal(contexto._textoSobre("#736d70"), "#ffffff");
     assert.equal(contexto._textoSobre("#7a7578"), "#000000");
 });
+
+test("B04: Mi cita usa la referencia del profesional, incluso tras un cambio de nombre", () => {
+    const { correr } = interfaz();
+    correr(`_negocio = {prestadores: [
+        {id: 1, nombre: "Luis", dias: [0]}, {id: 2, nombre: "Luis", dias: [1]}
+    ]};
+    let _cita = {prestador: "Luis", prestador_id: 2};
+    _sel.prestador = 1;`);
+    assert.deepEqual([...correr('_diasQueTrabaja("tira-dias")')], [0]);
+    assert.deepEqual([...correr('_diasQueTrabaja("rep-tira-dias")')], [1]);
+    correr('_cita.prestador = "Nombre anterior"');
+    assert.deepEqual([...correr('_diasQueTrabaja("rep-tira-dias")')], [1]);
+    correr('_cita = {prestador: "Luis"}');
+    assert.equal(correr('_diasQueTrabaja("rep-tira-dias")'), null);
+    correr('_cita.prestador_id = 3');
+    assert.equal(correr('_diasQueTrabaja("rep-tira-dias")'), null);
+});

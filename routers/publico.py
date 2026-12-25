@@ -139,7 +139,7 @@ def _bloquear_limite_cliente(cursor, id_negocio: int, telefono: str) -> str:
 
 
 def _respuesta_cita(cita: dict, token: str) -> dict:
-    """Lo que ve el cliente (sin su teléfono ni ids internos)."""
+    """La referencia del profesional es la misma del catálogo público."""
     return {
         "token": token,
         "estado": cita['estado'],
@@ -147,6 +147,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
         "slug": cita['slug'],
         "whatsapp_negocio": cita['whatsapp'],
         "prestador": cita['prestador'],
+        "prestador_id": cita["prestador_id"],
         "servicio": cita['servicio'],
         "precio": float(cita['precio']),
         "extras": cita.get("extras", []),

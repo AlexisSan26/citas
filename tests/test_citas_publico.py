@@ -717,3 +717,16 @@ def test_causas_reserva_estables_y_visibles_desde_el_navegador(client, negocio, 
         assert r.headers["X-Codigo-Reserva"] == codigo
         assert "x-codigo-reserva" in r.headers["access-control-expose-headers"].lower()
         assert "retry-after" in r.headers["access-control-expose-headers"].lower()
+
+
+def test_cita_distingue_profesionales_homonimos_con_referencia_publica(client, negocio, fecha_futura, sql):
+    sql("UPDATE prestadores SET nombre='Luis' WHERE id=%s", (negocio["mario"],))
+    catalogo = client.get(f"/publico/{negocio['slug']}").json()["prestadores"]
+    assert len([p for p in catalogo if p["nombre"] == "Luis"]) == 2
+    reserva = _agendar(client, negocio, fecha_futura, "10:00", prestador=negocio["mario"]).json()
+    ruta = f"/cita/{reserva['token']}"
+    ficha = client.get(ruta).json()
+    movida = client.post(ruta + "/reprogramar", json={"fecha": fecha_futura, "hora": "12:00"}).json()
+    for datos in (reserva, ficha, movida):
+        assert datos["prestador_id"] == negocio["mario"]
+        assert not {"cliente_telefono", "negocio_id", "id", "servicio_id"} & datos.keys()

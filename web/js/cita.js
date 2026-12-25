@@ -457,8 +457,9 @@ function renovarCotizacionPublica() {
 // Días de la semana (0 = lunes) que trabaja quien se eligió; null si no se sabe y no se apaga ninguno.
 function _diasQueTrabaja(idTira) {
     const lista = (_negocio && _negocio.prestadores) || [];
-    const p = idTira === "tira-dias" ? lista.find(x => x.id === _sel.prestador)
-                                     : lista.find(x => _cita && x.nombre === _cita.prestador);   // «Mi cita»
+    const id = idTira === "tira-dias" ? _sel.prestador : _cita?.prestador_id;
+    if (id == null) return null;   // Sin referencia, la API resolverá la disponibilidad.
+    const p = lista.find(x => x.id === id);
     return p && p.dias && p.dias.length ? p.dias : null;
 }
 
