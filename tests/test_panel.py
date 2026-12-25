@@ -742,3 +742,28 @@ def test_renovar_enlace_solo_dueno_de_cita_vigente(client, negocio, dueno, fecha
     assert client.get(f"/cita/{nuevo}").status_code == 200
     assert client.post(f"/cita/{nuevo}/cancelar").status_code == 200
     assert client.post(ruta, headers=dueno["headers"]).status_code == 409
+
+
+def test_nombres_contratados_en_reserva_publica_y_manual(client, negocio, dueno, fecha_futura, sql):
+    h = dueno["headers"]
+    token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    manual = client.post("/panel/citas", headers=h, json={
+        "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+        "hora": "12:00", "cliente_nombre": "Otra persona", "cliente_telefono": "2281112244"})
+    assert manual.status_code == 200
+    sql("UPDATE servicios SET nombre='Estilo', precio=220, duracion_min=60 WHERE id=%s", (negocio["corte"],))
+    sql("UPDATE prestadores SET nombre='Leo' WHERE id=%s", (negocio["luis"],))
+    mover = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "11:00"})
+    assert mover.status_code == 200
+    ficha = client.get(f"/cita/{token}").json()
+    agenda = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()
+    avisos = client.get(f"/panel/recordatorios?fecha={fecha_futura}", headers=h).json()
+    assert len(agenda) == len(avisos) == 2
+    for cita in [ficha, *agenda, *avisos]:
+        assert (cita["servicio"], cita["prestador"], cita["precio"]) == ("Corte", "Luis", 150)
+    assert agenda[0]["hora_fin"] == "11:30"
+
+    # Una cita previa a 018 carece de evidencia del nombre original.
+    sql("UPDATE citas SET servicio_nombre=NULL, prestador_nombre=NULL WHERE token=%s", (token,))
+    anterior = client.get(f"/cita/{token}").json()
+    assert (anterior["servicio"], anterior["prestador"]) == ("Estilo", "Leo")

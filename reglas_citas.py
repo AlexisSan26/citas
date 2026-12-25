@@ -36,7 +36,7 @@ def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id
                          bloquear: bool = False) -> dict:
     # EXISTS conserva una sola fila si el prestador tiene asignadas la variante y su raíz.
     sql = """
-        SELECT s.id, s.padre_id, s.precio, s.duracion_min
+        SELECT s.id, s.padre_id, s.precio, s.duracion_min, s.nombre AS servicio_nombre, p.nombre AS prestador_nombre
         FROM prestadores p
         JOIN servicios s ON s.id = %s AND s.negocio_id = p.negocio_id
         WHERE p.id = %s
@@ -122,7 +122,7 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
     duracion_total = duracion_base + sum(int(e["duracion_min"]) for e in extras)
     if duracion_total > 960:
         raise HTTPException(status_code=422, detail="La duración total supera el máximo permitido")
-    return {
+    paquete = {
         "servicio_id": int(servicio["id"]),
         "raiz_id": raiz_id,
         "precio_base": f"{precio_base:.2f}",
@@ -133,6 +133,10 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
                     "precio": f"{Decimal(str(e['precio'])):.2f}",
                     "duracion_min": int(e["duracion_min"])} for e in extras],
     }
+    if bloquear:
+        paquete["servicio_nombre"] = servicio["servicio_nombre"]
+        paquete["prestador_nombre"] = servicio["prestador_nombre"]
+    return paquete
 
 
 def paquete_con_cotizacion(cursor, negocio_id: int, prestador_id: int, servicio_id: int | None,

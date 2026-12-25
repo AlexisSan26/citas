@@ -61,7 +61,8 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
         SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre,
                c.fecha, c.hora_inicio, c.hora_fin, c.estado,
                n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
-               p.nombre AS prestador, s.nombre AS servicio, COALESCE(c.precio, s.precio) AS precio
+               COALESCE(c.prestador_nombre, p.nombre) AS prestador,
+               COALESCE(c.servicio_nombre, s.nombre) AS servicio, COALESCE(c.precio, s.precio) AS precio
         FROM citas c
         JOIN negocios n ON n.id = c.negocio_id
         JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
@@ -403,10 +404,12 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         token = secrets.token_hex(16)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio,
+                               servicio_nombre, prestador_nombre)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (negocio['id'], datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio, fin, token, paquete["precio_total"]))
+              datos.cliente_telefono, datos.fecha, inicio, fin, token, paquete["precio_total"],
+              paquete["servicio_nombre"], paquete["prestador_nombre"]))
         id_cita = cursor.lastrowid
         for extra in paquete["extras"]:
             cursor.execute("""

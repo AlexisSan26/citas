@@ -126,6 +126,8 @@ CREATE TABLE citas (
   prestador_id         INT UNSIGNED NOT NULL,
   servicio_id          INT UNSIGNED NOT NULL,
   precio DECIMAL(10,2) NOT NULL,
+  servicio_nombre      VARCHAR(80) NULL,
+  prestador_nombre     VARCHAR(80) NULL,
   cliente_nombre       VARCHAR(80) NOT NULL,
   cliente_telefono     VARCHAR(15) NOT NULL,
   fecha                DATE NOT NULL,

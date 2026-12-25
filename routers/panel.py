@@ -155,7 +155,8 @@ def _fila_cita(c: dict) -> dict:
 SQL_CITAS = """
     SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado, c.cliente_nombre, c.cliente_telefono,
            c.prestador_id, c.servicio_id, c.recordatorio_enviado, c.token,
-           p.nombre AS prestador, s.nombre AS servicio, COALESCE(c.precio, s.precio) AS precio
+           COALESCE(c.prestador_nombre, p.nombre) AS prestador,
+           COALESCE(c.servicio_nombre, s.nombre) AS servicio, COALESCE(c.precio, s.precio) AS precio
     FROM citas c
     JOIN prestadores p ON p.id = c.prestador_id AND p.negocio_id = c.negocio_id
     JOIN servicios s ON s.id = c.servicio_id AND s.negocio_id = c.negocio_id
@@ -350,11 +351,12 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
         inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
-                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               cliente_telefono, fecha, hora_inicio, hora_fin, token, precio,
+                               servicio_nombre, prestador_nombre)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
               datos.cliente_telefono, datos.fecha, inicio, fin, secrets.token_hex(16),
-              paquete["precio_total"]))
+              paquete["precio_total"], paquete["servicio_nombre"], paquete["prestador_nombre"]))
         id_cita = cursor.lastrowid
         for extra in paquete["extras"]:
             cursor.execute("""
