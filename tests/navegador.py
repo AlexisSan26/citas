@@ -22,6 +22,18 @@ PERSONA = {"id": 4, "nombre": "Sofía", "activo": True, "servicio_ids": [1], "di
 COTIZACION = "cotizacion-sintetica"
 
 
+def csp_informe(pagina):
+    # Solo en el laboratorio. Los informes nunca salen del navegador de prueba.
+    panel = pagina == "panel.html"
+    google = " https://accounts.google.com" if panel else ""
+    atributos = "'unsafe-inline'" if pagina in ("panel.html", "cita.html") else "'none'"
+    return (f"default-src 'self'; script-src 'self'{google}; connect-src 'self' http://{API}{google}; "
+            f"style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com{google}; "
+            f"style-src-attr {atributos}; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
+            f"img-src 'self' http://{API} blob: data:; frame-src 'self'{google}; "
+            "object-src 'none'; base-uri 'self'; report-uri /__csp")
+
+
 def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx = browser.new_context(viewport=viewport, is_mobile=tactil, has_touch=tactil,
                               service_workers="block", reduced_motion="reduce", locale="es-MX",
@@ -38,12 +50,20 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
               "servicio": dict(RAIZ), "sesion_expirada": False, "guardado_falla": False, "peticiones_yo": 0}
     escrituras = []
 
+    infracciones = []
+
     def atender(route):
         r = route.request
         u = urlsplit(r.url)
         if u.netloc == "localhost:5500":
+            if u.path == "/__csp":
+                infracciones.append(r.post_data_json["csp-report"]["effective-directive"])
+                return route.fulfill(status=204)
             archivo = (WEB / u.path.lstrip("/")).resolve()
             if archivo.is_file() and archivo.is_relative_to(WEB):
+                if archivo.suffix == ".html":
+                    return route.fulfill(path=archivo, headers={"Content-Security-Policy-Report-Only":
+                                                               csp_informe(archivo.name)})
                 return route.fulfill(path=archivo)
             return route.abort()
         if r.url == BOOTSTRAP_URL:
@@ -166,6 +186,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     # Este JWT de prueba solo activa la interfaz; todas las respuestas de la API son simuladas.
     page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
     page.goto(SITIO + "/panel.html")
+    assert page.evaluate("typeof Coloris === 'function' && typeof QRCode === 'function'")
     page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
     expect(page.locator("#agenda-lista")).to_contain_text("Ana")
     expect(page.locator("#agenda-servicio-libre")).to_have_value("2")
@@ -400,6 +421,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert salida.value.headers["authorization"] == "Bearer admin-de-prueba"
     assert page.evaluate("localStorage.getItem('citas_admin_token')") is None
     assert not errores, errores
+    assert not infracciones, infracciones
+    # Control positivo: Chromium debe informar de un script inline sin impedirlo.
+    with page.expect_request(SITIO + "/__csp"):
+        page.add_script_tag(content="window.controlCsp = true")
+    assert page.evaluate("window.controlCsp") is True
     ctx.close()
 
 

@@ -360,3 +360,18 @@ def test_imagenes_publicas_restringen_host_y_endpoint_propio():
     assert 'urlImagenNegocio(negocio.logo_url, api)' in social
     assert 'urlImagenNegocio(negocio.portada_url, api)' in social
     assert '"og:image": imagen ||' in social
+
+
+def test_panel_recursos_fijos_locales_verificados():
+    from hashlib import sha256
+
+    web = Path(__file__).resolve().parents[1] / "web"
+    html = (web / "panel.html").read_text(encoding="utf8")
+    assert re.findall(r'<script src="(https?://[^"]+)"', html) == ["https://accounts.google.com/gsi/client"]
+    for archivo, huella in {
+        "coloris-0.25.0/coloris.min.js": "383e42d95fb797b54588e056103bfd93d63fa4005e0104164fd487c93b5676af",
+        "coloris-0.25.0/coloris.min.css": "b5e003381340500620df07a09b982abbfe1a848f9ca7efc4f3b3d91f89b9d83d",
+        "qrcodejs-1.0.0/qrcode.min.js": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36",
+    }.items():
+        assert f'"vendor/{archivo}"' in html
+        assert sha256((web / "vendor" / archivo).read_bytes()).hexdigest() == huella
