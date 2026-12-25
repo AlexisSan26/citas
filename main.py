@@ -7,6 +7,7 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.routing import Match
 from mysql.connector.errors import PoolError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -154,9 +155,15 @@ async def registrar_peticion(request: Request, call_next):
         return respuesta
     finally:
         ruta = getattr(request.scope.get("route"), "path", None) or "sin_ruta"
+        if estado == 429 and ruta == "sin_ruta":
+            # SlowAPI puede rechazar antes del enrutamiento. Nunca usar la URL real.
+            for candidata in app.routes:
+                if candidata.matches(request.scope)[0] == Match.FULL:
+                    ruta = getattr(candidata, "path", None) or "sin_ruta"
+                    break
         logging.getLogger("api").info(
-            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f",
-            request_id, ruta, estado, (perf_counter() - inicio) * 1000,
+            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f metodo=%s",
+            request_id, ruta, estado, (perf_counter() - inicio) * 1000, request.method,
         )
 
 

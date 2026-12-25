@@ -287,6 +287,19 @@ cambio operativo en Aiven.
 
 ## Rate limiting y abuso de API
 
+Para medir los rechazos, filtrar los registros del logger `api` por `estado=429`
+y contar por `metodo` y `ruta` durante el intervalo elegido. Dividir entre el
+total de respuestas de la misma operación para conocer la proporción. Se usa la
+plantilla de FastAPI incluso si SlowAPI rechaza antes del enrutamiento. Evitar
+agrupar por IP, URL, token o nombre de negocio.
+
+En acceso directo iniciar Uvicorn con `--no-proxy-headers`. Si existe un proxy,
+confirmar las IP o redes de los saltos administrados y que el proxy sanee
+`X-Forwarded-For`. Configurar solo esas direcciones con `--proxy-headers` y
+`FORWARDED_ALLOW_IPS` separadas por comas. Evitar `*`. Probar desde dos
+orígenes que las cuotas se separan y que un encabezado del cliente no las
+altera. La suite simula ambas rutas de entrada. No se verificó la cadena real.
+
 SlowAPI aplica un límite general de 300/minuto por IP y límites específicos:
 login/Google 10/minuto; cambio de contraseña 5/minuto; registro Google
 5/día; ficha pública 60/minuto; imágenes/iconos 120/minuto; cotizaciones

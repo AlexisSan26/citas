@@ -19,3 +19,37 @@ def test_registro_usa_ruta_declarada_y_no_registra_datos_de_peticion(client, cap
     assert f"request_id={id_peticion} ruta=/cita/{{token}} estado=422 duracion_ms=" in mensajes[0]
     assert "ruta=sin_ruta estado=404" in mensajes[1]
     assert all("dato-privado" not in msg and "identificador-externo" not in msg for msg in mensajes)
+
+
+def test_429_antes_del_enrutamiento_se_puede_contar_por_operacion(client, monkeypatch, caplog):
+    from auth import limiter
+
+    monkeypatch.setattr(limiter, "enabled", True)
+    limiter.reset()
+    try:
+        with caplog.at_level(logging.INFO, logger="api"):
+            for _ in range(300):
+                assert client.get("/").status_code == 200
+            assert client.get("/?extra=privado").status_code == 429
+        rechazos = [r.getMessage() for r in caplog.records if r.name == "api" and "estado=429" in r.getMessage()]
+        assert len(rechazos) == 1
+        assert "ruta=/ estado=429" in rechazos[0] and "metodo=GET" in rechazos[0]
+        assert "privado" not in rechazos[0]
+    finally:
+        limiter.reset()
+
+
+def test_ip_asgi_solo_acepta_reenvio_desde_proxy_de_confianza(_test_schema_listo):
+    from auth import _ip_cliente
+    from starlette.requests import Request
+    from starlette.responses import PlainTextResponse
+    from starlette.testclient import TestClient
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    async def origen(scope, receive, send):
+        await PlainTextResponse(_ip_cliente(Request(scope)))(scope, receive, send)
+
+    app = ProxyHeadersMiddleware(origen, trusted_hosts=["192.0.2.1"])
+    headers = {"X-Forwarded-For": "192.0.2.99, 192.0.2.5", "CF-Connecting-IP": "192.0.2.99"}
+    for origen_ip, esperado in [("192.0.2.1", "192.0.2.5"), ("192.0.2.2", "192.0.2.2")]:
+        assert TestClient(app, client=(origen_ip, 9000)).get("/", headers=headers).text == esperado
