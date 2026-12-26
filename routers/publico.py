@@ -163,6 +163,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
         "fecha": cita['fecha'].isoformat(),
         "hora_inicio": hhmm(cita['hora_inicio']),
         "hora_fin": hhmm(cita['hora_fin']),
+        "duracion_min": duracion_cita(cita),
     }
 
 

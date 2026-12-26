@@ -192,3 +192,27 @@ def test_m24_renombrar_sin_cambiar_importes(client, negocio, dueno, sql, fecha_f
     assert "Nuevo" in nueva["servicio"] + nueva["prestador"]
     datos["cotizacion_token"] = nueva["cotizacion_token"]
     assert client.post(ruta, headers=h, json=datos).status_code == 200
+
+
+@pytest.mark.parametrize("minutos", [45, 90, 120])
+def test_b04_duracion_historica_con_extra_hasta_medianoche(client, negocio, fecha_futura, sql, monkeypatch, minutos):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-pruebas-de-cotizacion-distinta-del-jwt")
+    n = negocio
+    sql("UPDATE horarios SET hora_fin='24:00:00' WHERE prestador_id=%s", (n["luis"],))
+    extra = sql("INSERT INTO servicio_extras (negocio_id, servicio_id, nombre, precio, duracion_min) "
+                "VALUES (%s,%s,'Extra',10,%s)", (n["id"], n["corte"], minutos - 30))
+    base = f"/publico/{n['slug']}"
+    seleccion = dict(prestador_id=n["luis"], servicio_id=n["corte"], extras_ids=[extra])
+    token = client.post(base + "/cotizar", json=seleccion).json()["cotizacion_token"]
+    datos = dict(datos_cita(n, fecha_futura), cotizacion_token=token)
+    cita = client.post(base + "/agendar", json=datos).json()
+    assert cita["duracion_min"] == minutos
+    sql("UPDATE servicio_extras SET duracion_min=5 WHERE id=%s", (extra,))
+    ruta = "/cita/" + cita["token"]
+    assert client.get(ruta).json()["duracion_min"] == minutos
+    hora, minuto = divmod(1440 - minutos, 60)
+    if minuto == 15:  # la cuadrícula de 30 minutos parte de la apertura
+        sql("UPDATE horarios SET hora_inicio='09:15:00' WHERE prestador_id=%s", (n["luis"],))
+    mover = dict(fecha=fecha_futura, hora=f"{hora:02}:{minuto:02}", version_esperada=cita["version"])
+    movida = client.post(ruta + "/reprogramar", json=mover).json()
+    assert movida["duracion_min"] == minutos and movida["hora_fin"] == "24:00"

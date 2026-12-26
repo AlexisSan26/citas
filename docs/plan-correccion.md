@@ -24,7 +24,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | M02 | Corregido | Dos pantallas de cliente y panel y dos editores de semana compiten en test_m02_dos_pantallas. La versión se verifica dentro de la transacción. |
 | 3 | A11 | Corregido | Migración 020. Corte posterior al commit, aislamiento, caducidad y segunda pulsación sin repetir el alta en test_bloque3.py y test_reservas_catalogo.mjs. |
 | 3 | M24 | Corregido | Renombrar servicio raíz, variante o profesional con precio y duración idénticos invalida la cotización en ambos canales. Pruebas en test_bloque3.py. |
-| 3 | B04 | Pendiente | — |
+| 3 | B04 | Corregido | Prueba de 45, 90 y 120 minutos con extras, cambio del catálogo y fin a medianoche en test_bloque3.py. |
 | 4 | A15 | Pendiente | — |
 | 4 | A10 | Pendiente | — |
 | 4 | M14 | Pendiente | — |
@@ -86,3 +86,9 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 ## Seguimiento de A12
 
 Corregida la regresión de vistas sociales y manifest en Workers. Ambas Functions usan `redirect: "manual"` y rechazan respuestas sin `ok`. Pruebas de integración en workerd mediante Miniflare, con logo, iconos y respuestas 301, 302, 307, 308, 404 y 503. Los fetch del navegador permanecen intactos.
+
+## Antes de integrar el bloque 3
+
+Con respaldo y la versión 018 verificada, aplicar en orden `019_movimientos_cita.sql` y `020_intentos_reserva.sql` desde `db/migraciones/`. Verificar cada paso con `python esquema.py --base "$DB_NAME" --esperada 019` y después con `--esperada 020`. Estas pruebas se hicieron en MySQL desechable. No se verificó el destino real. Las pantallas abiertas antes de la actualización deben recargarse para enviar la versión de la cita y del horario.
+
+Para probar, abrir la misma cita en el panel y en el enlace privado. Moverla en una pantalla y comprobar que la segunda pide recargar. Verificar que retirar el servicio pide confirmación y conserva la cita. Bloquear el número y comprobar que solo el dueño puede moverla. En el panel, probar ayer, hoy y mañana y consultar las fechas anteriores en `movimientos_cita`.
