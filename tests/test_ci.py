@@ -47,7 +47,10 @@ def test_m21_dependencias_transitivas_con_hashes_y_auditoria():
         for linea in texto.splitlines():
             if not linea.strip() or linea.startswith("#"):
                 continue
-            paquete, *hashes = linea.split()
+            paquete, separador, resto = linea.partition("--hash=")
+            assert separador
+            paquete = paquete.strip()
+            hashes = (separador + resto).split()
             assert "==" in paquete and hashes
             assert all(re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", h) for h in hashes)
             paquetes[paquete.split("==")[0]] = paquete
@@ -77,3 +80,21 @@ def test_m21_excepciones_por_version_con_caducidad():
         revisar(informe, excepciones, date(2030, 1, 2))
     informe["dependencies"][0]["vulns"][0]["fix_versions"] = ["2"]
     assert revisar(informe, excepciones, hoy) == [clave]
+
+
+def test_m21_colorama_solo_en_windows():
+    import sys
+    from importlib.metadata import version
+    from packaging.requirements import Requirement
+
+    raiz = Path(__file__).parents[1]
+    lineas = (raiz / "requirements-dev.txt").read_text().splitlines()
+    [linea] = [s for s in lineas if s.startswith("colorama==")]
+    paquete = Requirement(linea.split("\\")[0].strip())
+    assert str(paquete.marker) == 'sys_platform == "win32"'
+    assert paquete.marker.evaluate({"sys_platform": "win32"})
+    assert not paquete.marker.evaluate({"sys_platform": "linux"})
+    if sys.platform == "win32":
+        import colorama
+        assert version("colorama") in paquete.specifier
+        assert colorama.__version__ == version("colorama")

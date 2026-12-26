@@ -87,7 +87,7 @@ python -m pytest tests/navegador_api.py -q
 
 ## Dependencias y avisos
 
-Los archivos `.in` declaran las dependencias directas. Los dos `.txt` incluyen las transitivas y sus hashes para Python 3.12 en Linux. Regenerar en un entorno aislado con pip-tools 7.7.0 y revisar el diff de ambos archivos, también en las propuestas de Dependabot.
+Los archivos `.in` declaran las dependencias directas. Los dos `.txt` incluyen las transitivas y sus hashes para Python 3.12. El archivo de desarrollo incluye Colorama 0.4.6 con el marcador `sys_platform == "win32"` que requiere pytest en Windows. CI comprueba la instalación con hashes y `pip check` en Linux y Windows. Regenerar en un entorno aislado con pip-tools 7.7.0 y revisar el diff de ambos archivos, también en las propuestas de Dependabot.
 
 ```bash
 for grupo in requirements requirements-dev; do
@@ -97,6 +97,8 @@ python -m pip install --require-hashes -r requirements-dev.txt
 python -m pip check
 python -m scripts.auditar_dependencias
 ```
+
+pip-compile filtra según el sistema donde se ejecuta. Si al regenerar en Linux se omite Colorama, conservar su entrada condicionada con los hashes de PyPI verificados y validar ambos sistemas en CI.
 
 La suite verifica que el conjunto de desarrollo incluya producción con versiones idénticas. El último paso de CI ejecuta pip-audit también cada semana. Una excepción aprobada en `docs/excepciones-dependencias.json` usa la clave `paquete==versión identificador` con los campos `motivo` y `vence` (fecha ISO, UTC). Caduca al comenzar esa fecha o cuando aparece una versión corregida. Las dependencias omitidas o una auditoría incompleta bloquean el resultado.
 

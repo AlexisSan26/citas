@@ -1,5 +1,6 @@
 -r requirements.in
 pytest==9.2.0
+colorama==0.4.6 ; sys_platform == "win32"
 httpx==0.28.1
 
 playwright==1.62.0

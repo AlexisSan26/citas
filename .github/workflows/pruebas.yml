@@ -11,6 +11,20 @@ permissions:
   contents: read
 
 jobs:
+  instalacion-windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m venv .venv
+      - run: ./.venv/Scripts/python.exe -m pip install --require-hashes -r requirements-dev.txt
+      - run: ./.venv/Scripts/python.exe -m pip check
+      - run: ./.venv/Scripts/python.exe -m pytest tests/test_ci.py -q
+
   pruebas:
     runs-on: ubuntu-latest
     services:
