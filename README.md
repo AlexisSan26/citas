@@ -76,7 +76,9 @@ La [guía de pruebas](tests/README.md) cubre MySQL 8.4 local desechable, Node y 
 
 **Backend (Render, servicio `agenda-ya-api`):** crea un Web Service apuntando a este repo, con el comando de arranque `uvicorn main:app --host 0.0.0.0 --port $PORT` (usa el que tengas configurado en Render) y las variables de la tabla anterior en la sección Environment. El plan Free puede suspender la instancia tras un periodo sin tráfico. Si se utiliza un monitor externo para mantenerla activa, su configuración vive fuera de este repositorio y debe revisarse en el panel del proveedor.
 
-**Frontend (Cloudflare Pages)**. Agrega `agenda.sancodex.com` y `citas.sancodex.com` como dominios personalizados del mismo proyecto con salida `web` y sin comando de build. En Render configura `ALLOWED_ORIGINS=https://agenda.sancodex.com,https://citas.sancodex.com`. En el cliente OAuth de Google autoriza el origen JavaScript `https://agenda.sancodex.com`. La URL de la API se define en `web/js/api.js`, `web/js/cita.js`, `web/js/admin.js`, `functions/[slug].js` y `functions/[slug]/manifest.webmanifest.js`.
+**Frontend (Cloudflare Pages)**. Agrega `agenda.sancodex.com` y `citas.sancodex.com` como dominios personalizados del mismo proyecto con salida `web` y sin comando de build. En Render configura `ALLOWED_ORIGINS=https://agenda.sancodex.com,https://citas.sancodex.com`. En el cliente OAuth de Google autoriza el origen JavaScript `https://agenda.sancodex.com`. La URL de la API se resuelve en `functions/_entorno.js` tanto para Pages Functions como para el navegador mediante `/entorno.js`. El servidor estático de desarrollo usa `web/entorno.js` solo en local.
+
+Para una vista previa aislada, configura en Pages Preview los orígenes HTTPS exactos `PREVIEW_ORIGIN` (frontend) y `API_URL` (API exclusiva con datos sintéticos), sin rutas ni diagonal final. Autoriza únicamente ese frontend en CORS del entorno de pruebas. Un origen desconocido o una configuración incompleta bloquea el acceso.
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 

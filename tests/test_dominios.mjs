@@ -108,3 +108,74 @@ test("el panel genera QR y WhatsApp públicos y el admin copia ambos enlaces e i
     assert.ok(copiado.includes(agenda + "/salon"));
     assert.ok(copiado.includes(citas + "/salon"));
 });
+
+test("A12: ningún host sin configurar consulta el backend real", async t => {
+    const llamadas = [];
+    t.mock.method(globalThis, "fetch", async url => { llamadas.push(url); return Response.error(); });
+    const origen = "https://ensayo.pages.dev";
+    for (const api of [undefined, "https://agenda-ya-api-epsh.onrender.com", "https://agenda-ya-api-epsh.onrender.com.",
+            "https://usuario@pruebas.example", "http://pruebas.example", "https://pruebas.example/otra"]) {
+        const ctx = entorno(origen + "/salon");
+        ctx.env.API_URL = api;
+        ctx.env.PREVIEW_ORIGIN = origen;
+        ctx.request.headers.set("User-Agent", "WhatsApp");
+        assert.equal((await negocio(ctx)).status, 403);
+        assert.equal((await manifiesto(ctx)).status, 403);
+    }
+    assert.deepEqual(llamadas, []);
+});
+
+test("A12: navegador, vista social e iconos usan la misma API sintética", async t => {
+    const { onRequest: configurar } = await import("../functions/entorno.js.js");
+    const origen = "https://ensayo.pages.dev", api = "https://sintetica.example";
+    const ctx = entorno(origen + "/salon");
+    ctx.env.PREVIEW_ORIGIN = origen;
+    ctx.env.API_URL = api;
+    const llamadas = [];
+    globalThis.HTMLRewriter = class { on() { return this; } transform(r) { return r; } };
+    t.after(() => { delete globalThis.HTMLRewriter; });
+    const pedir = async (url, opciones) => {
+        llamadas.push(url);
+        assert.equal(opciones.redirect, "error");
+        return Response.json({});
+    };
+    t.mock.method(globalThis, "fetch", pedir);
+    ctx.request.headers.set("User-Agent", "WhatsApp");
+    await negocio(ctx);
+    await manifiesto(ctx);
+    const respuesta = configurar(ctx);
+    assert.equal(respuesta.headers.get("Cache-Control"), "no-store");
+    const script = await respuesta.text();
+    const location = new URL(origen + "/salon");
+    const window = { location, addEventListener() {} };
+    const sandbox = vm.createContext({ location, window, URL, fetch: pedir, document: {addEventListener() {}} });
+    vm.runInContext(script, sandbox);
+    vm.runInContext(readFileSync("web/js/cita.js", "utf8"), sandbox);
+    await sandbox.apiPublica("/publico/salon");
+    assert.equal(new URL(sandbox.urlDeNegocio("salon")).origin, origen);
+    assert.deepEqual(llamadas, Array(3).fill(api + "/publico/salon"));
+    for (const archivo of ["api", "admin"]) {
+        const panel = vm.createContext({ location, window: { location, fetch: pedir, addEventListener() {} },
+            URL, fetch: pedir, document: { addEventListener() {} }, localStorage: { getItem: () => null } });
+        vm.runInContext(script, panel);
+        vm.runInContext(readFileSync("web/js/" + archivo + ".js", "utf8"), panel);
+        panel.fetch = panel.window.fetch;
+        await panel.api("/" + archivo);
+        assert.equal(llamadas.at(-1), api + "/" + archivo);
+        assert.equal(new URL((panel.enlaceClientes || panel.urlDeNegocio)("salon")).origin, origen);
+    }
+    assert.throws(() => vm.runInNewContext(script, { location: new URL(agenda) }));
+    assert.equal(configurar(entorno("https://otro.pages.dev/entorno.js")).status, 403);
+    for (const host of [agenda, citas]) {
+        const prod = await configurar(entorno(host + "/entorno.js")).text();
+        assert.equal(vm.runInNewContext(prod + "\nAPI_URL", { location: new URL(host) }),
+            "https://agenda-ya-api-epsh.onrender.com");
+    }
+    for (const pagina of ["cita", "panel", "admin", "cuenta/activar"]) {
+        const html = readFileSync("web/" + pagina + ".html", "utf8");
+        assert.match(html, /src="\/entorno\.js"[\s\S]*src="\/?js\/(api|admin|cita)\.js"/);
+    }
+    const local = readFileSync("web/entorno.js", "utf8") + "\nAPI_URL";
+    assert.equal(vm.runInNewContext(local, { location: new URL("http://localhost:5500") }), "http://127.0.0.1:8000");
+    assert.throws(() => vm.runInNewContext(local, { location: new URL("https://10.ejemplo.org") }));
+});

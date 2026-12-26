@@ -1,9 +1,11 @@
+import { apiDeEntorno, sinEntorno } from "../_entorno.js";
 import { RESERVADOS } from "../[slug].js";
 
-const API_URL = "https://agenda-ya-api-epsh.onrender.com";
 
 export async function onRequest({ request, params, env }) {
     const url = new URL(request.url);
+    const api = apiDeEntorno(url.origin, env);
+    if (!api) return sinEntorno();
     const slug = String(params.slug).toLowerCase();
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || RESERVADOS.includes(slug)) {
         return new Response("No encontrado", { status: 404 });
@@ -16,10 +18,9 @@ export async function onRequest({ request, params, env }) {
         return Response.json({ ...await base.json(), id: `/${slug}`, start_url: `/${slug}` },
             { headers: { "Content-Type": "application/manifest+json" } });
     };
-    const api = env.API_URL || API_URL;
     let negocio;
     try {
-        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000) });
+        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "error" });
         if (!r.ok) return generico();
         negocio = await r.json();
     } catch (e) {

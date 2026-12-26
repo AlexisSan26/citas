@@ -285,8 +285,7 @@ function reintentarPanel() {
 // En local o por la red local no se toca: ahí no existe la Function de Cloudflare.
 function ponerNegocioEnDireccion(slug) {
     const h = window.location.hostname;
-    const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
-    if (local) return;
+    if (h !== "agenda.sancodex.com") return;
     const ruta = slug ? `/${encodeURIComponent(slug)}` : "/negocio";
     if (window.location.pathname !== ruta) history.replaceState(null, "", ruta + window.location.search + window.location.hash);
 }

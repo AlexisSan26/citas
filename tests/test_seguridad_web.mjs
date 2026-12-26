@@ -53,7 +53,7 @@ test("el JWT queda restringido a rutas privadas del origen exacto", async () => 
     const peticiones = [];
     const window = { location: new URL("http://localhost:5500/panel.html"),
         fetch: async (url, opciones) => { peticiones.push(opciones); return { status: 200 }; } };
-    vm.runInNewContext(script("api"), { window, URL, Headers, localStorage: { getItem: () => "sesion" } });
+    vm.runInNewContext(script("api"), { window, URL, Headers, API_URL: "http://127.0.0.1:8000", localStorage: { getItem: () => "sesion" } });
     const base = "http://127.0.0.1:8000";
     for (const ruta of ["/yo", "/yo/password", "/panel/agenda"]) {
         await window.fetch(base + ruta);

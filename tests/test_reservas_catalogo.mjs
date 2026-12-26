@@ -19,7 +19,7 @@ function interfaz(nombres) {
     };
     const listeners = {};
     const contexto = vm.createContext({
-        URLSearchParams, Element: class {},
+        URLSearchParams, API_URL: "http://127.0.0.1:8000", Element: class {},
         window: { location: { hostname: "localhost" }, addEventListener() {} },
         document: { getElementById: elemento, querySelectorAll: () => [],
             addEventListener: (tipo, fn) => { listeners[tipo] = fn; } },

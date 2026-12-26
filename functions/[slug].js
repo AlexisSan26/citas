@@ -1,3 +1,4 @@
+import { apiDeEntorno, sinEntorno } from "./_entorno.js";
 import { protegerRespuestaHtml } from "./_security-headers.js";
 import { onRequest as login, servirPanel } from "./negocio/[[slug]].js";
 
@@ -9,7 +10,6 @@ export const RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", 
 
 // Vista previa al compartir el enlace: WhatsApp y las redes leen el HTML sin ejecutar JavaScript,
 // así que a ellos se les entrega la página ya con el nombre y el logo del negocio.
-const API_URL = "https://agenda-ya-api-epsh.onrender.com";
 const LECTORES_DE_ENLACES = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|slackbot|discordbot|linkedinbot/i;
 
 function esc(texto) {
@@ -36,7 +36,7 @@ async function conVistaPrevia(respuesta, api, slug, origen) {
     let negocio;
     try {
         // Si el servidor está dormido no se espera de más: sale el enlace sin vista previa.
-        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000) });
+        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "error" });
         if (!r.ok) return respuesta;   // negocio que no existe, desactivado o vencido
         negocio = await r.json();
     } catch (e) {
@@ -65,6 +65,8 @@ export async function onRequest(context) {
     const { request, env, params } = context;
     const slug = String(params.slug || "").toLowerCase();
     const url = new URL(request.url);
+    const api = apiDeEntorno(url.origin, env);
+    if (!api) return sinEntorno();
 
     const agenda = "https://agenda.sancodex.com";
     const citas = "https://citas.sancodex.com";
@@ -104,6 +106,6 @@ export async function onRequest(context) {
     if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) {
         return protegerRespuestaHtml(respuesta);
     }
-    respuesta = await conVistaPrevia(respuesta, env.API_URL || API_URL, slug, url.origin);
+    respuesta = await conVistaPrevia(respuesta, api, slug, url.origin);
     return protegerRespuestaHtml(respuesta);
 }

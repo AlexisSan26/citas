@@ -1,22 +1,17 @@
-const API_URL = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
-    ? "http://127.0.0.1:8000"
-    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
-        ? `http://${window.location.hostname}:8000`
-        : "https://agenda-ya-api-epsh.onrender.com";
-
 const TOKEN_KEY = "citas_token";
 
 // Dirección pública de un negocio: /elfilo en producción, cita.html?n=elfilo al probar en local o por la red local.
 function urlDeNegocio(slug) {
     const h = window.location.hostname;
-    const local = h === "127.0.0.1" || h === "localhost" || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    const local = !["agenda.sancodex.com", "citas.sancodex.com"].includes(h);
     return local
         ? new URL(`cita.html?n=${encodeURIComponent(slug)}`, window.location.href).href
         : `https://citas.sancodex.com/${encodeURIComponent(slug)}`;
 }
 
 // Solo las rutas privadas del panel reciben el JWT. Un 401 anterior no debe cerrar una sesión nueva.
-const originalFetch = window.fetch;
+const fetchNativo = window.fetch;
+const originalFetch = (url, opciones) => fetchNativo.call(window, url, { ...opciones, redirect: "error" });
 window.fetch = async (url, options = {}) => {
     const destino = typeof url === "string" ? new URL(url, window.location.href) : null;
     const privada = destino && destino.origin === API_URL && !destino.username && !destino.password

@@ -1,8 +1,10 @@
+import { apiDeEntorno, sinEntorno } from "../_entorno.js";
 import { protegerRespuestaHtml } from "../_security-headers.js";
 
 // Solo el login. No dejar que el fallback de Pages sirva el inicio en rutas retiradas.
 export function onRequest(context) {
     const url = new URL(context.request.url);
+    if (!apiDeEntorno(url.origin, context.env)) return sinEntorno();
     if (!/^\/negocio\/?$/.test(url.pathname)) return new Response("No encontrado", { status: 404 });
     if (url.hostname === "citas.sancodex.com" || url.pathname.endsWith("/")) {
         const origen = url.hostname === "citas.sancodex.com" ? "https://agenda.sancodex.com" : url.origin;

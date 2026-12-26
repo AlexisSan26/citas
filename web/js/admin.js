@@ -1,13 +1,7 @@
 // Superadmin: lista de negocios, alta, activar/desactivar, vencimiento y contraseña del dueño.
-const API_URL = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
-    ? "http://127.0.0.1:8000"
-    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname)
-        ? `http://${window.location.hostname}:8000`
-        : "https://agenda-ya-api-epsh.onrender.com";
-
 function enlaceClientes(slug) {
     const direccion = encodeURIComponent(slug.trim().toLowerCase());
-    return API_URL.startsWith("http://")
+    return window.location.hostname !== "agenda.sancodex.com"
         ? `${window.location.origin}/cita.html?n=${direccion}`
         : `https://citas.sancodex.com/${direccion}`;
 }
@@ -69,7 +63,7 @@ function cerrarModal(id) {
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
-    const opciones = { method: metodo, headers: {} };
+    const opciones = { redirect: "error", method: metodo, headers: {} };
     const token = localStorage.getItem(TOKEN_KEY);
     if (token && ruta !== "/login") opciones.headers["Authorization"] = `Bearer ${token}`;
     if (cuerpo !== null) {
@@ -230,7 +224,7 @@ async function guardarAlta(evento) {
 }
 
 function mostrarInvitacion(negocio, invitacion) {
-    const local = API_URL.startsWith("http://");
+    const local = window.location.hostname !== "agenda.sancodex.com";
     const origen = local ? window.location.origin : "https://agenda.sancodex.com";
     const panel = local ? "panel.html" : encodeURIComponent(negocio.slug.trim().toLowerCase());
     $("listo-texto").value = `${negocio.nombre.trim()}\nCorreo de acceso: ${negocio.email.trim().toLowerCase()}\n\n`
