@@ -14,7 +14,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 2 | M19 | Corregido | Inventario generado de 001–018 y guías de instalación y actualización desde 014, verificadas en test_esquema.py. |
 | 2 | M20 | Corregido | Instalación verificada con usuario restringido, destino explícito, cero negocios y cero usuarios. Demo separada. Ver test_esquema.py. |
 | 2 | M21 | Corregido | Instalación con hashes en Linux y Windows. Colorama condicionado a win32. CI, Dependabot y caducidad probados en test_ci.py. |
-| 2 | B08 | Evaluado, pendiente de parche | Aplicabilidad revisada el 26/12/2026. Logo, portada e iconos probados sin ImageMath. El aviso CVE-2026-137940 sigue abierto. |
+| 2 | B08 | Evaluado, pendiente de parche | Aplicabilidad revisada el 26/12/2026. Logo, portada e iconos probados sin ImageMath. CVE-2026-137940 con excepción autorizada hasta el 09/01/2027 UTC o hasta que se informe una corrección. |
 | 2 | A12 | Corregido | API común de Pages y navegador. test_dominios.mjs comprueba el bloqueo y las solicitudes a una API sintética. |
 | 2 | M29 | Corregido | Arranque fuera de desarrollo con clave ausente, corta, compartida o independiente y reserva sin extras en test_arranque_produccion.py. |
 | 3 | M03 | Pendiente | — |
@@ -79,6 +79,6 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 - Confirmar con el responsable si el proxy de entrada permite replicar los topes de A13. El límite de la API es 65 536 bytes, salvo PUT de logo y portada, con 1 114 112 bytes por formulario y 1 048 576 por archivo. No se ha cambiado infraestructura.
 - M18. En el bloque 9 confirmar las reglas de protección de main y que los proveedores exijan Pruebas en verde para el SHA exacto antes de desplegar. Un workflow por sí solo no activa esa política.
 - A16. Antes de integrar, conciliar la huella 018 en la base de destino y conservar el registro JSON por entorno. No se consultó Aiven ni se atribuyeron fechas de ejecución a migraciones históricas.
-- B08. Revisar la publicación del parche y la decisión sobre la promoción con el responsable en el bloque 9 si el aviso persiste. La auditoría de CI falla mientras siga detectado y sin excepción aprobada.
+- B08. Revisar la publicación del parche y la decisión sobre la promoción con el responsable en el bloque 9 si el aviso persiste. Retirar la excepción al instalar el parche. La auditoría sigue activa y la excepción vence el 09/01/2027 UTC.
 - A12. Autorizar y configurar el origen del preview y su API aislada en Pages. Verificar con datos sintéticos y revisar CORS antes de habilitarlo.
 - M29. Antes de integrar, confirmar que el entorno de destino tiene una clave de cotización independiente y válida, sin copiar ni compartir valores.

@@ -1,1 +1,6 @@
-{}
+{
+  "pillow==13.0.0 CVE-2026-137940": {
+    "motivo": "Agenda Ya no usa ImageMath y aún no hay una versión corregida publicada en PyPI.",
+    "vence": "2027-01-09"
+  }
+}
