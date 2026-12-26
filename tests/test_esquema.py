@@ -42,3 +42,24 @@ def test_m19_guias_comparten_inventario_vigente():
     for guia in ("README.md", "docs/base-de-datos.md", "docs/preparacion-produccion.md"):
         texto = (RAIZ / guia).read_text()
         assert "migraciones.md)" in texto and f"{VERSION:03}" in texto
+
+
+def test_m20_instalacion_no_cambia_base_ni_inserta_demos():
+    import re
+    from esquema import DB
+    sql = (DB / "fase1_citas.sql").read_text()
+    assert not re.search(r"(?im)^\s*INSERT\b", sql)
+    assert "INSERT INTO negocios" in (DB / "demo.sql").read_text()
+    for archivo in [DB / "fase1_citas.sql", *(DB / "migraciones").glob("*.sql")]:
+        assert not re.search(r"(?im)^\s*(USE\b|CREATE DATABASE)", archivo.read_text()), archivo
+
+
+def test_m20_rechaza_destino_distinto_o_no_vacio(app):
+    from database import conectar_bd
+    from db.instalar import validar_destino
+
+    with conectar_bd() as conexion:
+        with pytest.raises(RuntimeError, match="destino"):
+            validar_destino(conexion, "otra_base")
+        with pytest.raises(RuntimeError, match="vacía"):
+            validar_destino(conexion, conexion.database)

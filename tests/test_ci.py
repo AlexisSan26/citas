@@ -8,13 +8,13 @@ def test_ci_sin_excepciones_para_main():
     assert "  push:" in flujo and "  workflow_dispatch:" in flujo
     tarea = flujo.split("  pruebas:", 1)[1]
     assert "if:" not in tarea and "continue-on-error:" not in tarea
-    for paso in ("db/fase1_citas.sql", "db/migraciones/*.sql", "TEST_SOURCE_SCHEMA=citas",
+    for paso in ("GRANT ALL ON agendaci.*", "python -m db.instalar --base agendaci", "TEST_SOURCE_SCHEMA=agendaci",
                  "TEST_DB_SSL_CA=", "ALTER INSTANCE RELOAD TLS", "pytest tests/ -q",
                  "tests/navegador.py", "tests/navegador_api.py", "node --test tests/*.mjs"):
         assert paso in tarea
-    assert tarea.index("db/migraciones/*.sql") < tarea.index("TEST_SOURCE_SCHEMA=citas")
+    assert tarea.index("python -m db.instalar") < tarea.index("TEST_SOURCE_SCHEMA=agendaci")
     assert tarea.index("TEST_DB_SSL_CA=") < tarea.index("pytest tests/ -q")
-    assert tarea.index("TEST_SOURCE_SCHEMA=citas") < tarea.rindex("pytest tests/ -q")
+    assert tarea.index("TEST_SOURCE_SCHEMA=agendaci") < tarea.rindex("pytest tests/ -q")
 
 
 def test_b06_pytest_actualizado_solo_en_desarrollo():

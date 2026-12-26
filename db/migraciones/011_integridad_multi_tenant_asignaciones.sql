@@ -16,7 +16,6 @@
 -- Se copia el tenant desde el prestador después de la prevalidación y se agrega
 -- una FK compuesta hacia ambos padres. Así MySQL impide relaciones cruzadas incluso
 -- si una futura ruta o proceso escribe directamente en la tabla.
-USE citas;
 
 ALTER TABLE prestador_servicios
   ADD COLUMN negocio_id INT UNSIGNED NULL AFTER prestador_id;

@@ -1,5 +1,4 @@
 -- Migración 004: números bloqueados por negocio (los maneja el dueño desde su panel)
-USE citas;
 
 CREATE TABLE telefonos_bloqueados (
   id          INT UNSIGNED NOT NULL AUTO_INCREMENT,

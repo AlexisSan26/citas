@@ -31,7 +31,6 @@
 --
 -- MySQL 8.0.16+ aplica CHECK constraints.
 
-USE citas;
 
 ALTER TABLE servicios
   ADD CONSTRAINT ck_servicios_precio CHECK (precio BETWEEN 0 AND 99999),

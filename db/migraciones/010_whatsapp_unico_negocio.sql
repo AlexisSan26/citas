@@ -21,7 +21,6 @@
 --
 -- MySQL permite múltiples NULL en un índice UNIQUE.
 
-USE citas;
 
 ALTER TABLE negocios
   ADD UNIQUE KEY uq_negocios_whatsapp (whatsapp);

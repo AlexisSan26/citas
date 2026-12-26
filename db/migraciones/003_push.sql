@@ -1,5 +1,4 @@
 -- Migración 003: avisos push al celular del dueño (una fila por dispositivo suscrito)
-USE citas;
 
 CREATE TABLE push_suscripciones (
   id          INT UNSIGNED NOT NULL AUTO_INCREMENT,

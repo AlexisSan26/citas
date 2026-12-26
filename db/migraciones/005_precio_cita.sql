@@ -1,5 +1,4 @@
 -- Migración 005: cada cita guarda el precio con el que se agendó
-USE citas;
 
 ALTER TABLE citas ADD COLUMN precio DECIMAL(8,2) NULL AFTER servicio_id;
 

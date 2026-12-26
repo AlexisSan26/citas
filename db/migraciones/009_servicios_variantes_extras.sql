@@ -1,6 +1,5 @@
 -- Migración 009: servicios con variantes, extras y desglose histórico por cita.
 -- Requiere migraciones 001-008 aplicadas. No elimina ni reescribe servicios existentes.
-USE citas;
 
 -- Una fila de servicios puede ser un servicio principal (padre_id NULL) o una variante
 -- (padre_id apunta al servicio principal). Los servicios actuales siguen siendo válidos.

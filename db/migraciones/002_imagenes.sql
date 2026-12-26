@@ -1,5 +1,4 @@
 -- Migración 002: logo y portada de cada negocio, guardados en la base
-USE citas;
 
 CREATE TABLE imagenes (
   negocio_id     INT UNSIGNED NOT NULL,

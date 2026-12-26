@@ -16,7 +16,6 @@
 -- Las claves foráneas compuestas complementan las FK actuales: garantizan en
 -- MySQL que el negocio de la cita coincida con el negocio del prestador y servicio.
 
-USE citas;
 
 ALTER TABLE prestadores
   ADD UNIQUE KEY uq_prestadores_negocio_id (negocio_id, id);

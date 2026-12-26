@@ -13,7 +13,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `main.py`, `auth.py`, `database.py`, `models.py`, `push.py` | Aplicación FastAPI |
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `disponibilidad.py`, `reglas_citas.py`, `cotizaciones.py` | Disponibilidad y reglas compartidas de reserva, catálogo y cotización |
-| `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
+| `db/fase1_citas.sql` | Esquema inicial sin datos. Demostración opcional en `db/demo.sql` |
 | `db/migraciones/` | [Inventario generado](docs/migraciones.md) de 001 a 018, en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions para el panel, las reservas, las invitaciones, la vista previa al compartir y el manifiesto de cada negocio |
