@@ -36,12 +36,15 @@ function htmlEstadoError(mensaje, lista) {
 let _focoAntesModal = null;
 let _versionModal = 0;
 
-// Una reapertura del mismo formulario también invalida la respuesta anterior.
-function contextoModalVigente() {
+// El resultado pertenece a la sesión. Solo la ventana original puede cerrarse u ofrecer un aviso.
+function capturarContextoModal() {
     const version = _versionModal;
     const sesion = sesionCachePanel;
     const token = sesion?.token;
-    return () => version === _versionModal && cachePanelVigente(sesion) && sesion.token === token;
+    return {
+        mismaSesion: () => cachePanelVigente(sesion) && sesion.token === token,
+        mismaVentana: () => version === _versionModal,
+    };
 }
 
 function abrirModal(id) {

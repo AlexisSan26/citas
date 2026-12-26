@@ -211,12 +211,13 @@ async function cargarHorasCita(horaSugerida = null) {
 }
 
 async function guardarCita() {
-    const vigente = contextoModalVigente();
+    const { mismaSesion, mismaVentana } = capturarContextoModal();
     const cita = _citaMover && { ..._citaMover };
     const msg = _campo("cit-msg");
     const fecha = _campo("cit-fecha").value;
     const hora = _campo("cit-hora").value;
     const nombre = _campo("cit-nombre").value.trim();
+    const cliente = cita?.cliente_nombre || nombre;
     if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
     if (!cita && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
@@ -233,19 +234,14 @@ async function guardarCita() {
                 cotizacion_token: _cotizacionCita,
             });
         }
-        if (!vigente()) return;
-        cerrarModal("modal-cita");
-        mostrarToast(cita ? "Cita movida" : "Cita agendada");
-        _campo("agenda-fecha").value = fecha;   // la agenda salta al día de la cita
-        cargarAgenda();
-        if (cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
-            ofrecerAvisoCliente("movida", cita, { fecha, hora });   // si cambió la hora, avisar al cliente
-        }
     } catch (e) {
-        if (!vigente()) return;
+        if (!mismaSesion()) return;
+        mostrarToast(`Error al guardar la cita de ${cliente}. ${e.message}`, true);
+        cargarAgenda();
+        if (!mismaVentana()) return;
         if (peticion === _horasCitaReq && !cita && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
             await cargarHorasCita();
-            if (!vigente()) return;
+            if (!mismaSesion() || !mismaVentana()) return;
             if (peticion + 1 === _horasCitaReq && _cotizacionCita) {
                 msg.textContent = `Total actualizado a ${_campo("cit-total").textContent}. ` +
                     (msg.textContent || "Vuelve a elegir la hora y confirma.");
@@ -254,5 +250,18 @@ async function guardarCita() {
             msg.textContent = e.message;
         }
         boton.disabled = false;
+        return;
+    }
+
+    if (!mismaSesion()) return;
+    mostrarToast(`${cita ? "Cita movida" : "Cita agendada"} · ${cliente}`);
+    const original = mismaVentana();
+    if (original) {
+        cerrarModal("modal-cita");
+        _campo("agenda-fecha").value = fecha;
+    }
+    cargarAgenda();
+    if (original && cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
+        ofrecerAvisoCliente("movida", cita, { fecha, hora });
     }
 }

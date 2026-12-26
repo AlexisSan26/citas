@@ -284,19 +284,22 @@ const MENSAJE_ESTADO = {
 };
 
 async function cambiarEstadoCita(id, estado) {
-    const vigente = contextoModalVigente();
+    const { mismaSesion, mismaVentana } = capturarContextoModal();
     const cita = _citasAgenda.find(c => c.id === id);   // para ofrecer avisar al cliente si se cancela
+    const cliente = cita?.cliente_nombre || `Cita #${id}`;
     if (estado === "no_llego" && !confirm(`¿Marcar a ${cita ? cita.cliente_nombre : "este cliente"} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
     try {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
-        if (!vigente()) return;
-        mostrarToast(MENSAJE_ESTADO[estado]);
-        if (estado === "cancelada" && cita) ofrecerAvisoCliente("cancelada", cita);
     } catch (e) {
-        if (!vigente()) return;
-        mostrarToast(e.message, true);
+        if (!mismaSesion()) return;
+        mostrarToast(`Error al actualizar la cita de ${cliente}. ${e.message}`, true);
+        cargarAgenda();
+        return;
     }
+    if (!mismaSesion()) return;
+    mostrarToast(`${MENSAJE_ESTADO[estado]} · ${cliente}`);
     cargarAgenda();
+    if (mismaVentana() && estado === "cancelada" && cita) ofrecerAvisoCliente("cancelada", cita);
 }
 
 function verMasCita(boton) {

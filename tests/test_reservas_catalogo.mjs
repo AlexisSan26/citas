@@ -24,7 +24,8 @@ function interfaz(nombres) {
         document: { getElementById: elemento, querySelectorAll: () => [],
             addEventListener: (tipo, fn) => { listeners[tipo] = fn; } },
         esc: s => String(s).replaceAll("<", "&lt;"), dinero: v => "$" + v,
-        contextoModalVigente: () => () => true, abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
+        capturarContextoModal: () => ({ mismaSesion: () => true, mismaVentana: () => true }),
+        abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
         _hora12Cita: h => h,
     });
     for (const nombre of nombres) {
@@ -261,6 +262,57 @@ test("A01: al guardar A, una respuesta tardía no cierra B ni prepara su aviso",
             assert.ok(abiertas.has("modal-cita"), cambio);
             assert.equal(elemento("avi-enlace").href, undefined);
             assert.equal(elemento("agenda-fecha").value, "");
+        }
+    }
+});
+
+test("A01: el resultado y el refresco dependen de la sesión, no de la ventana", async () => {
+    for (const accion of ["nueva", "mover", "cancelar"]) {
+        for (const falla of [false, true]) {
+            for (const cambiaSesion of [false, true]) {
+                const { contexto, elemento, correr } = interfaz(["auth", "agendar"]);
+                const espera = diferida();
+                const mensajes = [];
+                let recargas = 0;
+                Object.assign(contexto, {
+                    navigator: {}, setInterval() {},
+                    sesionCachePanel: { token: "uno" }, cachePanelVigente: s => s === contexto.sesionCachePanel,
+                    api: async () => {
+                        await espera.promesa;
+                        if (falla) throw new Error("Error de prueba");
+                    },
+                    ofrecerAvisoCliente: () => assert.fail("No debe ofrecer WhatsApp"),
+                    mostrarToast: (texto, error = false) => mensajes.push({ texto, error }),
+                });
+                correr(readFileSync("web/js/agenda.js", "utf8"));
+                contexto.cargarAgenda = () => recargas++;
+                correr('_citasAgenda = [{ id: 1, cliente_nombre: "Ana", hora_inicio: "09:00" }]');
+                if (accion === "mover") correr("_citaMover = _citasAgenda[0]");
+                elemento("cit-nombre").value = "Ana";
+                elemento("cit-hora").value = "11:00";
+                elemento("cit-fecha").value = "2030-02-03";
+                const pendiente = accion === "cancelar" ? contexto.cambiarEstadoCita(1, "cancelada")
+                    : contexto.guardarCita();
+                elemento("modal-cita").classList.add = () => {};
+                elemento("modal-cita").querySelector = () => null;
+                contexto.abrirModal("modal-cita");
+                elemento("cit-nombre").value = "Bea";
+                elemento("cit-msg").textContent = "Formulario de Bea";
+                elemento("agenda-fecha").value = "2030-02-06";
+                if (cambiaSesion) contexto.sesionCachePanel = { token: "dos" };
+                espera.resolver();
+                await pendiente;
+                assert.equal(recargas, cambiaSesion ? 0 : 1, accion);
+                assert.equal(mensajes.length, cambiaSesion ? 0 : 1);
+                if (!cambiaSesion) {
+                    assert.equal(mensajes[0].error, falla);
+                    assert.match(mensajes[0].texto, /Ana/);
+                    assert.doesNotMatch(mensajes[0].texto, /Bea/);
+                    assert.match(mensajes[0].texto, falla ? /Error de prueba/ : /agendada|movida|cancelada/);
+                }
+                assert.equal(elemento("cit-msg").textContent, "Formulario de Bea");
+                assert.equal(elemento("agenda-fecha").value, "2030-02-06");
+            }
         }
     }
 });
