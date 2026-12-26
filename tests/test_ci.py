@@ -25,7 +25,7 @@ def test_b06_pytest_actualizado_solo_en_desarrollo():
     desarrollo = (raiz / "requirements-dev.txt").read_text(encoding="utf8").splitlines()
     instalada = version("pytest")
     assert Version(instalada) >= Version("9.0.3")
-    assert f"pytest=={instalada}" in desarrollo
+    assert f"pytest=={instalada}" in [linea.split(" ")[0] for linea in desarrollo]
     assert "pytest" not in (raiz / "requirements.txt").read_text(encoding="utf8")
 
 
@@ -35,3 +35,45 @@ def test_m18_mysql_objetivo_tls_y_suite_completa():
     assert "--ssl-mode=VERIFY_IDENTITY" in flujo
     assert flujo.count("python -m pytest tests/ -q") == 2
     assert "SELECT VERSION()" in flujo
+
+
+def test_m21_dependencias_transitivas_con_hashes_y_auditoria():
+    import re
+    raiz = Path(__file__).parents[1]
+    grupos = []
+    for nombre in ("requirements", "requirements-dev"):
+        texto = (raiz / (nombre + ".txt")).read_text().replace("\\\n", " ")
+        paquetes = {}
+        for linea in texto.splitlines():
+            if not linea.strip() or linea.startswith("#"):
+                continue
+            paquete, *hashes = linea.split()
+            assert "==" in paquete and hashes
+            assert all(re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", h) for h in hashes)
+            paquetes[paquete.split("==")[0]] = paquete
+        for dep in (raiz / (nombre + ".in")).read_text().splitlines():
+            if dep and not dep.startswith("-r"):
+                assert re.sub(r"\[.*?\]", "", dep).lower() in paquetes.values()
+        grupos.append(paquetes)
+    assert grupos[0].items() <= grupos[1].items()
+    assert {"starlette", "cryptography", "anyio"} <= grupos[0].keys()
+    tarea = (raiz / ".github/workflows/pruebas.yml").read_text()
+    assert "pip install --require-hashes" in tarea and "python -m scripts.auditar_dependencias" in tarea
+
+
+def test_m21_excepciones_por_version_con_caducidad():
+    from datetime import date
+    import pytest
+    from scripts.auditar_dependencias import revisar
+
+    informe = {"dependencies": [{"name": "ejemplo", "version": "1", "vulns": [
+        {"id": "AVISO", "fix_versions": []}]}]}
+    clave = "ejemplo==1 AVISO"
+    excepciones = {clave: {"motivo": "Solo prueba", "vence": "2030-01-02"}}
+    hoy = date(2030, 1, 1)
+    assert revisar(informe, {}, hoy) == [clave]
+    assert not revisar(informe, excepciones, hoy)
+    with pytest.raises(ValueError):
+        revisar(informe, excepciones, date(2030, 1, 2))
+    informe["dependencies"][0]["vulns"][0]["fix_versions"] = ["2"]
+    assert revisar(informe, excepciones, hoy) == [clave]

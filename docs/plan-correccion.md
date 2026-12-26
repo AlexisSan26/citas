@@ -13,7 +13,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 2 | A16 | Corregido | Arranque de solo lectura y evidencia JSON por entorno en esquema.py. Probado rechazo de 014 y aceptación de 018 con TLS. |
 | 2 | M19 | Corregido | Inventario generado de 001–018 y guías de instalación y actualización desde 014, verificadas en test_esquema.py. |
 | 2 | M20 | Corregido | Instalación verificada con usuario restringido, destino explícito, cero negocios y cero usuarios. Demo separada. Ver test_esquema.py. |
-| 2 | M21 | Pendiente | — |
+| 2 | M21 | Corregido | 40 paquetes de producción y 70 de desarrollo instalados con hashes en entorno limpio. CI, Dependabot y caducidad probados en test_ci.py. |
 | 2 | B08 | Pendiente | — |
 | 2 | A12 | Pendiente | — |
 | 2 | M29 | Pendiente | — |

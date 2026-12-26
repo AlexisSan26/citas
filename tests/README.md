@@ -3,7 +3,7 @@
 ## API y MySQL
 
 Usa MySQL 8.4 local y una cuenta con permiso para crear y borrar esquemas de pruebas.
-Instala las dependencias con `python -m pip install -r requirements-dev.txt`.
+Instala las dependencias con `python -m pip install --require-hashes -r requirements-dev.txt`.
 Puedes configurar la conexión local en `.env` o con variables de entorno.
 
 ```dotenv
@@ -63,7 +63,6 @@ Instala Playwright y Chromium y guarda una copia local de la misma hoja de
 Bootstrap que carga el panel.
 
 ```bash
-python -m pip install playwright
 python -m playwright install chromium
 curl -fsS https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css -o /tmp/agenda-bootstrap.min.css
 python tests/navegador.py --bootstrap-css /tmp/agenda-bootstrap.min.css
@@ -85,3 +84,20 @@ bloquea conexiones externas. Si guardaste Bootstrap en otra ruta, define
 ```bash
 python -m pytest tests/navegador_api.py -q
 ```
+
+## Dependencias y avisos
+
+Los archivos `.in` declaran las dependencias directas. Los dos `.txt` incluyen las transitivas y sus hashes para Python 3.12 en Linux. Regenerar en un entorno aislado con pip-tools 7.7.0 y revisar el diff de ambos archivos, también en las propuestas de Dependabot.
+
+```bash
+for grupo in requirements requirements-dev; do
+  pip-compile --allow-unsafe --generate-hashes --strip-extras --no-annotate --no-header --no-emit-index-url --output-file "$grupo.txt" "$grupo.in"
+done
+python -m pip install --require-hashes -r requirements-dev.txt
+python -m pip check
+python -m scripts.auditar_dependencias
+```
+
+La suite verifica que el conjunto de desarrollo incluya producción con versiones idénticas. El último paso de CI ejecuta pip-audit también cada semana. Una excepción aprobada en `docs/excepciones-dependencias.json` usa la clave `paquete==versión identificador` con los campos `motivo` y `vence` (fecha ISO, UTC). Caduca al comenzar esa fecha o cuando aparece una versión corregida. Las dependencias omitidas o una auditoría incompleta bloquean el resultado.
+
+CI contrasta los hashes locales de Coloris y QRCode y las hojas versionadas de Bootstrap e iconos. Los servicios dinámicos de Google y las políticas de integridad del navegador se revisan por separado en M32.

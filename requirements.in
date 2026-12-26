@@ -1,0 +1,13 @@
+fastapi==0.136.0
+uvicorn==0.44.0
+pydantic==2.13.2
+mysql-connector-python==9.6.0
+python-dotenv==1.2.2
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+PyJWT==2.15.1
+python-multipart==0.0.31
+slowapi==0.1.9
+pywebpush==1.14.1
+pillow==13.0.0
+google-auth[requests]==2.47.0

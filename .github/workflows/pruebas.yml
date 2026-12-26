@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '15 12 * * 1'
 
 permissions:
   contents: read
@@ -36,7 +38,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+      - name: Instalar con hashes y verificar compatibilidad
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
+          python -m pip install --require-hashes -r requirements-dev.txt
+          python -m pip check
+          sha256sum -c web/vendor/SHA256SUMS
       - name: Validar sintaxis de JavaScript
         run: |
           for f in web/js/*.js web/sw.js functions/*.js functions/*/*.js; do node --check "$f"; done
@@ -81,11 +89,14 @@ jobs:
         run: python -m pytest tests/ -q
       - name: Preparar Chromium y recursos locales
         run: |
-          python -m pip install playwright==1.62.0
           python -m playwright install --with-deps chromium
           curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css -o /tmp/agenda-bootstrap.min.css
           echo "7f1d37f0d90b6385354c2ac10e2bb91563c46bd7a266ed351222ebcac8496c2a  /tmp/agenda-bootstrap.min.css" | sha256sum -c
+          curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css -o /tmp/agenda-icons.min.css
+          echo "f643d6fe7e679f9de3e16311600c5ef5cd6b098f7a3a8828fcc29255d2b33e62  /tmp/agenda-icons.min.css" | sha256sum -c
       - name: Recorridos de navegador con respuestas simuladas y API local
         run: |
           python tests/navegador.py --bootstrap-css /tmp/agenda-bootstrap.min.css
           python -m pytest tests/navegador_api.py -q
+      - name: Auditar dependencias de producción y pruebas
+        run: python -m scripts.auditar_dependencias

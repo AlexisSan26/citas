@@ -25,7 +25,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 1. Crea y activa un entorno virtual, e instala dependencias:
    ```
    python -m venv .venv
-   pip install -r requirements.txt
+   python -m pip install --require-hashes -r requirements.txt
    ```
 2. Para una instalación limpia o una actualización desde 014, sigue la [secuencia por entorno](docs/base-de-datos.md#instalación-y-actualización). Para pruebas usa el [esquema desechable](tests/README.md#api-y-mysql).
 3. Crea un archivo `.env` en la raíz con `ENV=development`, los datos de tu MySQL local (incluido `DB_PORT`) y los secretos locales de la tabla de abajo. Configura `COTIZACION_SECRET` para probar reservas con extras.

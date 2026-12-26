@@ -188,7 +188,7 @@ def test_pillow_con_correccion_de_metadatos_png():
     instalada = version("pillow")
     assert int(instalada.split(".")[0]) >= 13
     requisitos = (Path(__file__).parents[1] / "requirements.txt").read_text().lower().splitlines()
-    assert f"pillow=={instalada}" in requisitos
+    assert f"pillow=={instalada}" in [linea.split(" ")[0] for linea in requisitos]
 
 
 def test_a13_limite_antes_del_analisis_y_margen_multipart(client, dueno):
