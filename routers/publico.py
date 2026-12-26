@@ -549,6 +549,9 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         cita = _cita_por_token(cursor, token, bloquear=True)
         _validar_cita_modificable(cita)
         duracion = duracion_cita(cita)
+        if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
+            conexion.rollback()
+            return {**_respuesta_cita(cita, token), "sin_cambios": True}
         antes = (cita['fecha'], cita['hora_inicio'])  # para el aviso al dueño
 
         libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,

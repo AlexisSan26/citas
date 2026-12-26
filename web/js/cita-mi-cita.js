@@ -137,7 +137,7 @@ async function confirmarReprogramar() {
         _cita = await apiPublica(`/cita/${_token}/reprogramar`, "POST", { fecha: _rep.fecha, hora: _rep.hora });
         $("bloque-reprogramar").classList.add("oculto");
         _pintarMiCita();
-        _mensajeCita("Listo, cambiamos tu cita. Te esperamos.");
+        _mensajeCita(_cita.sin_cambios ? "Tu cita conserva la misma fecha y hora." : "Listo, cambiamos tu cita. Te esperamos.");
         window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
         error.textContent = e.message;

@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 parte de cad1359 y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 2 | B08 | Evaluado, pendiente de parche | Aplicabilidad revisada el 26/12/2026. Logo, portada e iconos probados sin ImageMath. CVE-2026-137940 con excepción autorizada hasta el 09/01/2027 UTC o hasta que se informe una corrección. |
 | 2 | A12 | Corregido | API común de Pages y navegador. test_dominios.mjs comprueba el bloqueo y las solicitudes a una API sintética. |
 | 2 | M29 | Corregido | Arranque fuera de desarrollo con clave ausente, corta, compartida o independiente y reserva sin extras en test_arranque_produccion.py. |
-| 3 | M03 | Pendiente | — |
+| 3 | M03 | Corregido | Prueba de fecha y hora idénticas en ambos canales en test_bloque3.py. |
 | 3 | M25 | Pendiente | — |
 | 3 | M26 | Pendiente | — |
 | 3 | M01 | Pendiente | — |

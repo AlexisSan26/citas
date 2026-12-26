@@ -224,9 +224,11 @@ async function guardarCita() {
     const peticion = _horasCitaReq;
     const boton = _campo("btn-guardar-cita");
     boton.disabled = true;
+    let sinCambios = false;
     try {
         if (cita) {
-            await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora });
+            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora });
+            sinCambios = resultado?.sin_cambios;
         } else {
             await api("/panel/citas", "POST", {
                 prestador_id: Number(_campo("cit-prestador").value), servicio_id: Number(_campo("cit-servicio").value),
@@ -254,14 +256,14 @@ async function guardarCita() {
     }
 
     if (!mismaSesion()) return;
-    mostrarToast(`${cita ? "Cita movida" : "Cita agendada"} · ${cliente}`);
+    mostrarToast(`${sinCambios ? "Cita sin cambios" : cita ? "Cita movida" : "Cita agendada"} · ${cliente}`);
     const original = mismaVentana();
     if (original) {
         cerrarModal("modal-cita");
         _campo("agenda-fecha").value = fecha;
     }
     cargarAgenda();
-    if (original && cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
+    if (original && !sinCambios && cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
         ofrecerAvisoCliente("movida", cita, { fecha, hora });
     }
 }

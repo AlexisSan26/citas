@@ -287,7 +287,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
             if cotizacion is not None:
                 raise HTTPException(status_code=422, detail="Una cita existente conserva su duración original")
             cursor.execute(
-                "SELECT prestador_id, servicio_id, estado, hora_inicio, hora_fin FROM citas "
+                "SELECT prestador_id, servicio_id, estado, fecha, hora_inicio, hora_fin FROM citas "
                 "WHERE id = %s AND negocio_id = %s",
                 (cita_id, user.id_negocio),
             )
@@ -402,7 +402,7 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        sql = ("SELECT prestador_id, servicio_id, estado, hora_inicio, hora_fin FROM citas "
+        sql = ("SELECT prestador_id, servicio_id, estado, fecha, hora_inicio, hora_fin FROM citas "
                "WHERE id = %s AND negocio_id = %s")
         cursor.execute(sql, (id_cita, user.id_negocio))
         cita = cursor.fetchone()
@@ -417,6 +417,9 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
         duracion = duracion_cita(cita)
+        if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
+            conexion.rollback()
+            return {"mensaje": "Cita sin cambios", "sin_cambios": True}
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                                           excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
