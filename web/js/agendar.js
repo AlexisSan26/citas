@@ -202,7 +202,10 @@ async function cargarHorasCita(horaSugerida = null) {
         const { horas } = await api(`/panel/horas_libres?${params}`);
         if (peticion !== _horasCitaReq) return;
         _cotizacionCita = cotizacion?.cotizacion_token ?? null;
-        if (cotizacion) _campo("cit-total").textContent = `${dinero(cotizacion.precio)} · ${cotizacion.duracion_min} min`;
+        if (cotizacion) {
+            const total = `${dinero(cotizacion.precio)} · ${cotizacion.duracion_min} min`;
+            _campo("cit-total").textContent = [total, cotizacion.servicio, cotizacion.prestador].filter(Boolean).join(" · ");
+        }
         _pintarHorasCita(horas);
         if (horaSugerida && horas.includes(horaSugerida)) elegirHoraCita(horaSugerida);
         else if (horaSugerida) _campo("cit-msg").textContent = "Ese horario ya no está libre. Elige otra hora.";

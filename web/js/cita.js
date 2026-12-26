@@ -150,9 +150,9 @@ function actualizarResumenReserva(paso) {
     const profesional = _negocio.prestadores?.find(p => p.id === _sel.prestador);
     const total = _sel.precioTotal;
     const duracion = _sel.duracionTotal;
-    const filas = [["Servicio", servicio.nombre]];
+    const filas = [["Servicio", _sel.servicioCotizado ?? servicio.nombre]];
     if (extras.length) filas.push(["Extras", extras.map(e => e.nombre).join(", ")]);
-    if (profesional) filas.push(["Profesional", profesional.nombre]);
+    if (profesional) filas.push(["Profesional", _sel.prestadorCotizado ?? profesional.nombre]);
     if (_sel.fecha) filas.push(["Fecha", fechaLarga(_sel.fecha)]);
     if (_sel.hora) filas.push(["Hora", hora12(_sel.hora)]);
     if (duracion != null) filas.push(["Duración", `${duracion} min`]);
@@ -355,6 +355,7 @@ function _limpiarCotizacionPublica() {
     ++_cotizacionReq;
     ++_horasReq;
     _sel.prestador = _sel.fecha = _sel.hora = null;
+    _sel.servicioCotizado = _sel.prestadorCotizado = null;
     _sel.extrasCotizados = null;
     _sel.cotizacionToken = _sel.precioTotal = _sel.duracionTotal = null;
     $("estado-cotizacion").textContent = "";
@@ -440,6 +441,8 @@ async function elegirPrestador(id, boton, renovar = false) {
         _sel.cotizacionToken = cotizacion.cotizacion_token;
         _sel.precioTotal = cotizacion.precio;
         _sel.duracionTotal = cotizacion.duracion_min;
+        _sel.servicioCotizado = cotizacion.servicio;
+        _sel.prestadorCotizado = cotizacion.prestador;
         _sel.extrasCotizados = cotizacion.extras;
     } catch (e) {
         if (peticion === _cotizacionReq) $("estado-cotizacion").textContent = e.message;

@@ -165,3 +165,30 @@ def test_a11_corte_tras_commit(client, negocio, fecha_futura, sql, crear_negocio
     sql("UPDATE intentos_reserva SET vence_utc=UTC_TIMESTAMP() WHERE negocio_id=%s", (negocio["id"],))
     assert client.post(consulta, json=intento).status_code == 410
     assert client.post(ruta + "/agendar", json=datos).status_code == 410
+
+
+@pytest.mark.parametrize("panel", [False, True])
+@pytest.mark.parametrize("cambio", ["profesional", "raiz", "variante"])
+def test_m24_renombrar_sin_cambiar_importes(client, negocio, dueno, sql, fecha_futura, monkeypatch, panel, cambio):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-de-pruebas-de-cotizacion-distinta-del-jwt")
+    n = negocio
+    variante = sql("INSERT INTO servicios (negocio_id,padre_id,nombre,precio,duracion_min) VALUES (%s,%s,'Largo',100,45)",
+                   (n["id"], n["corte"]))
+    base = "/panel" if panel else f"/publico/{n['slug']}"
+    h = dueno["headers"] if panel else {}
+    seleccion = dict(prestador_id=n["luis"], servicio_id=variante)
+    def cotizar():
+        return client.post(base + "/cotizar", headers=h, json=seleccion).json()
+    anterior = cotizar()
+    if cambio == "profesional":
+        sql("UPDATE prestadores SET nombre='Nuevo' WHERE id=%s", (n["luis"],))
+    else:
+        sql("UPDATE servicios SET nombre='Nuevo' WHERE id=%s", (variante if cambio == "variante" else n["corte"],))
+    datos = {**datos_cita(n, fecha_futura), **seleccion, "cotizacion_token": anterior["cotizacion_token"]}
+    ruta = base + ("/citas" if panel else "/agendar")
+    assert client.post(ruta, headers=h, json=datos).status_code == 409
+    nueva = cotizar()
+    assert nueva["precio"] == anterior["precio"] and nueva["duracion_min"] == anterior["duracion_min"]
+    assert "Nuevo" in nueva["servicio"] + nueva["prestador"]
+    datos["cotizacion_token"] = nueva["cotizacion_token"]
+    assert client.post(ruta, headers=h, json=datos).status_code == 200

@@ -23,7 +23,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | M01 | Corregido | Prueba de retiro de servicio, variante y asignación, nuevas reservas y baja del profesional en test_bloque3.py. |
 | 3 | M02 | Corregido | Dos pantallas de cliente y panel y dos editores de semana compiten en test_m02_dos_pantallas. La versión se verifica dentro de la transacción. |
 | 3 | A11 | Corregido | Migración 020. Corte posterior al commit, aislamiento, caducidad y segunda pulsación sin repetir el alta en test_bloque3.py y test_reservas_catalogo.mjs. |
-| 3 | M24 | Pendiente | — |
+| 3 | M24 | Corregido | Renombrar servicio raíz, variante o profesional con precio y duración idénticos invalida la cotización en ambos canales. Pruebas en test_bloque3.py. |
 | 3 | B04 | Pendiente | — |
 | 4 | A15 | Pendiente | — |
 | 4 | A10 | Pendiente | — |

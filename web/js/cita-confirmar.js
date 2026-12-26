@@ -25,7 +25,8 @@ function prepararDatos() {
     const extras = _sel.extrasCotizados ?? (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
-        servicio: servicio.nombre, extras, prestador: prestador.nombre, fecha: _sel.fecha,
+        servicio: _sel.servicioCotizado ?? servicio.nombre, extras,
+        prestador: _sel.prestadorCotizado ?? prestador.nombre, fecha: _sel.fecha,
         hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,
         duracion_min: _sel.duracionTotal ?? servicio.duracion_min,
     });

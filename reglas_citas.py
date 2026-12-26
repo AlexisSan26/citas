@@ -46,7 +46,8 @@ def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id
                          bloquear: bool = False) -> dict:
     # EXISTS conserva una sola fila si el prestador tiene asignadas la variante y su raíz.
     sql = """
-        SELECT s.id, s.padre_id, s.precio, s.duracion_min, s.nombre AS servicio_nombre, p.nombre AS prestador_nombre
+        SELECT s.id, s.padre_id, s.precio, s.duracion_min, s.nombre AS servicio_nombre, p.nombre AS prestador_nombre,
+               (SELECT sp.nombre FROM servicios sp WHERE sp.id=s.padre_id AND sp.negocio_id=s.negocio_id) AS raiz_nombre
         FROM prestadores p
         JOIN servicios s ON s.id = %s AND s.negocio_id = p.negocio_id
         WHERE p.id = %s
@@ -140,6 +141,9 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
     paquete = {
         "servicio_id": int(servicio["id"]),
         "raiz_id": raiz_id,
+        "raiz_nombre": servicio["raiz_nombre"],
+        "servicio_nombre": servicio["servicio_nombre"],
+        "prestador_nombre": servicio["prestador_nombre"],
         "precio_base": f"{precio_base:.2f}",
         "duracion_base": duracion_base,
         "precio_total": f"{precio_total:.2f}",
@@ -148,9 +152,6 @@ def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int
                     "precio": f"{Decimal(str(e['precio'])):.2f}",
                     "duracion_min": int(e["duracion_min"])} for e in extras],
     }
-    if bloquear:
-        paquete["servicio_nombre"] = servicio["servicio_nombre"]
-        paquete["prestador_nombre"] = servicio["prestador_nombre"]
     return paquete
 
 
@@ -158,7 +159,7 @@ def resumen_cotizacion(paquete: dict) -> dict:
     """La firma cubre la selección completa sin transportar las descripciones en la URL."""
     campos = ("servicio_id", "raiz_id", "precio_base", "duracion_base", "precio_total", "duracion_min")
     resumen = {campo: paquete[campo] for campo in campos}
-    catalogo = json.dumps({**resumen, "extras": paquete["extras"]}, ensure_ascii=False,
+    catalogo = json.dumps(paquete, ensure_ascii=False,
                           sort_keys=True, separators=(",", ":")).encode("utf-8")
     resumen["version_catalogo"] = hashlib.sha256(catalogo).hexdigest()
     resumen["extras_ids"] = [extra["id"] for extra in paquete["extras"]]
@@ -189,5 +190,5 @@ def paquete_con_cotizacion(cursor, negocio_id: int, prestador_id: int, servicio_
         campos = ("precio_base", "duracion_base", "precio_total", "duracion_min", "extras")
         vigente = {campo: paquete[campo] for campo in campos}
     if any(valor != cotizacion.get(campo) for campo, valor in vigente.items()):
-        raise HTTPException(status_code=409, detail="El precio o la duración cambió. Vuelve a cotizar.")
+        raise HTTPException(status_code=409, detail="El nombre, el precio o la duración cambió. Vuelve a cotizar.")
     return paquete

@@ -330,7 +330,9 @@ def cotizar_servicio(request: Request, slug: str, datos: CotizarServicio):
             token = crear_cotizacion(payload)
         except CotizacionInvalida:
             raise HTTPException(status_code=503, detail="Las cotizaciones seguras no están configuradas")
+        servicio = " · ".join(filter(None, (paquete["raiz_nombre"], paquete["servicio_nombre"])))
         return {"cotizacion_token": token, "precio": float(paquete["precio_total"]),
+                "servicio": servicio, "prestador": paquete["prestador_nombre"],
                 "duracion_min": paquete["duracion_min"], "extras": paquete["extras"]}
     finally:
         cerrar_recursos(cursor, conexion)
