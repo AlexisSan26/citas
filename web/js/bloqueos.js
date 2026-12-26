@@ -7,7 +7,7 @@ function limpiarBloqueosPanel() {
     ++_bloqueosReq;
     _bloqueos = [];
     document.getElementById("bloq-motivo").value = "";
-    for (const id of ["bloq-prestador", "bloq-resumen", "bloq-aviso", "bloqueos-lista"]) {
+    for (const id of ["bloq-prestador", "bloq-resumen", "bloq-aviso", "bloqueos-lista", "hor-aviso"]) {
         document.getElementById(id).textContent = "";
     }
 }
@@ -165,12 +165,12 @@ async function crearBloqueo() {
     }
 }
 
-function _mostrarConflictos(citas) {
-    const aviso = document.getElementById("bloq-aviso");
+function _mostrarConflictos(citas, avisoId = "bloq-aviso", motivo = "dentro de ese tiempo") {
+    const aviso = document.getElementById(avisoId);
     if (!citas.length) { aviso.innerHTML = ""; return; }
     aviso.innerHTML = `
         <div class="alert alert-warning">
-            <strong><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} dentro de ese tiempo.</strong>
+            <strong><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> ${citas.length === 1 ? "Hay 1 cita agendada" : `Hay ${citas.length} citas agendadas`} ${motivo}.</strong>
             No se cancelaron. Avisa al cliente o cancélalas en la Agenda:
             <ul class="mb-0 mt-2">${citas.map(c => `
                 <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${_hora12Cita(c.hora_inicio)} ·

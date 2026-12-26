@@ -74,7 +74,10 @@ async function cargarHorarios() {
         sel.value = _horEditando;
         return;
     }
-    if (id !== _horEditando) _horGuardado = _horServidor = null;
+    if (id !== _horEditando) {
+        _horGuardado = _horServidor = null;
+        document.getElementById("hor-aviso").innerHTML = "";
+    }
     _horEditando = id;
     const sesion = sesionCachePanel;
     const peticion = ++_horReq;
@@ -313,6 +316,7 @@ async function guardarHorarios() {
         mostrarToast("Horario guardado. Las citas ya agendadas no cambian");
         mostrarAfectadas(r.citas_en_conflicto,
             "Quedaron fuera del horario nuevo y no se cancelaron. Toca «Ver» para moverlas o cancelarlas.");
+        _mostrarConflictos(r.citas_en_conflicto, "hor-aviso", "fuera del horario nuevo");
     } catch (e) {
         if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
