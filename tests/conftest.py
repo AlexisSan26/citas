@@ -31,7 +31,7 @@ os.environ.update(
     DB_PORT=os.getenv("TEST_DB_PORT", "3306"),
     DB_USER=os.getenv("TEST_DB_USER", "root"),
     DB_PASSWORD=os.getenv("TEST_DB_PASSWORD", ""),
-    DB_SSL_CA="", ENV="development", DB_POOL_SIZE="8",
+    DB_SSL_CA=os.getenv("TEST_DB_SSL_CA", ""), ENV="development", DB_POOL_SIZE="8",
     SECRET_KEY="clave-solo-para-tests-no-usar-en-produccion",
     ALLOWED_ORIGINS="", VAPID_PUBLIC_KEY="", VAPID_PRIVATE_KEY="",
     VAPID_SUBJECT="", URL_PUBLICA="", COTIZACION_SECRET="", TELEFONOS_BLOQUEADOS="",

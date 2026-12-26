@@ -27,3 +27,11 @@ def test_b06_pytest_actualizado_solo_en_desarrollo():
     assert Version(instalada) >= Version("9.0.3")
     assert f"pytest=={instalada}" in desarrollo
     assert "pytest" not in (raiz / "requirements.txt").read_text(encoding="utf8")
+
+
+def test_m18_mysql_objetivo_tls_y_suite_completa():
+    flujo = (Path(__file__).parents[1] / ".github/workflows/pruebas.yml").read_text()
+    assert "image: mysql:8.4\n" in flujo
+    assert "--ssl-mode=VERIFY_IDENTITY" in flujo
+    assert flujo.count("python -m pytest tests/ -q") == 2
+    assert "SELECT VERSION()" in flujo

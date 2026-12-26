@@ -2,7 +2,7 @@
 
 ## API y MySQL
 
-Usa MySQL 8 local y una cuenta con permiso para crear y borrar esquemas de pruebas.
+Usa MySQL 8.4 local y una cuenta con permiso para crear y borrar esquemas de pruebas.
 Instala las dependencias con `python -m pip install -r requirements-dev.txt`.
 Puedes configurar la conexión local en `.env` o con variables de entorno.
 
@@ -43,7 +43,7 @@ node --test tests/*.mjs
 
 ## Arranque en modo producción con TLS
 
-Usa un MySQL 8 local configurado con TLS. El certificado de servidor debe estar
+Usa un MySQL 8.4 local configurado con TLS. El certificado de servidor debe estar
 firmado por una CA de prueba y su nombre o IP debe coincidir con `TEST_DB_HOST`.
 Con las variables locales de arriba y la ruta de esa CA, ejecuta:
 

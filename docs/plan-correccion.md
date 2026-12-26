@@ -9,7 +9,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 1 | A02 | Corregido | Vigencia, bloqueo de altas y cambios, consulta, descarga diaria y cancelación en `test_panel.py` y `navegador_api.py` (360 y 1440 px). |
 | 1 | A13 | Corregido en la API | Rechazo 413 por cabecera y por bytes en ASGI, antes del análisis. Pruebas de fragmentos e imágenes en `test_imagenes.py`. |
 | 1 | B12 | Corregido | Margen de título, texto y botones a 320, 360, 390 y 1440 px con texto al 100, 150 y 200 % en `navegador.py`. |
-| 2 | M18 | Pendiente | — |
+| 2 | M18 | Corregido | CI con MySQL 8.4, TLS verificado, fixture y migraciones. Prueba en test_ci.py. |
 | 2 | A16 | Pendiente | — |
 | 2 | M19 | Pendiente | — |
 | 2 | M20 | Pendiente | — |
@@ -77,3 +77,4 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 ## Verificación externa para el bloque 9
 
 - Confirmar con el responsable si el proxy de entrada permite replicar los topes de A13. El límite de la API es 65 536 bytes, salvo PUT de logo y portada, con 1 114 112 bytes por formulario y 1 048 576 por archivo. No se ha cambiado infraestructura.
+- M18. En el bloque 9 confirmar las reglas de protección de main y que los proveedores exijan Pruebas en verde para el SHA exacto antes de desplegar. Un workflow por sí solo no activa esa política.
