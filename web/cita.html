@@ -53,6 +53,10 @@
             <h2 tabindex="-1">Reserva tu cita</h2>
             <button type="button" id="btn-mis-citas" class="boton secundario boton-mis-citas oculto" data-accion="mis-citas"><i class="bi bi-calendar-check" aria-hidden="true"></i> Mis citas</button>
         </div>
+        <div id="aviso-intento" class="caja oculto">
+            <p id="mensaje-intento" class="error" role="alert"></p>
+            <button type="button" id="btn-recuperar" class="boton secundario" data-accion="recuperar-reserva">Reintentar reserva</button>
+        </div>
         <div class="avance-reserva">
             <ol class="reserva-progreso" aria-label="Pasos de la reserva">
                 <li data-paso-reserva="servicio" aria-current="step"><span>Servicio</span></li>

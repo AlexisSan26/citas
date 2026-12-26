@@ -301,9 +301,20 @@ async function iniciarPagina() {
     }
     if (!slug) { mostrarError("El enlace está incompleto. Pídele al negocio su enlace para agendar."); return; }
     _slug = slug;
+    return cargarAgendaPublica(slug);
+}
+
+async function cargarAgendaPublica(slug) {
+    $("btn-recuperar").disabled = true;
+    const pendiente = typeof _pendiente === "function" && _pendiente();
     try {
         _negocio = await apiPublica(`/publico/${slug}`);
     } catch (e) {
+        if (pendiente && !e.status) {
+            _avisoIntento(_avisoPendiente, true);
+            mostrarVista("vista-agendar", false);
+            return;
+        }
         if (e.status === 404 && _leerCitas(slug).length) {
             document.querySelector('#vista-mis-citas [data-accion="volver-agendar"]').classList.add("oculto");
             return abrirMisCitas();
@@ -312,16 +323,14 @@ async function iniciarPagina() {
             ? "No encontramos este negocio. Revisa el enlace o pídele uno nuevo."
             : e.message, e.message !== "Negocio no encontrado");
         return;
+    } finally {
+        $("btn-recuperar").disabled = false;
     }
     aplicarApariencia(_negocio);
-    if (typeof _pendiente === "function" && _pendiente()) {
-        try { await recuperarReserva(_pendiente()); }
-        catch { mostrarError(_avisoPendiente, true); }
-        return;
-    }
     _pintarServicios();
     mostrarVista("vista-agendar", false);
     actualizarBotonMisCitas();
+    if (pendiente) await _tramitarReserva(pendiente);
     sincronizarMisCitas(); // depura vencidas al cargar, sin esperar a que el cliente abra la lista
 }
 

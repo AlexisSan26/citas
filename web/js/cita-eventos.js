@@ -4,6 +4,7 @@ const ACCIONES_CITA = {
     "reintentar": () => window.location.reload(),
     "mis-citas": () => abrirMisCitas(),
     "confirmar": () => confirmar(),
+    "recuperar-reserva": () => _negocio ? confirmar() : cargarAgendaPublica(_slug),
     "volver-agendar": () => volverAAgendar(),
     "copiar-enlace": () => copiarMiEnlace(),
     "agendar-otra": () => agendarOtra(),

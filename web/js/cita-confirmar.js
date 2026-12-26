@@ -52,7 +52,7 @@ function _campoInvalido(idCampo, mensaje) {
 
 // El identificador da acceso al comprobante. Solo vive en esta pestaña y viaja en el cuerpo.
 let _intentoEnMemoria = null;
-const _avisoPendiente = "No pudimos comprobar tu reserva. Consulta de nuevo o contacta al negocio antes de agendar otra.";
+const _avisoPendiente = "No pudimos comprobar tu reserva. Reintenta cuando tengas conexión o contacta al negocio antes de agendar otra.";
 
 function _guardarIntento(intento) {
     _intentoEnMemoria = intento;
@@ -68,20 +68,83 @@ function _pendiente() {
     catch { return _intentoEnMemoria; }
 }
 
+function _avisoIntento(mensaje, reintentar) {
+    $("mensaje-intento").textContent = mensaje;
+    $("btn-recuperar").classList.toggle("oculto", !reintentar);
+    $("aviso-intento").classList.toggle("oculto", !mensaje);
+}
+
 async function recuperarReserva(intento) {
-    if (Date.now() >= intento.vence) {
-        _guardarIntento(null);
-        throw new Error(_avisoPendiente);
+    const vencido = () => !Number.isFinite(intento.vence) || Date.now() >= intento.vence;
+    const sinDatos = () => Object.assign(new Error("Consulta tu reserva con el negocio."), { status: 410 });
+    if (vencido()) throw sinDatos();
+    try {
+        return await apiPublica(`/publico/${_slug}/consultar-intento`, "POST", { intento_id: intento.id });
+    } catch (e) {
+        if (e.status !== 404) throw e;
+        // Las pestañas de la versión anterior solo guardaron el identificador.
+        if (vencido() || !intento.id || intento.solicitud?.intento_id !== intento.id) throw sinDatos();
+        return apiPublica(`/publico/${_slug}/agendar`, "POST", intento.solicitud);
     }
-    const cita = await apiPublica(`/publico/${_slug}/consultar-intento`, "POST", { intento_id: intento.id });
-    if (!cita?.token) throw new Error(_avisoPendiente);
-    mostrarListo(cita);
-    _guardarIntento(null);
+}
+
+function _resultadoIncierto(e) {
+    return !e.status || e.status === 408 || e.status >= 500;
+}
+
+async function _tramitarReserva(intento, nuevo = false) {
+    const boton = $("btn-confirmar");
+    if (boton.disabled) return;
+    boton.disabled = $("btn-recuperar").disabled = true;
+    boton.textContent = nuevo ? "Agendando…" : "Comprobando…";
+    const peticion = _horasReq;
+    const error = $("msg-error");
+    error.textContent = "";
+    _avisoIntento("", false);
+    try {
+        let cita;
+        if (nuevo) {
+            _guardarIntento(intento);
+            try {
+                cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", intento.solicitud);
+            } catch (e) {
+                if (!_resultadoIncierto(e)) throw e;
+            }
+        }
+        // Una consulta como máximo por acción, incluso si se pierde el reenvío.
+        if (!cita?.token) cita = await recuperarReserva(intento);
+        if (!cita?.token) throw new Error(_avisoPendiente);
+        mostrarListo(cita);
+        _guardarIntento(null);
+    } catch (e) {
+        if (_resultadoIncierto(e) || e.status === 429) {
+            error.textContent = e.status === 429 ? e.message : _avisoPendiente;
+            _avisoIntento(error.textContent, true);
+            return;
+        }
+        _guardarIntento(null);
+        const ocupada = e.codigo === "HORA_OCUPADA" || (!e.codigo && e.message.startsWith("Esa hora ya no está disponible"));
+        const recotizar = !e.codigo && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message);
+        const mismaSeleccion = peticion === _horasReq && _sel.hora && _sel.hora === intento.solicitud?.hora
+            && _sel.fecha === intento.solicitud.fecha && _sel.cotizacionToken === intento.solicitud.cotizacion_token;
+        if (mismaSeleccion && ocupada) await _horaOcupada(e.message);
+        else if (mismaSeleccion && recotizar) await renovarCotizacionPublica();
+        else {
+            error.textContent = e.status === 410 ? "El intento venció. Verifica tu cita con el negocio antes de reservar otra."
+                : recotizar ? "La cotización ya no está vigente. Vuelve a elegir el servicio."
+                : _mensajeErrorReserva(e);
+            if (!mismaSeleccion) _avisoIntento(error.textContent, false);
+        }
+    } finally {
+        boton.disabled = $("btn-recuperar").disabled = false;
+        boton.textContent = _pendiente() ? "Reintentar reserva" : "Confirmar cita";
+    }
 }
 
 async function confirmar() {
-    const boton = $("btn-confirmar");
-    if (boton.disabled) return;
+    if ($("btn-confirmar").disabled) return;
+    const pendiente = _pendiente();
+    if (pendiente) return _tramitarReserva(pendiente);
     const nombre = $("cli-nombre").value.trim().replace(/\s+/g, " ");
     const telefono = _telefonoValido($("cli-telefono").value);
     const error = $("msg-error");
@@ -95,49 +158,16 @@ async function confirmar() {
     if (nombre.length < 2) { _campoInvalido("cli-nombre", "Escribe tu nombre."); return; }
     if (!telefono) { _campoInvalido("cli-telefono", "Escribe tu WhatsApp con 10 dígitos."); return; }
 
-    const peticion = _horasReq;
-    boton.disabled = true;
-    const pendiente = _pendiente();
-    if (pendiente) {
-        try { await recuperarReserva(pendiente); }
-        catch { error.textContent = _avisoPendiente; }
-        finally {
-            boton.disabled = false;
-            boton.textContent = _pendiente() ? "Consultar mi reserva" : "Confirmar cita";
-        }
-        return;
-    }
-    boton.textContent = "Agendando…";
-    try {
-        const bytes = crypto.getRandomValues(new Uint8Array(32));
-        const id = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-        _guardarIntento({ id, vence: Date.now() + 30 * 60 * 1000 });
-        const cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", {
-            intento_id: id, prestador_id: _sel.prestador, servicio_id: _sel.servicio,
-            cotizacion_token: _sel.cotizacionToken,
-            fecha: _sel.fecha, hora: _sel.hora,
-            cliente_nombre: nombre, cliente_telefono: telefono,
-            campo_extra: $("cli-extra").value,
-        });
-        if (!cita?.token) throw new Error(_avisoPendiente);
-        mostrarListo(cita);
-        _guardarIntento(null);
-    } catch (e) {
-        if (_pendiente() && (!e.status || e.status === 408 || e.status >= 500)) {
-            try { await recuperarReserva(_pendiente()); }
-            catch { error.textContent = _avisoPendiente; }
-            return;
-        }
-        _guardarIntento(null);
-        if (peticion !== _horasReq) return;
-        if (e.codigo === "HORA_OCUPADA" || (!e.codigo && e.message.startsWith("Esa hora ya no está disponible"))) await _horaOcupada(e.message);
-        else if (!e.codigo && _sel.cotizacionToken && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
-            await renovarCotizacionPublica();
-        } else error.textContent = _mensajeErrorReserva(e);
-    } finally {
-        boton.disabled = false;
-        boton.textContent = _pendiente() ? "Consultar mi reserva" : "Confirmar cita";
-    }
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const id = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    const solicitud = {
+        intento_id: id, prestador_id: _sel.prestador, servicio_id: _sel.servicio,
+        cotizacion_token: _sel.cotizacionToken,
+        fecha: _sel.fecha, hora: _sel.hora,
+        cliente_nombre: nombre, cliente_telefono: telefono,
+        campo_extra: $("cli-extra").value,
+    };
+    return _tramitarReserva({ id, solicitud, vence: Date.now() + 30 * 60 * 1000 }, true);
 }
 
 function _mensajeErrorReserva(e) {

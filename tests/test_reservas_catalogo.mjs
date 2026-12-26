@@ -342,3 +342,84 @@ test("A11: con respuesta incierta solo consulta, incluso al volver a pulsar", as
     assert.equal(recuperada, "enlace");
     assert.equal(correr("_pendiente()"), null);
 });
+
+function reservaA11() {
+    const ui = interfaz(["cita", "cita-confirmar"]);
+    const { contexto, correr, elemento } = ui;
+    const guardado = new Map();
+    contexto.sessionStorage = {
+        getItem: clave => guardado.get(clave) ?? null,
+        setItem: (clave, valor) => guardado.set(clave, valor),
+        removeItem: clave => guardado.delete(clave),
+    };
+    correr(`_slug = "salon"; Object.assign(_sel, {servicio: 7, prestador: 2,
+        fecha: "2030-02-03", hora: "10:00", cotizacionToken: "original"})`);
+    elemento("cli-nombre").value = "Ana";
+    elemento("cli-telefono").value = "2281112233";
+    elemento("cli-nombre").removeAttribute = elemento("cli-telefono").removeAttribute = () => {};
+    contexto.mostrarListo = cita => { ui.comprobante = cita.token; };
+    return ui;
+}
+
+test("A11: petición que nunca llegó y doble toque conservan un solo intento", async () => {
+    const { contexto, correr } = reservaA11();
+    const envios = [];
+    const consulta = diferida();
+    contexto.apiPublica = async (ruta, metodo, datos) => {
+        if (ruta.endsWith("/consultar-intento")) {
+            await consulta.promesa;
+            throw Object.assign(new Error("Sin registro"), {status: 404});
+        }
+        envios.push(structuredClone(datos));
+        if (envios.length === 1) throw new Error("Sin conexión");
+        return {token: "confirmada"};
+    };
+    const primero = contexto.confirmar();
+    const segundo = contexto.confirmar();
+    correr('_sel.hora = "15:00"; _sel.cotizacionToken = "otra"');
+    consulta.resolver();
+    await Promise.all([primero, segundo]);
+    assert.equal(envios.length, 2);
+    assert.match(envios[0].intento_id, /^[a-f0-9]{64}$/);
+    assert.deepEqual(envios[0], envios[1]);
+    assert.equal(correr("_pendiente()"), null);
+    assert.equal(contexto.sessionStorage.getItem("reserva:salon"), null);
+});
+
+for (const vencida of [false, true]) {
+    test(`A11: libera el intento si al reenviar ${vencida ? "venció la cotización" : "se ocupó la hora"}`, async () => {
+        const { contexto, correr } = reservaA11();
+        const pasos = [];
+        let envios = 0;
+        contexto.renovarCotizacionPublica = () => pasos.push("cotizar");
+        contexto._horaOcupada = () => pasos.push("hora");
+        contexto.apiPublica = async ruta => {
+            if (ruta.endsWith("/consultar-intento")) throw Object.assign(new Error(), {status: 404});
+            if (++envios === 1) throw new Error("Sin conexión");
+            if (vencida) throw Object.assign(new Error("La cotización no es válida o ya venció"), {status: 422});
+            throw Object.assign(new Error("Hora ocupada"), {status: 409, codigo: "HORA_OCUPADA"});
+        };
+        await contexto.confirmar();
+        assert.deepEqual(pasos, [vencida ? "cotizar" : "hora"]);
+        assert.equal(correr("_pendiente()"), null);
+        assert.equal(contexto.sessionStorage.getItem("reserva:salon"), null);
+    });
+}
+
+test("A11: el reenvío fallido espera al usuario y consulta antes de volver a enviar", async () => {
+    const ui = reservaA11();
+    const llamadas = [];
+    ui.contexto.apiPublica = async ruta => {
+        llamadas.push(ruta.split("/").pop());
+        if (llamadas.length === 2) throw Object.assign(new Error(), {status: 404});
+        if (llamadas.length === 4) return {token: "guardada"};
+        throw Object.assign(new Error(), {status: 503});
+    };
+    await ui.contexto.confirmar();
+    assert.deepEqual(llamadas, ["agendar", "consultar-intento", "agendar"]);
+    assert.ok(ui.correr("_pendiente()"));
+    await ui.contexto.confirmar();
+    assert.equal(ui.comprobante, "guardada");
+    assert.equal(ui.correr("_pendiente()"), null);
+    assert.equal(llamadas.length, 4);
+});

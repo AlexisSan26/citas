@@ -13,6 +13,7 @@ def test_cita_html_no_tiene_manejadores_inline_y_declara_acciones_delegadas():
         "reintentar",
         "mis-citas",
         "confirmar",
+        "recuperar-reserva",
         "volver-agendar",
         "copiar-enlace",
         "agendar-otra",

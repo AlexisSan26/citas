@@ -178,3 +178,60 @@ def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fech
     campo('[data-accion="cancelar-cita"]').click()
     expect(campo("#cita-estado")).to_have_text("Cita cancelada")
     expect(campo("#cita-nueva")).to_have_count(0)
+
+
+@pytest.mark.parametrize("guardada", [False, True])
+def test_a11_recuperar_tras_recarga(pagina, client, negocio, fecha_futura, sql, monkeypatch, guardada):
+    """Interrumpe la red antes o después del commit y reabre la misma pestaña."""
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+    slug = negocio["slug"]
+    ruta = f"/publico/{slug}"
+    envios = []
+    consultas = []
+    sin_red = True
+
+    def agendar(route):
+        envios.append(route.request.post_data_json)
+        if len(envios) == 1:
+            if guardada:
+                assert client.post(ruta + "/agendar", json=envios[0]).status_code == 200
+            return route.abort()
+        return route.fallback()
+
+    def consultar(route):
+        consultas.append(route.request.post_data_json)
+        return route.abort() if sin_red else route.fallback()
+
+    pagina.route("**/agendar", agendar)
+    pagina.route("**/consultar-intento", consultar)
+    pagina.goto(SITIO + "/cita.html?n=" + slug)
+    campo = pagina.locator
+    campo(f'[data-accion="elegir-servicio"][data-id="{negocio["corte"]}"]').click()
+    campo("#lista-prestadores button").first.click()
+    campo(f'#tira-dias [data-fecha="{fecha_futura}"]').click()
+    campo('#lista-horas [data-hora="11:00"]').click()
+    campo("#cli-nombre").fill("Ana")
+    campo("#cli-telefono").fill("2281112233")
+    campo("#btn-confirmar").evaluate("b => { b.click(); b.click(); }")
+    expect(campo("#msg-error")).to_contain_text("comprobar")
+    assert len(envios) == len(consultas) == 1
+    # También falla la primera lectura del catálogo. El botón reintenta sin navegar.
+    pagina.route("**" + ruta, lambda route: route.abort(), times=1)
+    pagina.reload()
+    expect(campo("#btn-recuperar")).to_be_visible()
+    expect(campo("#vista-agendar")).to_be_visible()
+    pagina.evaluate("window.mismaPagina = true")
+    campo("#btn-recuperar").click()
+    expect(campo("#lista-servicios button").first).to_be_visible()
+    expect(campo("#btn-recuperar")).to_be_visible()
+    assert pagina.evaluate("window.mismaPagina")
+    expect(campo("#vista-agendar")).to_be_visible()
+    assert len(envios) == 1
+    sin_red = False
+    campo("#btn-recuperar").evaluate("b => { b.click(); b.click(); }")
+    expect(campo("#listo-resumen")).to_contain_text("Ana")
+    assert len(envios) == (1 if guardada else 2)
+    assert envios[-1] == envios[0]
+    assert consultas == [{"intento_id": envios[0]["intento_id"]}] * 3
+    assert pagina.evaluate("slug => sessionStorage.getItem('reserva:' + slug)", slug) is None
+    assert len(sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))) == 1

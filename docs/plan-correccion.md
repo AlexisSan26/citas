@@ -22,7 +22,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | M26 | Corregido | Bloqueo global y del negocio, consulta, cancelación y desbloqueo en test_bloque3.py. |
 | 3 | M01 | Corregido | Prueba de retiro de servicio, variante y asignación, nuevas reservas y baja del profesional en test_bloque3.py. |
 | 3 | M02 | Corregido | Dos pantallas de cliente y panel y dos editores de semana compiten en test_m02_dos_pantallas. La versión se verifica dentro de la transacción. |
-| 3 | A11 | Corregido | Migración 020. Corte posterior al commit, aislamiento, caducidad y segunda pulsación sin repetir el alta en test_bloque3.py y test_reservas_catalogo.mjs. |
+| 3 | A11 | Corregido | Migración 020. Recuperación con la misma solicitud solo tras un 404 de consulta. Pruebas de corte antes y después del commit, recarga, doble toque y caducidad en test_bloque3.py, test_reservas_catalogo.mjs y navegador_api.py. |
 | 3 | M24 | Corregido | Renombrar servicio raíz, variante o profesional con precio y duración idénticos invalida la cotización en ambos canales. Pruebas en test_bloque3.py. |
 | 3 | B04 | Corregido | Prueba de 45, 90 y 120 minutos con extras, cambio del catálogo y fin a medianoche en test_bloque3.py. |
 | 4 | A15 | Pendiente | — |
