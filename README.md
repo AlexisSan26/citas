@@ -14,7 +14,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `disponibilidad.py`, `reglas_citas.py`, `cotizaciones.py` | Disponibilidad y reglas compartidas de reserva, catálogo y cotización |
 | `db/fase1_citas.sql` | Esquema inicial y datos de prueba |
-| `db/migraciones/` | Migraciones 001 a 014, se ejecutan en orden |
+| `db/migraciones/` | [Inventario generado](docs/migraciones.md) de 001 a 018, en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions para el panel, las reservas, las invitaciones, la vista previa al compartir y el manifiesto de cada negocio |
 | `tests/` | Pruebas de API, MySQL, JavaScript y navegador |
@@ -27,7 +27,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m venv .venv
    pip install -r requirements.txt
    ```
-2. Para levantar la aplicación completa en un MySQL 8 local de desarrollo, inicializa el esquema con `db/fase1_citas.sql` y luego carga los archivos de `db/migraciones/` en orden (001 a 014). El SQL inicial crea el esquema `citas` e inserta datos de demostración. Si solo vas a correr las pruebas, usa el [esquema desechable de la suite](tests/README.md#api-y-mysql).
+2. Para una instalación limpia o una actualización desde 014, sigue la [secuencia por entorno](docs/base-de-datos.md#instalación-y-actualización). Para pruebas usa el [esquema desechable](tests/README.md#api-y-mysql).
 3. Crea un archivo `.env` en la raíz con `ENV=development`, los datos de tu MySQL local (incluido `DB_PORT`) y los secretos locales de la tabla de abajo. Configura `COTIZACION_SECRET` para probar reservas con extras.
 4. Si vas a probar avisos push, genera llaves locales una vez y copia las líneas que imprime al `.env`:
    ```
@@ -62,7 +62,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 
 ## Pruebas
 
-La [guía de pruebas](tests/README.md) cubre MySQL 8 local desechable, Node y el recorrido opcional en Chromium con API simulada. El workflow de GitHub Actions comprueba sintaxis, ejecuta las suites Python y JavaScript y carga las migraciones únicamente en su contenedor MySQL efímero.
+La [guía de pruebas](tests/README.md) cubre MySQL 8.4 local desechable, Node y el recorrido opcional en Chromium con API simulada. El workflow de GitHub Actions comprueba sintaxis, ejecuta las suites Python y JavaScript y carga las migraciones únicamente en su contenedor MySQL efímero.
 
 ## Documentación
 
@@ -80,7 +80,7 @@ La [guía de pruebas](tests/README.md) cubre MySQL 8 local desechable, Node y el
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Estado de las migraciones:** el propietario confirmó que 008 a 013 se aplicaron manualmente en Aiven. El estado de la [migración 014 de suscripciones push](docs/base-de-datos.md#migración-014-de-suscripciones-push) en Aiven queda por verificar. El arranque de Render se limita a iniciar la aplicación.
+**Verificación previa.** El candidato requiere 018. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API verifica la estructura al arrancar y se detiene si difiere. El estado de Aiven requiere una verificación independiente.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 

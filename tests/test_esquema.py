@@ -32,3 +32,13 @@ def test_a16_impide_arranque_si_falta_esquema(app, monkeypatch):
     with pytest.raises(RuntimeError, match="incompatible"):
         with TestClient(app):
             pass
+
+
+def test_m19_guias_comparten_inventario_vigente():
+    from db.inventario import DESTINO, RAIZ, inventario
+    from esquema import VERSION
+
+    assert DESTINO.read_text() == inventario()
+    for guia in ("README.md", "docs/base-de-datos.md", "docs/preparacion-produccion.md"):
+        texto = (RAIZ / guia).read_text()
+        assert "migraciones.md)" in texto and f"{VERSION:03}" in texto

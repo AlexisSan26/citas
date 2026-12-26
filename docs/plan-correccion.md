@@ -11,7 +11,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 1 | B12 | Corregido | Margen de título, texto y botones a 320, 360, 390 y 1440 px con texto al 100, 150 y 200 % en `navegador.py`. |
 | 2 | M18 | Corregido | CI con MySQL 8.4, TLS verificado, fixture y migraciones. Prueba en test_ci.py. |
 | 2 | A16 | Corregido | Arranque de solo lectura y evidencia JSON por entorno en esquema.py. Probado rechazo de 014 y aceptación de 018 con TLS. |
-| 2 | M19 | Pendiente | — |
+| 2 | M19 | Corregido | Inventario generado de 001–018 y guías de instalación y actualización desde 014, verificadas en test_esquema.py. |
 | 2 | M20 | Pendiente | — |
 | 2 | M21 | Pendiente | — |
 | 2 | B08 | Pendiente | — |

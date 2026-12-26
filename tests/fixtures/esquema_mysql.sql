@@ -1,4 +1,4 @@
--- Esquema inicial desechable para las pruebas. Refleja el modelo hasta 014.
+-- Esquema inicial desechable para las pruebas. Refleja el modelo hasta 018.
 -- GitHub Actions también prueba el esquema creado por las migraciones.
 
 CREATE TABLE negocios (
