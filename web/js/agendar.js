@@ -211,19 +211,21 @@ async function cargarHorasCita(horaSugerida = null) {
 }
 
 async function guardarCita() {
+    const vigente = contextoModalVigente();
+    const cita = _citaMover && { ..._citaMover };
     const msg = _campo("cit-msg");
     const fecha = _campo("cit-fecha").value;
     const hora = _campo("cit-hora").value;
     const nombre = _campo("cit-nombre").value.trim();
     if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
-    if (!_citaMover && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
+    if (!cita && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
     const peticion = _horasCitaReq;
     const boton = _campo("btn-guardar-cita");
     boton.disabled = true;
     try {
-        if (_citaMover) {
-            await api(`/panel/citas/${_citaMover.id}/reprogramar`, "PUT", { fecha, hora });
+        if (cita) {
+            await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora });
         } else {
             await api("/panel/citas", "POST", {
                 prestador_id: Number(_campo("cit-prestador").value), servicio_id: Number(_campo("cit-servicio").value),
@@ -231,16 +233,19 @@ async function guardarCita() {
                 cotizacion_token: _cotizacionCita,
             });
         }
+        if (!vigente()) return;
         cerrarModal("modal-cita");
-        mostrarToast(_citaMover ? "Cita movida" : "Cita agendada");
+        mostrarToast(cita ? "Cita movida" : "Cita agendada");
         _campo("agenda-fecha").value = fecha;   // la agenda salta al día de la cita
         cargarAgenda();
-        if (_citaMover && (_citaMover.fecha !== fecha || _citaMover.hora_inicio !== hora)) {
-            ofrecerAvisoCliente("movida", _citaMover, { fecha, hora });   // si cambió la hora, avisar al cliente
+        if (cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
+            ofrecerAvisoCliente("movida", cita, { fecha, hora });   // si cambió la hora, avisar al cliente
         }
     } catch (e) {
-        if (peticion === _horasCitaReq && !_citaMover && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
+        if (!vigente()) return;
+        if (peticion === _horasCitaReq && !cita && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
             await cargarHorasCita();
+            if (!vigente()) return;
             if (peticion + 1 === _horasCitaReq && _cotizacionCita) {
                 msg.textContent = `Total actualizado a ${_campo("cit-total").textContent}. ` +
                     (msg.textContent || "Vuelve a elegir la hora y confirma.");

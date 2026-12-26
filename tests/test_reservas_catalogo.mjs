@@ -24,7 +24,7 @@ function interfaz(nombres) {
         document: { getElementById: elemento, querySelectorAll: () => [],
             addEventListener: (tipo, fn) => { listeners[tipo] = fn; } },
         esc: s => String(s).replaceAll("<", "&lt;"), dinero: v => "$" + v,
-        abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
+        contextoModalVigente: () => () => true, abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
         _hora12Cita: h => h,
     });
     for (const nombre of nombres) {
@@ -216,5 +216,51 @@ test("B03: causas de reserva y espera solo cuando la indica el servidor", async 
             if (!espera) assert.doesNotMatch(texto, /minuto|segundo/i);
             return true;
         });
+    }
+});
+
+test("A01: al guardar A, una respuesta tardía no cierra B ni prepara su aviso", async () => {
+    for (const cambio of ["otra", "misma", "sesion", "error", "ninguno"]) {
+        const { contexto, elemento } = interfaz(["auth", "agendar", "avisar-cliente"]);
+        const guardado = diferida();
+        const abiertas = new Set();
+        for (const id of ["modal-cita", "modal-avisar"]) {
+            elemento(id).classList = { add: () => abiertas.add(id), remove: () => abiertas.delete(id) };
+            elemento(id).querySelector = () => null;
+        }
+        const citas = [1, 2].map(id => ({ id, cliente_nombre: "Cliente " + id,
+            cliente_telefono: "228111222" + id, hora_inicio: "10:00", fecha: "2030-02-03",
+            prestador_id: 1, servicio_id: 1, servicio: "Corte" }));
+        Object.assign(contexto, {
+            _citasAgenda: citas, hoyMX: () => "2030-02-03", htmlTiraDias: () => "",
+            sesionCachePanel: {token: "uno"}, cachePanelVigente: s => s === contexto.sesionCachePanel,
+            mostrarToast() {}, hora12: String, fichaPanel: () => null,
+            api: async ruta => {
+                if (ruta.includes("horas_libres")) return {horas: ["11:00"]};
+                if (ruta === "/yo") return {};
+                assert.equal(ruta, "/panel/citas/1/reprogramar");
+                await guardado.promesa;
+                if (cambio === "error") throw new Error("Falló A");
+            },
+        });
+        contexto.abrirMoverCita(1);
+        elemento("cit-hora").value = "11:00";
+        const respuesta = contexto.guardarCita();
+        if (cambio === "sesion") contexto.sesionCachePanel = {token: "dos"};
+        else if (cambio !== "ninguno") {
+            contexto.cerrarModal("modal-cita");
+            contexto.abrirMoverCita(cambio === "misma" ? 1 : 2);
+        }
+        guardado.resolver();
+        await respuesta;
+        assert.equal(elemento("cit-msg").textContent, "");
+        if (cambio === "ninguno") {
+            assert.match(elemento("avi-enlace").href, /^https:\/\/wa.me\/522281112221\?/);
+            assert.ok(abiertas.has("modal-avisar"));
+        } else {
+            assert.ok(abiertas.has("modal-cita"), cambio);
+            assert.equal(elemento("avi-enlace").href, undefined);
+            assert.equal(elemento("agenda-fecha").value, "");
+        }
     }
 });

@@ -10,16 +10,14 @@ function _cuandoCita(fecha, hhmm) {
 }
 
 // tipo: "cancelada" o "movida". cita: la cita como estaba antes. nueva: { fecha, hora } (solo si se movió).
-async function ofrecerAvisoCliente(tipo, cita, nueva = null) {
+function ofrecerAvisoCliente(tipo, cita, nueva = null) {
     const tel = String(cita.cliente_telefono || "").replace(/\D/g, "");
     if (!tel) return;   // cita anotada sin WhatsApp: no hay a quién avisar
 
-    let negocio = "", enlace = "";
-    try {
-        const yo = await api("/yo");
-        negocio = yo.nombre_negocio;
-        enlace = urlDeNegocio(yo.slug);
-    } catch (e) { /* el aviso se ofrece igual, sin el nombre y el enlace */ }
+    // La ficha ya se validó al entrar al panel. No esperar otra petición con el aviso pendiente.
+    const yo = fichaPanel();
+    const negocio = yo?.nombre_negocio;
+    const enlace = yo?.slug ? urlDeNegocio(yo.slug) : "";
 
     const saludo = `Hola ${cita.cliente_nombre}, te escribimos${negocio ? " de " + negocio : ""}.`;
     const antes = _cuandoCita(cita.fecha, cita.hora_inicio);

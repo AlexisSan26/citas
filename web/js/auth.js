@@ -34,7 +34,18 @@ function htmlEstadoError(mensaje, lista) {
 
 // Al abrir una ventana el foco pasa a ella (sin abrir el teclado) y al cerrarla vuelve a donde estaba.
 let _focoAntesModal = null;
+let _versionModal = 0;
+
+// Una reapertura del mismo formulario también invalida la respuesta anterior.
+function contextoModalVigente() {
+    const version = _versionModal;
+    const sesion = sesionCachePanel;
+    const token = sesion?.token;
+    return () => version === _versionModal && cachePanelVigente(sesion) && sesion.token === token;
+}
+
 function abrirModal(id) {
+    ++_versionModal;
     const fondo = document.getElementById(id);
     _focoAntesModal = document.activeElement;
     fondo.classList.add("abierto");
@@ -42,6 +53,7 @@ function abrirModal(id) {
     if (caja) caja.focus();
 }
 function cerrarModal(id) {
+    ++_versionModal;
     const modal = document.getElementById(id);
     modal.classList.remove("abierto");
     modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");

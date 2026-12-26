@@ -1,0 +1,75 @@
+# Plan de corrección de Agenda Ya
+
+Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
+«Corregido» indica un cambio probado en la rama, pendiente de integración. No implica despliegue.
+
+| Bloque | ID | Estado | Evidencia o pendiente |
+| --- | --- | --- | --- |
+| 1 | A01 | Corregido | Prueba de respuesta tardía con dos citas y cambio de sesión en `test_reservas_catalogo.mjs` |
+| 1 | A02 | Pendiente | — |
+| 1 | A13 | Pendiente | — |
+| 1 | B12 | Pendiente | — |
+| 2 | M18 | Pendiente | — |
+| 2 | A16 | Pendiente | — |
+| 2 | M19 | Pendiente | — |
+| 2 | M20 | Pendiente | — |
+| 2 | M21 | Pendiente | — |
+| 2 | B08 | Pendiente | — |
+| 2 | A12 | Pendiente | — |
+| 2 | M29 | Pendiente | — |
+| 3 | M03 | Pendiente | — |
+| 3 | M25 | Pendiente | — |
+| 3 | M26 | Pendiente | — |
+| 3 | M01 | Pendiente | — |
+| 3 | M02 | Pendiente | — |
+| 3 | A11 | Pendiente | — |
+| 3 | M24 | Pendiente | — |
+| 3 | B04 | Pendiente | — |
+| 4 | A15 | Pendiente | — |
+| 4 | A10 | Pendiente | — |
+| 4 | M14 | Pendiente | — |
+| 4 | M31 | Pendiente | — |
+| 4 | M13 | Pendiente | — |
+| 4 | M32 | Pendiente | — |
+| 5 | A14 | Pendiente | — |
+| 5 | M08 | Pendiente | — |
+| 5 | M11 | Pendiente | — |
+| 5 | M12 | Pendiente | — |
+| 5 | M07 | Pendiente | — |
+| 6 | M04 | Pendiente | — |
+| 6 | M05 | Pendiente | — |
+| 6 | M10 | Pendiente | — |
+| 6 | M27 | Pendiente | — |
+| 6 | M06 | Pendiente | — |
+| 6 | B05 | Pendiente | — |
+| 6 | B06 | Pendiente | — |
+| 6 | B07 | Pendiente | — |
+| 7 | A03 | Pendiente | — |
+| 7 | A05 | Pendiente | — |
+| 7 | A04 | Pendiente | — |
+| 7 | M16 | Pendiente | — |
+| 7 | M17 | Pendiente | — |
+| 7 | B01 | Pendiente | — |
+| 8 | M28 | Pendiente | — |
+| 8 | M15 | Pendiente | — |
+| 8 | M30 | Pendiente | — |
+| 8 | M09 | Pendiente | — |
+| 8 | B02 | Pendiente | — |
+| 8 | B03 | Pendiente | — |
+| 8 | B10 | Pendiente | — |
+| 8 | B11 | Pendiente | — |
+| 9 | A08 | Pendiente | — |
+| 9 | A09 | Pendiente | — |
+| 9 | M22 | Pendiente | — |
+| 9 | A06 | Pendiente | — |
+| 9 | A07 | Pendiente | — |
+| 9 | M23 | Pendiente | — |
+| 9 | B09 | Pendiente | — |
+
+## Dependencias
+
+- M18 y A16 preceden a cualquier migración nueva.
+- A11 y M07 deben evitar repetir escrituras de resultado desconocido.
+- A15 precede a A10. M14 precede a M31 y A14. Coordinar M13 con M32.
+- A05 precede a A04, M16, M17 y B01. Conservar la continuidad de citas de A02.
+- M28 va después del bloque 6. El bloque 9 se trabaja con el responsable.

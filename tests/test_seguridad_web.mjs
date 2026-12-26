@@ -111,7 +111,7 @@ test("M01: solo el aviso de cita movida incluye el enlace privado", async () => 
     const nodos = {};
     const contexto = vm.createContext({
         document: { getElementById: id => nodos[id] ??= {} }, URL,
-        api: async () => ({ slug: "salon" }), urlDeNegocio: () => "https://citas.sancodex.com/salon",
+        fichaPanel: () => ({ slug: "salon" }), urlDeNegocio: () => "https://citas.sancodex.com/salon",
         fechaLarga: String, abrirModal() {},
     });
     vm.runInContext(script("hora"), contexto);

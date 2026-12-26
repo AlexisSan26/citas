@@ -259,13 +259,16 @@ const MENSAJE_ESTADO = {
 };
 
 async function cambiarEstadoCita(id, estado) {
+    const vigente = contextoModalVigente();
     const cita = _citasAgenda.find(c => c.id === id);   // para ofrecer avisar al cliente si se cancela
     if (estado === "no_llego" && !confirm(`¿Marcar a ${cita ? cita.cliente_nombre : "este cliente"} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
     try {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
+        if (!vigente()) return;
         mostrarToast(MENSAJE_ESTADO[estado]);
         if (estado === "cancelada" && cita) ofrecerAvisoCliente("cancelada", cita);
     } catch (e) {
+        if (!vigente()) return;
         mostrarToast(e.message, true);
     }
     cargarAgenda();
