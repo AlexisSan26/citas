@@ -16,7 +16,7 @@ from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, con_plan_vencido
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
-                    ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
+                    ServicioExtraDatos, CotizarServicio, CambioHorario, BloqueoNuevo, Apariencia, CitaPanel,
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
@@ -167,6 +167,7 @@ def _adjuntar_extras(cursor, id_negocio: int, citas: list[dict]) -> list[dict]:
 def _fila_cita(c: dict) -> dict:
     return {
         "id": c['id'],
+        "version": c["version"],
         "fecha": c['fecha'].isoformat(),
         "hora_inicio": hhmm(c['hora_inicio']),
         "hora_fin": hhmm(c['hora_fin']),
@@ -185,7 +186,8 @@ def _fila_cita(c: dict) -> dict:
 
 
 SQL_CITAS = """
-    SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado, c.cliente_nombre, c.cliente_telefono,
+    SELECT c.id, c.fecha, c.hora_inicio, c.hora_fin, c.estado,
+           (SELECT COUNT(*) FROM movimientos_cita m WHERE m.negocio_id=c.negocio_id AND m.cita_id=c.id) AS version, c.cliente_nombre, c.cliente_telefono,
            c.prestador_id, c.servicio_id, c.recordatorio_enviado, c.token,
            COALESCE(c.prestador_nombre, p.nombre) AS prestador,
            COALESCE(c.servicio_nombre, s.nombre) AS servicio, COALESCE(c.precio, s.precio) AS precio
@@ -436,7 +438,8 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
-        sql = ("SELECT prestador_id, servicio_id, estado, fecha, hora_inicio, hora_fin FROM citas "
+        sql = ("SELECT prestador_id, servicio_id, estado, fecha, hora_inicio, hora_fin, "
+               "(SELECT COUNT(*) FROM movimientos_cita m WHERE m.negocio_id=c.negocio_id AND m.cita_id=c.id) AS version FROM citas c "
                "WHERE id = %s AND negocio_id = %s")
         cursor.execute(sql, (id_cita, user.id_negocio))
         cita = cursor.fetchone()
@@ -450,6 +453,8 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+        if datos.version_esperada != cita["version"]:
+            raise HTTPException(409, "La cita cambió. Vuelve a abrirla antes de moverla.")
         duracion = duracion_cita(cita)
         if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
             conexion.rollback()
@@ -942,11 +947,12 @@ def ver_horarios(prestador_id: int, user: TokenData = Depends(get_current_user))
 
 
 @router.put("/prestadores/{prestador_id}/horarios")
-def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenData = Depends(get_current_user)):
+def guardar_horarios(prestador_id: int, cambio: CambioHorario, user: TokenData = Depends(get_current_user)):
     """Reemplaza la semana completa. Un día sin rangos = descansa.
     Se permiten turnos partidos (ej. 10–14 y 16–20), pero no que se enciman.
     No toca citas ya agendadas: si quedan fuera del horario nuevo, el dueño decide."""
     _require_dueno(user)
+    rangos = cambio.rangos
     if len(rangos) > 50:
         raise HTTPException(status_code=400, detail="Demasiados rangos de horario")
     por_dia = {}
@@ -968,6 +974,12 @@ def guardar_horarios(prestador_id: int, rangos: list[RangoHorario], user: TokenD
         # Usa el mismo candado que agendar/reprogramar: evita aceptar reservas
         # con un horario antiguo mientras se guarda la nueva semana.
         _bloquear_prestador(cursor, user.id_negocio, prestador_id)
+        cursor.execute("SELECT dia_semana, hora_inicio, hora_fin FROM horarios WHERE prestador_id = %s "
+                       "ORDER BY dia_semana, hora_inicio FOR UPDATE", (prestador_id,))
+        actual = [(h["dia_semana"], hhmm(h["hora_inicio"]), hhmm(h["hora_fin"])) for h in cursor.fetchall()]
+        esperado = sorted((h.dia_semana, h.hora_inicio[:5], h.hora_fin[:5]) for h in cambio.version_esperada)
+        if actual != esperado:
+            raise HTTPException(409, "El horario cambió. Vuelve a cargarlo antes de guardar.")
         cursor.execute("DELETE FROM horarios WHERE prestador_id = %s", (prestador_id,))
         for r in rangos:
             cursor.execute("INSERT INTO horarios (prestador_id, dia_semana, hora_inicio, hora_fin) "

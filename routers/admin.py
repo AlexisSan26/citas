@@ -12,7 +12,7 @@ from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, pwd_context
 from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
-                    ServicioDatos, PrestadorDatos, RangoHorario)
+                    ServicioDatos, PrestadorDatos, CambioHorario)
 from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
@@ -263,7 +263,7 @@ def ver_horarios(id_negocio: int, prestador_id: int, user: TokenData = Depends(g
 
 
 @router.put("/negocios/{id_negocio}/prestadores/{prestador_id}/horarios")
-def guardar_horarios(id_negocio: int, prestador_id: int, rangos: list[RangoHorario],
+def guardar_horarios(id_negocio: int, prestador_id: int, cambio: CambioHorario,
                      user: TokenData = Depends(get_current_user)):
-    resultado = panel.guardar_horarios(prestador_id, rangos, _como_dueno(id_negocio, user))
+    resultado = panel.guardar_horarios(prestador_id, cambio, _como_dueno(id_negocio, user))
     return _resumen_conflictos(resultado)

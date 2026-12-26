@@ -60,6 +60,7 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
     sql = """
         SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre, c.cliente_telefono,
                c.fecha, c.hora_inicio, c.hora_fin, c.estado,
+               (SELECT COUNT(*) FROM movimientos_cita m WHERE m.negocio_id=c.negocio_id AND m.cita_id=c.id) AS version,
                n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
                COALESCE(c.prestador_nombre, p.nombre) AS prestador,
                COALESCE(c.servicio_nombre, s.nombre) AS servicio, COALESCE(c.precio, s.precio) AS precio
@@ -148,6 +149,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
     """La referencia del profesional es la misma del catálogo público."""
     return {
         "token": token,
+        "version": cita["version"],
         "estado": cita['estado'],
         "negocio": cita['negocio'],
         "slug": cita['slug'],
@@ -558,6 +560,8 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         _validar_cita_modificable(cita)
         if _bloqueada_para_mover(cursor, cita):
             raise HTTPException(403, "Para cambiar la hora, comunícate con el negocio.")
+        if datos.version_esperada != cita["version"]:
+            raise HTTPException(409, "La cita cambió. Vuelve a abrirla antes de moverla.")
         duracion = duracion_cita(cita)
         if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
             conexion.rollback()

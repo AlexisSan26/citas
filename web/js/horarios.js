@@ -305,7 +305,7 @@ async function guardarHorarios() {
         if (JSON.stringify(filas) !== _horServidor) {
             throw new Error("El horario cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Horarios para cargar la versión actual.");
         }
-        const r = await escribirPanel(ruta, "PUT", rangos);
+        const r = await escribirPanel(ruta, "PUT", { rangos, version_esperada: JSON.parse(_horServidor) });
         if (req !== _horReq) return;
         _horGuardado = firma;
         _horServidor = JSON.stringify(rangos);

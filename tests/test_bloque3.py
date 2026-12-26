@@ -23,7 +23,7 @@ def test_m03_mismo_inicio_conserva_recordatorio_y_no_avisa(client, negocio, fech
     sql("UPDATE citas SET recordatorio_enviado=1 WHERE token=%s", (token,))
     avisos = []
     monkeypatch.setattr(push, "avisar_cita_reprogramada", lambda *args: avisos.append(args))
-    datos = {"fecha": fecha_futura, "hora": "10:00"}
+    datos = {"version_esperada": 0, "fecha": fecha_futura, "hora": "10:00"}
     for r in (client.post(publica + "/reprogramar", json=datos),
               client.put(panel + "/reprogramar", headers=dueno["headers"], json=datos)):
         assert r.status_code == 200 and r.json()["sin_cambios"]
@@ -39,7 +39,7 @@ def test_m25_origen_y_movimientos(client, negocio, fecha_futura, sql, dueno, dia
     origen = ahora_mx().date() + timedelta(days=dias)
     token = publica.split("/")[-1]
     sql("UPDATE citas SET fecha=%s WHERE token=%s", (origen, token))
-    mover = {"fecha": fecha_futura, "hora": "12:00"}
+    mover = {"version_esperada": 0, "fecha": fecha_futura, "hora": "12:00"}
     def enviar():
         return client.put(panel + "/reprogramar", headers=dueno["headers"], json=mover)
     r = enviar()
@@ -68,13 +68,14 @@ def test_m26_bloqueo_y_desbloqueo(client, negocio, fecha_futura, sql, dueno, mon
             sql("DELETE FROM telefonos_bloqueados WHERE negocio_id=%s", (negocio["id"],))
     bloqueo(True)
     horas = publica + "/horas_libres?fecha=" + fecha_futura
-    mover = {"fecha": fecha_futura, "hora": "12:00"}
+    mover = {"version_esperada": 0, "fecha": fecha_futura, "hora": "12:00"}
     assert client.get(publica).json()["permite_reprogramar"] is False
     assert client.get(horas).status_code == 403
     assert client.post(publica + "/reprogramar", json=mover).status_code == 403
     assert client.put(panel + "/reprogramar", json=mover, headers=dueno["headers"]).status_code == 200
     bloqueo(False)
     assert client.get(horas).status_code == 200
+    mover["version_esperada"] = client.get(publica).json()["version"]
     mover["hora"] = "14:00"
     assert client.post(publica + "/reprogramar", json=mover).status_code == 200
     bloqueo(True)
@@ -102,10 +103,31 @@ def test_m01_conserva_compromiso_y_rechaza_alta(client, negocio, fecha_futura, s
     assert client.post(f"/publico/{n['slug']}/agendar", json=alta).status_code == 404
     assert client.post("/panel/citas", headers=h, json=alta).status_code == 404
     assert client.get(publica + "/horas_libres?fecha=" + fecha_futura).status_code == 200
-    assert client.post(publica + "/reprogramar", json=dict(fecha=fecha_futura, hora="11:00")).status_code == 200
-    assert client.put(panel + "/reprogramar", headers=h, json=dict(fecha=fecha_futura, hora="12:00")).status_code == 200
+    assert client.post(publica + "/reprogramar", json=dict(version_esperada=0, fecha=fecha_futura, hora="11:00")).status_code == 200
+    assert client.put(panel + "/reprogramar", headers=h, json=dict(version_esperada=1, fecha=fecha_futura, hora="12:00")).status_code == 200
     baja = dict(nombre="Luis", activo=False, servicio_ids=[n["combo"]] if retirar == "asignacion" else [n["corte"]])
     r = client.put(persona, headers=h, json=baja)
     assert len(r.json()["citas_en_conflicto"]) == 1
     assert client.get(publica).json()["estado"] == "activa"
     assert client.get(publica + "/horas_libres?fecha=" + fecha_futura).status_code == 409
+
+
+def test_m02_dos_pantallas(client, negocio, fecha_futura, sql, dueno, crear_usuario):
+    admin = crear_usuario(None, "admin")["headers"]
+    publica, panel = reservar(client, negocio, fecha_futura, sql)
+    h = dueno["headers"]
+    v = client.get(publica).json()["version"]
+    assert client.get("/panel/agenda?fecha=" + fecha_futura, headers=h).json()[0]["version"] == v
+    mover = dict(fecha=fecha_futura, hora="12:00", version_esperada=v)
+    assert client.post(publica + "/reprogramar", json=mover).status_code == 200
+    mover["hora"] = "14:00"
+    assert client.put(panel + "/reprogramar", json=mover, headers=h).status_code == 409
+    assert client.post(publica + "/reprogramar", json=mover).status_code == 409
+    assert client.get(publica).json()["hora_inicio"] == "12:00"
+    ruta = f"/prestadores/{negocio['luis']}/horarios"
+    semana = client.get("/panel" + ruta, headers=h).json()
+    cambio = dict(rangos=semana[:-1], version_esperada=semana)
+    assert client.put("/panel" + ruta, json=cambio, headers=h).status_code == 200
+    cambio["rangos"] = []
+    assert client.put(f"/admin/negocios/{negocio['id']}" + ruta, json=cambio, headers=admin).status_code == 409
+    assert client.get("/panel" + ruta, headers=h).json() == semana[:-1]

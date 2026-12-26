@@ -12,6 +12,7 @@ async function abrirHorario(id) {
     try {
         const filas = await api(ruta);
         if (ruta !== _horRuta) return;
+        _horServidor = JSON.stringify(filas);
         _horario = {};
         filas.forEach(f => (_horario[f.dia_semana] ||= []).push({ ini: f.hora_inicio, fin: f.hora_fin }));
         _separarHorario();
@@ -33,7 +34,7 @@ async function guardarHorario() {
     const ruta = _horRuta;
     const negocio = _catNegocio.id;
     try {
-        const r = await api(ruta, "PUT", rangos);   // el servidor revisa que no se encimen
+        const r = await api(ruta, "PUT", { rangos, version_esperada: JSON.parse(_horServidor) });   // el servidor revisa que no se encimen
         if (ruta !== _horRuta || negocio !== _catNegocio.id) return;
         mostrarToast(r.mensaje);
         cerrarModal("modal-horario");

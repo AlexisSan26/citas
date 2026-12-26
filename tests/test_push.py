@@ -188,7 +188,7 @@ def test_cancelar_avisa_al_dueno(client, negocio, dueno, fecha_futura, push_acti
 def test_reprogramar_avisa_hora_anterior_y_nueva(client, negocio, dueno, fecha_futura, push_activo):
     _suscribir(client, dueno["headers"])
     token = _cita_publica(client, negocio, fecha_futura).json()["token"]
-    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"})
+    r = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "14:00"})
     assert r.status_code == 200
     aviso = json.loads(push_activo[1]["data"])
     _comprobar_aviso(aviso, "Cita reprogramada", fecha_futura, negocio["slug"])
@@ -263,7 +263,7 @@ def test_avisos_con_extras_sin_datos_del_cliente(client, negocio, dueno, fecha_f
         seleccion, cotizacion_token=cotizacion["cotizacion_token"], fecha=fecha_futura,
         hora="10:00", cliente_nombre="Juan Pérez", cliente_telefono="2281234567")).json()
     ruta = "/cita/" + cita["token"]
-    assert client.post(ruta + "/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"}).status_code == 200
+    assert client.post(ruta + "/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "14:00"}).status_code == 200
     assert client.post(ruta + "/cancelar").status_code == 200
     assert len(push_activo) == 3
     for envio, titulo in zip(push_activo, ("Nueva cita", "Cita reprogramada", "Cita cancelada")):

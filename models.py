@@ -114,6 +114,7 @@ class CitaPanel(CitaNueva):
 
 
 class Reprogramacion(BaseModel):
+    version_esperada: int | None = Field(None, ge=0)
     confirmar_hoy: bool = False
     fecha: date
     hora: HoraHHMM
@@ -146,6 +147,11 @@ class RangoHorario(BaseModel):
     dia_semana: int = Field(ge=0, le=6)  # 0 = lunes ... 6 = domingo
     hora_inicio: HoraHHMMSS
     hora_fin: HoraHHMMSS
+
+
+class CambioHorario(BaseModel):
+    rangos: list[RangoHorario]
+    version_esperada: list[RangoHorario] = Field(max_length=50)
 
 
 class BloqueoNuevo(BaseModel):

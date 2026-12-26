@@ -357,8 +357,8 @@ def test_crear_prestador_con_servicios_y_agendar(client, negocio, dueno, fecha_f
     libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
         "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
     assert libres == []
-    r = client.put(f"/panel/prestadores/{pid}/horarios", headers=h, json=[
-        {"dia_semana": d, "hora_inicio": "10:00", "hora_fin": "14:00"} for d in range(7)])
+    r = client.put(f"/panel/prestadores/{pid}/horarios", headers=h, json=dict(version_esperada=[], rangos=[
+        {"dia_semana": d, "hora_inicio": "10:00", "hora_fin": "14:00"} for d in range(7)]))
     assert r.status_code == 200, r.text
     libres = client.get(f"/publico/{negocio['slug']}/horas_libres", params={
         "prestador_id": pid, "servicio_id": negocio["combo"], "fecha": fecha_futura}).json()["horas"]
@@ -381,7 +381,8 @@ def test_horario_partido_y_dia_de_descanso(client, negocio, dueno):
     h = dueno["headers"]
     rangos = [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
               {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
-    assert client.put(f"/panel/prestadores/{negocio['luis']}/horarios", json=rangos, headers=h).status_code == 200
+    ruta = f"/panel/prestadores/{negocio['luis']}/horarios"
+    assert client.put(ruta, json=dict(rangos=rangos, version_esperada=client.get(ruta, headers=h).json()), headers=h).status_code == 200
     guardado = client.get(f"/panel/prestadores/{negocio['luis']}/horarios", headers=h).json()
     assert guardado == [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
                         {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
@@ -396,7 +397,7 @@ def test_horario_invalido_no_borra_el_anterior(client, negocio, dueno, rangos):
     h = dueno["headers"]
     url = f"/panel/prestadores/{negocio['luis']}/horarios"
     antes = client.get(url, headers=h).json()
-    assert client.put(url, json=rangos, headers=h).status_code == 400
+    assert client.put(url, json=dict(rangos=rangos, version_esperada=antes), headers=h).status_code == 400
     assert client.get(url, headers=h).json() == antes
 
 
@@ -460,7 +461,7 @@ def test_un_dueno_no_toca_otro_negocio(client, crear_negocio, crear_usuario, fec
         ("put", f"/panel/servicios/{b['corte']}", {"nombre": "Hackeado", "precio": 1, "duracion_min": 30}),
         ("put", f"/panel/prestadores/{b['luis']}", {"nombre": "Hackeado", "servicio_ids": []}),
         ("get", f"/panel/prestadores/{b['luis']}/horarios", None),
-        ("put", f"/panel/prestadores/{b['luis']}/horarios", []),
+        ("put", f"/panel/prestadores/{b['luis']}/horarios", dict(rangos=[], version_esperada=[])),
         ("post", "/panel/bloqueos", {"prestador_id": b["luis"], "inicio": f"{fecha_futura}T09:00",
                                      "fin": f"{fecha_futura}T21:00"}),
     ]
@@ -759,7 +760,7 @@ def test_nombres_contratados_en_reserva_publica_y_manual(client, negocio, dueno,
     assert manual.status_code == 200
     sql("UPDATE servicios SET nombre='Estilo', precio=220, duracion_min=60 WHERE id=%s", (negocio["corte"],))
     sql("UPDATE prestadores SET nombre='Leo' WHERE id=%s", (negocio["luis"],))
-    mover = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "11:00"})
+    mover = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "11:00"})
     assert mover.status_code == 200
     ficha = client.get(f"/cita/{token}").json()
     agenda = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()

@@ -246,15 +246,15 @@ def test_admin_captura_horarios(client, admin):
     url = f"{base}/{pid}/horarios"
     turnos = [{"dia_semana": 0, "hora_inicio": "10:00", "hora_fin": "14:00"},
               {"dia_semana": 0, "hora_inicio": "16:00", "hora_fin": "20:00"}]
-    assert client.put(url, json=turnos, headers=admin).status_code == 200
+    assert client.put(url, json=dict(rangos=turnos, version_esperada=[]), headers=admin).status_code == 200
     assert client.get(url, headers=admin).json() == turnos
     assert client.get(f"/panel/prestadores/{pid}/horarios", headers=_sesion(client, n)).json() == turnos
 
     encimados = [turnos[0], {"dia_semana": 0, "hora_inicio": "13:00", "hora_fin": "15:00"}]
-    assert client.put(url, json=encimados, headers=admin).status_code == 400
+    assert client.put(url, json=dict(rangos=encimados, version_esperada=turnos), headers=admin).status_code == 400
     otro = _crear(client, admin)
     ajeno = f"/admin/negocios/{otro['id']}/prestadores/{pid}/horarios"
-    assert client.put(ajeno, json=[], headers=admin).status_code == 404
+    assert client.put(ajeno, json=dict(rangos=[], version_esperada=[]), headers=admin).status_code == 404
     assert client.get(url, headers=admin).json() == turnos
 
 def test_esquema_impone_whatsapp_unico_en_mysql(sql):
@@ -295,6 +295,7 @@ def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno,
     if horarios:
         ruta += "/horarios"
         cambios = [{"dia_semana": d, "hora_inicio": "12:00", "hora_fin": "20:00"} for d in range(7)]
+        cambios = dict(rangos=cambios, version_esperada=client.get("/panel" + ruta, headers=dueno["headers"]).json())
     else:
         cambios = {"nombre": "Luis", "activo": False, "servicio_ids": [negocio["corte"]]}
     respuesta = client.put(f"/admin/negocios/{negocio['id']}{ruta}", json=cambios, headers=admin)
@@ -302,6 +303,8 @@ def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno,
     assert set(respuesta.json()) == {"mensaje", "cantidad_conflictos"}
     assert respuesta.json()["cantidad_conflictos"] == 2
 
+    if horarios:
+        cambios["version_esperada"] = cambios["rangos"]
     detalle = client.put("/panel" + ruta, json=cambios, headers=dueno["headers"]).json()["citas_en_conflicto"]
     assert len(detalle) == 2
     assert all(c["cliente_nombre"] == "Ana" and c["cliente_telefono"] == "2281112233" and c["token"]

@@ -119,7 +119,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = {"mensaje": "Prestador actualizado", "cantidad_conflictos": 1}
         elif ruta == "/admin/negocios/7/prestadores/4/horarios":
             if r.method == "PUT":
-                estado["semana_admin"] = carga
+                estado["semana_admin"] = carga["rangos"]
                 datos = {"mensaje": "Horario guardado", "cantidad_conflictos": 2}
             else:
                 datos = estado.get("semana_admin", [{"dia_semana": 1, "hora_inicio": "09:00", "hora_fin": "20:00"}])
@@ -157,7 +157,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         elif ruta == "/panel/prestadores/4/horarios":
             if r.method == "PUT":
                 escrituras.append(ruta)
-                estado["horarios"] = carga
+                estado["horarios"] = carga["rangos"]
             datos = estado["horarios"]
         else:
             return route.fulfill(status=404, json={"detail": "Ruta sin respuesta de prueba"}, headers=headers)

@@ -234,7 +234,7 @@ async function guardarCita() {
     let sinCambios = false;
     try {
         if (cita) {
-            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora, confirmar_hoy: confirmarHoy });
+            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora, version_esperada: cita.version, confirmar_hoy: confirmarHoy });
             sinCambios = resultado?.sin_cambios;
         } else {
             await api("/panel/citas", "POST", {

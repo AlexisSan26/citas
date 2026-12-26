@@ -209,7 +209,7 @@ def test_cancelar_libera_la_hora(client, negocio, fecha_futura):
 
 def test_reprogramar_mueve_la_cita(client, negocio, fecha_futura):
     token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
-    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "14:00"})
+    r = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "14:00"})
     assert r.status_code == 200, r.text
     assert (r.json()["hora_inicio"], r.json()["token"]) == ("14:00", token)
     horas = _libres(client, negocio, fecha_futura)
@@ -219,7 +219,7 @@ def test_reprogramar_mueve_la_cita(client, negocio, fecha_futura):
 def test_reprogramar_encima_de_su_propio_horario(client, negocio, fecha_futura):
     """Una cita de 60 min a las 10:00 se puede recorrer a las 10:30 (se traslapa consigo misma)."""
     token = _agendar(client, negocio, fecha_futura, "10:00", servicio=negocio["combo"]).json()["token"]
-    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "10:30"})
+    r = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "10:30"})
     assert r.status_code == 200, r.text
     assert r.json()["hora_fin"] == "11:30"
 
@@ -227,7 +227,7 @@ def test_reprogramar_encima_de_su_propio_horario(client, negocio, fecha_futura):
 def test_reprogramar_a_hora_ocupada(client, negocio, fecha_futura):
     _agendar(client, negocio, fecha_futura, "18:00")
     token = _agendar(client, negocio, fecha_futura, "19:00").json()["token"]
-    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": fecha_futura, "hora": "18:00"})
+    r = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "18:00"})
     assert r.status_code == 409
 
 
@@ -455,7 +455,7 @@ def test_concurrencia_reprogramacion_y_reserva_destino_solo_una_ocupa_horario(
     token = _agendar(client, negocio, fecha_futura, "10:00").json()["token"]
     codigos = _en_paralelo([
         lambda: client.post(f"/cita/{token}/reprogramar",
-                            json={"fecha": fecha_futura, "hora": "14:00"}),
+                            json={"version_esperada": 0, "fecha": fecha_futura, "hora": "14:00"}),
         lambda: _agendar(client, negocio, fecha_futura, "14:00", nombre="Reserva concurrente"),
     ])
     assert codigos.count(200) == 1, codigos
@@ -671,7 +671,7 @@ def test_reserva_y_reprogramacion_publicas_con_fin_a_medianoche(
     assert r.status_code == 200, r.text
     assert r.json()["hora_fin"] == "24:00"
     token = r.json()["token"]
-    r = client.post(f"/cita/{token}/reprogramar", json={"fecha": siguiente.isoformat(), "hora": "23:30"})
+    r = client.post(f"/cita/{token}/reprogramar", json={"version_esperada": 0, "fecha": siguiente.isoformat(), "hora": "23:30"})
     assert r.status_code == 200, r.text
     assert sql("SELECT fecha, hora_fin FROM citas WHERE token = %s", (token,), uno=True) == {
         "fecha": siguiente, "hora_fin": timedelta(days=1),
@@ -726,7 +726,7 @@ def test_cita_distingue_profesionales_homonimos_con_referencia_publica(client, n
     reserva = _agendar(client, negocio, fecha_futura, "10:00", prestador=negocio["mario"]).json()
     ruta = f"/cita/{reserva['token']}"
     ficha = client.get(ruta).json()
-    movida = client.post(ruta + "/reprogramar", json={"fecha": fecha_futura, "hora": "12:00"}).json()
+    movida = client.post(ruta + "/reprogramar", json={"version_esperada": 0, "fecha": fecha_futura, "hora": "12:00"}).json()
     for datos in (reserva, ficha, movida):
         assert datos["prestador_id"] == negocio["mario"]
         assert not {"cliente_telefono", "negocio_id", "id", "servicio_id"} & datos.keys()

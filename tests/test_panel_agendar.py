@@ -18,7 +18,7 @@ def test_reprogramar(client, negocio, dueno, fecha_futura):
     h = dueno["headers"]
     id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=h).json()["id"]
     r = client.put(f"/panel/citas/{id_cita}/reprogramar",
-                   json={"fecha": fecha_futura, "hora": "10:30"}, headers=h)   # se traslapa consigo misma: permitido
+                   json={"version_esperada": 0, "fecha": fecha_futura, "hora": "10:30"}, headers=h)   # se traslapa consigo misma: permitido
     assert r.status_code == 200
     agenda = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()
     assert agenda[0]["hora_inicio"] == "10:30"
@@ -30,7 +30,7 @@ def test_no_toca_otro_negocio(client, negocio, dueno, crear_negocio, crear_usuar
     assert r.status_code == 404
     id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=dueno["headers"]).json()["id"]
     r = client.put(f"/panel/citas/{id_cita}/reprogramar",
-                   json={"fecha": fecha_futura, "hora": "12:00"}, headers=otro)
+                   json={"version_esperada": 0, "fecha": fecha_futura, "hora": "12:00"}, headers=otro)
     assert r.status_code == 404
 
 
@@ -42,7 +42,7 @@ def test_avisa_citas_afectadas(client, negocio, dueno, fecha_futura):
 
     def horario(inicio, fin):
         rangos = [{"dia_semana": d, "hora_inicio": inicio, "hora_fin": fin} for d in range(7)]
-        return client.put(f"{base}/horarios", json=rangos, headers=h).json()["citas_en_conflicto"]
+        return client.put(f"{base}/horarios", json=dict(rangos=rangos, version_esperada=client.get(f"{base}/horarios", headers=h).json()), headers=h).json()["citas_en_conflicto"]
 
     assert horario("10:00", "11:00") == []
     assert len(horario("10:30", "20:00")) == 1
@@ -60,7 +60,7 @@ def test_la_cita_conserva_precio_y_duracion(client, negocio, dueno, fecha_futura
     id_cita = client.post("/panel/citas", json=_cita(negocio, fecha_futura), headers=h).json()["id"]  # 220, 60 min
     nuevo = {"nombre": "Corte + barba", "precio": 300, "duracion_min": 90}
     assert client.put(f"/panel/servicios/{negocio['combo']}", json=nuevo, headers=h).status_code == 200
-    mover = {"fecha": fecha_futura, "hora": "12:00"}
+    mover = {"version_esperada": 0, "fecha": fecha_futura, "hora": "12:00"}
     assert client.put(f"/panel/citas/{id_cita}/reprogramar", json=mover, headers=h).status_code == 200
     cita = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h).json()[0]
     assert (cita["precio"], cita["hora_fin"]) == (220, "13:00")
@@ -91,7 +91,8 @@ def test_guardar_horarios_espera_el_candado_de_reservas(client, negocio, dueno):
             iniciado.set()
             return client.put(
                 f"/panel/prestadores/{negocio['luis']}/horarios",
-                json=rangos,
+                json=dict(rangos=rangos, version_esperada=client.get(
+                    f"/panel/prestadores/{negocio['luis']}/horarios", headers=dueno["headers"]).json()),
                 headers=dueno["headers"],
             )
 
