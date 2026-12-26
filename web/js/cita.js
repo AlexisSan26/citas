@@ -314,6 +314,11 @@ async function iniciarPagina() {
         return;
     }
     aplicarApariencia(_negocio);
+    if (typeof _pendiente === "function" && _pendiente()) {
+        try { await recuperarReserva(_pendiente()); }
+        catch { mostrarError(_avisoPendiente, true); }
+        return;
+    }
     _pintarServicios();
     mostrarVista("vista-agendar", false);
     actualizarBotonMisCitas();

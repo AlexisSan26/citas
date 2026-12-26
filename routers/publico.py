@@ -22,7 +22,7 @@ from mysql.connector import IntegrityError
 from PIL import Image
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import limiter, _ip_cliente
-from models import CitaNueva, CotizarServicio, Reprogramacion
+from models import ConsultaIntento, ReservaPublica, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
@@ -375,10 +375,52 @@ def _clave_ip_negocio(request: Request) -> str:
     return f"{_ip_cliente(request)}:{slug.lower()}"
 
 
+def _huella(texto):
+    return hashlib.sha256(texto.encode()).digest()
+
+
+def _resultado_intento(cursor, negocio_id, intento, solicitud=None):
+    cursor.execute("""
+        SELECT i.solicitud, i.token_huella, i.vence_utc > UTC_TIMESTAMP() AS vigente, c.token
+        FROM intentos_reserva i JOIN citas c ON c.negocio_id=i.negocio_id AND c.id=i.cita_id
+        WHERE i.negocio_id=%s AND i.intento=%s
+    """, (negocio_id, intento))
+    fila = cursor.fetchone()
+    if not fila:
+        return None
+    if solicitud is not None and solicitud != fila["solicitud"]:
+        raise HTTPException(409, "El intento ya corresponde a otra reserva.")
+    token = fila["token"]
+    if not fila["vigente"] or not token or _huella(token) != fila["token_huella"]:
+        raise HTTPException(410, "Consulta tu reserva con el negocio.")
+    cita = _cita_por_token(cursor, token)
+    if cita["estado"] != "activa" or not cita["negocio_activo"]:
+        raise HTTPException(410, "Consulta tu reserva con el negocio.")
+    return _respuesta_cita(cita, token)
+
+
+@router.post("/publico/{slug}/consultar-intento")
+@limiter.limit("30/minute")
+def consultar_intento(request: Request, slug: str, datos: ConsultaIntento):
+    """Solo lectura. El identificador privado se recibe en el cuerpo, nunca en la URL."""
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        cursor.execute("SELECT id FROM negocios WHERE slug=%s AND activo=1", (slug,))
+        negocio = cursor.fetchone()
+        resultado = negocio and _resultado_intento(cursor, negocio["id"], _huella(datos.intento_id))
+        if not resultado:
+            raise HTTPException(404, "Aún no se pudo comprobar la reserva.")
+        return resultado
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+
 @router.post("/publico/{slug}/agendar")
 @limiter.limit("10/minute")
 @limiter.limit(lambda: LIMITE_DIARIO_AGENDAR, key_func=_clave_ip_negocio)
-def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: BackgroundTasks):
+def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks: BackgroundTasks):
     if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
         logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
@@ -394,6 +436,12 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         conexion.start_transaction(isolation_level="READ COMMITTED")
 
         negocio = _negocio_activo(cursor, slug)
+        if datos.intento_id:
+            intento = _huella(datos.intento_id)
+            solicitud = _huella(datos.model_dump_json(exclude={"intento_id"}))
+            previa = _resultado_intento(cursor, negocio["id"], intento, solicitud)
+            if previa:
+                return previa
         if _telefono_bloqueado_en_negocio(cursor, negocio['id'], datos.cliente_telefono):
             raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO, headers={"X-Codigo-Reserva": "CONTACTAR_NEGOCIO"})
         if datos.cotizacion_token:
@@ -406,6 +454,11 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
         # El candado es por negocio + teléfono: impide que dos prestadores
         # acepten simultáneamente una tercera cita para el mismo cliente.
         bloqueo_cliente = _bloquear_limite_cliente(cursor, negocio["id"], datos.cliente_telefono)
+        if datos.intento_id:
+            # Tras esperar al prestador y al cliente, otra petición pudo confirmar.
+            previa = _resultado_intento(cursor, negocio["id"], intento, solicitud)
+            if previa:
+                return previa
         _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
@@ -421,6 +474,11 @@ def agendar(request: Request, slug: str, datos: CitaNueva, background_tasks: Bac
               datos.cliente_telefono, datos.fecha, inicio, fin, token, paquete["precio_total"],
               paquete["servicio_nombre"], paquete["prestador_nombre"]))
         id_cita = cursor.lastrowid
+        if datos.intento_id:
+            cursor.execute("""
+                INSERT INTO intentos_reserva (negocio_id, intento, solicitud, token_huella, cita_id, vence_utc)
+                VALUES (%s, %s, %s, %s, %s, UTC_TIMESTAMP() + INTERVAL 30 MINUTE)
+            """, (negocio["id"], intento, solicitud, _huella(token), id_cita))
         for extra in paquete["extras"]:
             cursor.execute("""
                 INSERT INTO cita_extras (negocio_id, cita_id, extra_id, nombre, precio, duracion_min)

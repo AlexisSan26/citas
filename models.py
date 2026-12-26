@@ -103,6 +103,17 @@ class CitaNueva(BaseModel):
         return digitos
 
 
+IdIntento = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class ConsultaIntento(BaseModel):
+    intento_id: IdIntento
+
+
+class ReservaPublica(CitaNueva):
+    intento_id: IdIntento | None = None  # clientes anteriores sin recuperación
+
+
 class CitaPanel(CitaNueva):
     """Cita que anota el dueño: el WhatsApp es opcional (cliente que llega sin cita)."""
     cliente_telefono: str = Field(default="", max_length=32)

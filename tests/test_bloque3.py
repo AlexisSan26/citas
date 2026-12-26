@@ -131,3 +131,37 @@ def test_m02_dos_pantallas(client, negocio, fecha_futura, sql, dueno, crear_usua
     cambio["rangos"] = []
     assert client.put(f"/admin/negocios/{negocio['id']}" + ruta, json=cambio, headers=admin).status_code == 409
     assert client.get("/panel" + ruta, headers=h).json() == semana[:-1]
+
+
+def test_a11_corte_tras_commit(client, negocio, fecha_futura, sql, crear_negocio, monkeypatch):
+    from routers import publico
+    import secrets
+    conectar = publico.conectar_bd
+
+    class RespuestaPerdida:
+        def __init__(self):
+            self.db = conectar()
+
+        def __getattr__(self, nombre):
+            return getattr(self.db, nombre)
+
+        def commit(self):
+            self.db.commit()
+            raise OSError("Se cortó la conexión después del commit")
+
+    ruta = f"/publico/{negocio['slug']}"
+    intento = dict(intento_id=secrets.token_hex(32))
+    datos = {**datos_cita(negocio, fecha_futura), **intento}
+    consulta = ruta + "/consultar-intento"
+    with monkeypatch.context() as m:
+        m.setattr(publico, "conectar_bd", RespuestaPerdida)
+        assert client.post(ruta + "/agendar", json=datos).status_code == 500
+    resultado = client.post(consulta, json=intento)
+    assert resultado.status_code == 200 and resultado.json()["token"]
+    assert client.post(f"/publico/{crear_negocio()['slug']}/consultar-intento", json=intento).status_code == 404
+    assert client.post(ruta + "/agendar", json=datos).json() == resultado.json()
+    assert client.post(ruta + "/agendar", json=dict(datos, hora="12:00")).status_code == 409
+    assert len(sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))) == 1
+    sql("UPDATE intentos_reserva SET vence_utc=UTC_TIMESTAMP() WHERE negocio_id=%s", (negocio["id"],))
+    assert client.post(consulta, json=intento).status_code == 410
+    assert client.post(ruta + "/agendar", json=datos).status_code == 410

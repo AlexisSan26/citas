@@ -14,7 +14,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `routers/` | `publico.py` (clientes), `panel.py` (dueño), `admin.py` (superadmin), `registro.py` (alta con Google) |
 | `disponibilidad.py`, `reglas_citas.py`, `cotizaciones.py` | Disponibilidad y reglas compartidas de reserva, catálogo y cotización |
 | `db/fase1_citas.sql` | Esquema inicial sin datos. Demostración opcional en `db/demo.sql` |
-| `db/migraciones/` | [Inventario generado](docs/migraciones.md) de 001 a 019, en orden |
+| `db/migraciones/` | [Inventario generado](docs/migraciones.md) de 001 a 020, en orden |
 | `web/` | Páginas, CSS, JS, iconos, `_headers` |
 | `functions/` | Pages Functions para el panel, las reservas, las invitaciones, la vista previa al compartir y el manifiesto de cada negocio |
 | `tests/` | Pruebas de API, MySQL, JavaScript y navegador |
@@ -82,7 +82,7 @@ Para una vista previa aislada, configura en Pages Preview los orígenes HTTPS ex
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Verificación previa.** El candidato requiere 019. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API comprueba al arrancar los [requisitos mínimos del esquema](docs/base-de-datos.md#compatibilidad-al-arrancar) y advierte de diferencias compatibles. El estado de Aiven requiere una verificación independiente.
+**Verificación previa.** El candidato requiere 020. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API comprueba al arrancar los [requisitos mínimos del esquema](docs/base-de-datos.md#compatibilidad-al-arrancar) y advierte de diferencias compatibles. El estado de Aiven requiere una verificación independiente.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` antes del arranque en cada entorno fuera de desarrollo. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 

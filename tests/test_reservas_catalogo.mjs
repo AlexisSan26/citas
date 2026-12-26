@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ function interfaz(nombres) {
     };
     const listeners = {};
     const contexto = vm.createContext({
-        URLSearchParams, API_URL: "http://127.0.0.1:8000", Element: class {},
+        crypto: webcrypto, URLSearchParams, API_URL: "http://127.0.0.1:8000", Element: class {},
         window: { location: { hostname: "localhost" }, addEventListener() {} },
         document: { getElementById: elemento, querySelectorAll: () => [],
             addEventListener: (tipo, fn) => { listeners[tipo] = fn; } },
@@ -153,8 +154,8 @@ for (const panel of [false, true]) {
             }
             if (ruta.includes("horas_libres")) return { horas: ["10:00"] };
             envios.push(datos.cotizacion_token);
-            if (envios.length === 1) throw new Error("El precio o la duración cambió. Vuelve a cotizar.");
-            return {};
+            if (envios.length === 1) throw Object.assign(new Error("El precio o la duración cambió. Vuelve a cotizar."), {status: 422});
+            return {token: "comprobante"};
         };
         if (panel) {
             elemento("cit-servicio").value = "1";
@@ -315,4 +316,29 @@ test("A01: el resultado y el refresco dependen de la sesión, no de la ventana",
             }
         }
     }
+});
+
+test("A11: con respuesta incierta solo consulta, incluso al volver a pulsar", async () => {
+    const { contexto, correr, elemento } = interfaz(["cita", "cita-confirmar"]);
+    correr('_slug = "salon"; _sel.hora = "10:00"');
+    elemento("cli-nombre").value = "Ana";
+    elemento("cli-telefono").value = "2281112233";
+    elemento("cli-nombre").removeAttribute = elemento("cli-telefono").removeAttribute = () => {};
+    const solicitudes = [];
+    let recuperada;
+    contexto.mostrarListo = cita => { recuperada = cita.token; };
+    contexto.apiPublica = async (ruta, metodo, datos) => {
+        solicitudes.push([ruta, datos.intento_id]);
+        if (solicitudes.length <= 2) throw new Error("Sin conexión");
+        return {token: "enlace"};
+    };
+    await contexto.confirmar();
+    assert.match(elemento("msg-error").textContent, /contacta al negocio/);
+    await contexto.confirmar();
+    const id = solicitudes[0][1];
+    assert.match(id, /^[a-f0-9]{64}$/);
+    assert.deepEqual(solicitudes, [["/publico/salon/agendar", id],
+        ["/publico/salon/consultar-intento", id], ["/publico/salon/consultar-intento", id]]);
+    assert.equal(recuperada, "enlace");
+    assert.equal(correr("_pendiente()"), null);
 });
