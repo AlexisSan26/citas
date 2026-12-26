@@ -6,6 +6,7 @@ import os
 import logging
 import secrets
 import io
+import hashlib
 from urllib.parse import quote
 from datetime import date, timedelta
 from typing import Literal
@@ -21,7 +22,7 @@ from helpers import _require_dueno
 import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
-                          duracion_servicio, hhmm, intervalo_cita,
+                          validar_prestador_historico, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 
@@ -78,6 +79,37 @@ def _bloquear_familia_servicio(cursor, id_negocio: int, servicio_id: int):
     )
     cursor.fetchall()
     return raiz_id
+
+
+def _avisar_retiro(cursor, user, datos, *, servicio=None, prestador=None):
+    """El primer PUT con compromisos se rechaza antes de escribir. Revalidar tras confirmar."""
+    if servicio is not None and datos.activo:
+        return
+    filtro = "AND (s.id = %s OR s.padre_id = %s) AND s.activo = 1"
+    params = [servicio, servicio]
+    if prestador is not None:
+        filtro = """AND c.prestador_id = %s AND EXISTS (
+            SELECT 1 FROM prestador_servicios ps WHERE ps.negocio_id = c.negocio_id
+            AND ps.prestador_id = c.prestador_id AND ps.servicio_id IN (s.id, s.padre_id))"""
+        params = [prestador]
+    cursor.execute("""
+        SELECT c.id, c.fecha, c.hora_inicio, c.cliente_nombre, c.servicio_id, s.padre_id,
+               COALESCE(c.servicio_nombre, s.nombre) AS servicio
+        FROM citas c JOIN servicios s ON s.negocio_id = c.negocio_id AND s.id = c.servicio_id
+        WHERE c.negocio_id = %s AND c.estado = 'activa' AND TIMESTAMP(c.fecha,c.hora_inicio) > %s
+    """ + filtro + " ORDER BY c.fecha, c.hora_inicio, c.id", (user.id_negocio, ahora_mx(), *params))
+    filas = cursor.fetchall()
+    if prestador is not None:
+        ids = set(datos.servicio_ids)
+        filas = [c for c in filas if c["servicio_id"] not in ids and c["padre_id"] not in ids]
+    if not filas:
+        return
+    firma = hashlib.sha256(str([(c["id"], c["fecha"], c["hora_inicio"]) for c in filas]).encode()).hexdigest()
+    if datos.confirmar_afectadas != firma:
+        citas = [] if user.desde_admin else [
+            f'{c["fecha"]} {hhmm(c["hora_inicio"])} · {c["cliente_nombre"]} · {c["servicio"]}' for c in filas]
+        raise HTTPException(409, {"codigo": "CONFIRMAR_RETIRO", "cantidad": len(filas),
+                                  "citas": citas, "firma": firma})
 
 
 def _validar_servicios(cursor, id_negocio: int, servicio_ids: list[int]):
@@ -302,7 +334,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
                 raise HTTPException(409, "Cierra la cita anterior y crea una nueva.")
             # Una cita histórica del servicio padre sigue siendo movible aunque
             # después se hayan agregado variantes al catálogo.
-            duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
+            validar_prestador_historico(cursor, user.id_negocio, prestador_id)
             duracion = duracion_cita(cita)
         elif cotizacion is not None:
             paquete = paquete_con_cotizacion(cursor, user.id_negocio, prestador_id, servicio_id, cotizacion)
@@ -411,7 +443,7 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         # Mismo orden de candados que la página pública: primero prestador, luego cita
-        duracion_servicio(cursor, user.id_negocio, cita['prestador_id'], cita['servicio_id'], bloquear=True)
+        validar_prestador_historico(cursor, user.id_negocio, cita['prestador_id'], bloquear=True)
         cursor.execute(sql + " FOR UPDATE", (id_cita, user.id_negocio))
         cita = cursor.fetchone()
         if not cita:
@@ -572,8 +604,9 @@ def actualizar_servicio(id_servicio: int, datos: ServicioDatos, user: TokenData 
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        conexion.start_transaction()
+        conexion.start_transaction(isolation_level="READ COMMITTED")
         _bloquear_familia_servicio(cursor, user.id_negocio, id_servicio)
+        _avisar_retiro(cursor, user, datos, servicio=id_servicio)
         cursor.execute("UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
                        "WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.precio, datos.duracion_min, datos.activo,
@@ -655,12 +688,13 @@ def actualizar_variante_servicio(id_variante: int, datos: ServicioVarianteDatos,
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        conexion.start_transaction()
+        conexion.start_transaction(isolation_level="READ COMMITTED")
         cursor.execute("SELECT 1 FROM servicios WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
                        (id_variante, user.id_negocio))
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Variante no encontrada")
         _bloquear_familia_servicio(cursor, user.id_negocio, id_variante)
+        _avisar_retiro(cursor, user, datos, servicio=id_variante)
         cursor.execute(
             "UPDATE servicios SET nombre = %s, precio = %s, duracion_min = %s, activo = %s "
             "WHERE id = %s AND negocio_id = %s AND padre_id IS NOT NULL",
@@ -863,6 +897,7 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         conexion.start_transaction(isolation_level="READ COMMITTED")
         _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
+        _avisar_retiro(cursor, user, datos, prestador=prestador_id)
         cursor.execute("UPDATE prestadores SET nombre = %s, activo = %s WHERE id = %s AND negocio_id = %s",
                        (datos.nombre.strip(), datos.activo, prestador_id, user.id_negocio))
         _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)

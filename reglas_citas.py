@@ -72,11 +72,12 @@ def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id
     return fila
 
 
-def duracion_servicio(cursor, id_negocio: int, prestador_id: int, servicio_id: int,
-                      bloquear: bool = False) -> int:
-    """Comprueba la asignación vigente y obtiene la duración actual del servicio."""
-    servicio = _servicio_disponible(cursor, id_negocio, prestador_id, servicio_id, bloquear=bloquear)
-    return int(servicio["duracion_min"])
+def validar_prestador_historico(cursor, id_negocio, prestador_id, bloquear=False):
+    """Las citas existentes conservan la asignación y duración contratadas."""
+    sql = "SELECT id FROM prestadores WHERE negocio_id=%s AND id=%s AND activo=1"
+    cursor.execute(sql + (" FOR UPDATE" if bloquear else ""), (id_negocio, prestador_id))
+    if not cursor.fetchone():
+        raise HTTPException(409, "El profesional ya no está disponible. Contacta al negocio.")
 
 
 def detalle_paquete(cursor, id_negocio: int, prestador_id: int, servicio_id: int,

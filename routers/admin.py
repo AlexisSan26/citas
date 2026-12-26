@@ -219,7 +219,7 @@ def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
         _existe_negocio(cursor, id_negocio)
     finally:
         cerrar_recursos(cursor, conexion)
-    return TokenData(id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
+    return TokenData(desde_admin=True, id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
                      token_version=user.token_version)
 
 

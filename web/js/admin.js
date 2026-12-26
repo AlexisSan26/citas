@@ -63,6 +63,7 @@ function cerrarModal(id) {
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
+    const sesionInicial = localStorage.getItem(TOKEN_KEY);
     const opciones = { redirect: "error", method: metodo, headers: {} };
     const token = localStorage.getItem(TOKEN_KEY);
     if (token && ruta !== "/login") opciones.headers["Authorization"] = `Bearer ${token}`;
@@ -80,6 +81,9 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
     if (res.status === 401 && ruta !== "/login") {
         if (token === localStorage.getItem(TOKEN_KEY)) cerrarSesion(false);
         throw new Error("Sesión expirada");
+    }
+    if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_RETIRO" && metodo === "PUT") {
+        return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
     }
     if (!res.ok) {
         if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");

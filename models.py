@@ -11,6 +11,7 @@ Rol = Literal["admin", "dueno", "prestador"]
 
 # ─── Modelos de Auth ──────────────────────────────────────────────────────────
 class TokenData(BaseModel):
+    desde_admin: bool = Field(False, exclude=True)
     id_negocio: int | None = None  # None = administrador (Alexis), no pertenece a un negocio
     id_usuario: int
     rol: Rol
@@ -59,6 +60,7 @@ NombreCatalogo = Annotated[str, StringConstraints(strip_whitespace=True, min_len
 
 
 class ServicioVarianteDatos(BaseModel):
+    confirmar_afectadas: str | None = Field(None, max_length=64)
     nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)
@@ -126,12 +128,14 @@ class EstadoCita(BaseModel):
 
 
 class PrestadorDatos(BaseModel):
+    confirmar_afectadas: str | None = Field(None, max_length=64)
     nombre: str = Field(min_length=1, max_length=80)
     activo: bool = True
     servicio_ids: list[int] = []
 
 
 class ServicioDatos(BaseModel):
+    confirmar_afectadas: str | None = Field(None, max_length=64)
     nombre: NombreCatalogo
     precio: float = Field(ge=0, le=99999)
     duracion_min: int = Field(ge=5, le=480, multiple_of=5)

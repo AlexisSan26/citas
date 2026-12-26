@@ -25,7 +25,7 @@ from auth import limiter, _ip_cliente
 from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
-                          duracion_servicio, hhmm, intervalo_cita,
+                          validar_prestador_historico, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
 from disponibilidad import horas_libres, ahora_mx
 import push
@@ -491,7 +491,7 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
         _validar_cita_modificable(cita)
         if _bloqueada_para_mover(cursor, cita):
             raise HTTPException(403, "Para cambiar la hora, comunícate con el negocio.")
-        duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])   # siguen activos
+        validar_prestador_historico(cursor, cita['negocio_id'], cita['prestador_id'])
         duracion = duracion_cita(cita)
         ocupadas = []
         horas = horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id'],
@@ -553,8 +553,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         # Mismo orden de candados que agendar (primero prestador, luego cita)
         # para que dos operaciones nunca se esperen en círculo (deadlock).
         cita = _cita_por_token(cursor, token)
-        duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'],
-                           cita['servicio_id'], bloquear=True)
+        validar_prestador_historico(cursor, cita['negocio_id'], cita['prestador_id'], bloquear=True)
         cita = _cita_por_token(cursor, token, bloquear=True)
         _validar_cita_modificable(cita)
         if _bloqueada_para_mover(cursor, cita):

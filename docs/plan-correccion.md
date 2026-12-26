@@ -20,7 +20,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | M03 | Corregido | Prueba de fecha y hora idénticas en ambos canales en test_bloque3.py. |
 | 3 | M25 | Corregido | Migración 019. Pruebas de ayer, hoy con confirmación y mañana en test_bloque3.py. |
 | 3 | M26 | Corregido | Bloqueo global y del negocio, consulta, cancelación y desbloqueo en test_bloque3.py. |
-| 3 | M01 | Pendiente | — |
+| 3 | M01 | Corregido | Prueba de retiro de servicio, variante y asignación, nuevas reservas y baja del profesional en test_bloque3.py. |
 | 3 | M02 | Pendiente | — |
 | 3 | A11 | Pendiente | — |
 | 3 | M24 | Pendiente | — |

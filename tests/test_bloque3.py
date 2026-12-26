@@ -79,3 +79,33 @@ def test_m26_bloqueo_y_desbloqueo(client, negocio, fecha_futura, sql, dueno, mon
     assert client.post(publica + "/reprogramar", json=mover).status_code == 200
     bloqueo(True)
     assert client.post(publica + "/cancelar").status_code == 200
+
+
+@pytest.mark.parametrize("retirar", ["raiz", "variante", "asignacion"])
+def test_m01_conserva_compromiso_y_rechaza_alta(client, negocio, fecha_futura, sql, dueno, retirar):
+    n, h = negocio, dueno["headers"]
+    variante = sql("INSERT INTO servicios (negocio_id,padre_id,nombre,precio,duracion_min) VALUES (%s,%s,'Largo',100,45)",
+                   (n["id"], n["corte"]))
+    publica, panel = reservar(client, n, fecha_futura, sql, servicio_id=variante)
+    persona = f"/panel/prestadores/{n['luis']}"
+    if retirar == "asignacion":
+        ruta, cuerpo = persona, dict(nombre="Luis", servicio_ids=[n["combo"]])
+    else:
+        ruta = f"/panel/servicios/{n['corte']}" if retirar == "raiz" else f"/panel/servicios/variantes/{variante}"
+        cuerpo = dict(nombre="Servicio", precio=100, duracion_min=45, activo=False)
+    aviso = client.put(ruta, headers=h, json=cuerpo)
+    assert aviso.status_code == 409
+    detalle = aviso.json()["detail"]
+    assert detalle["cantidad"] == 1 and "Prueba" in detalle["citas"][0]
+    assert client.put(ruta, headers=h, json={**cuerpo, "confirmar_afectadas": detalle["firma"]}).status_code == 200
+    alta = dict(datos_cita(n, fecha_futura, "16:00"), servicio_id=variante)
+    assert client.post(f"/publico/{n['slug']}/agendar", json=alta).status_code == 404
+    assert client.post("/panel/citas", headers=h, json=alta).status_code == 404
+    assert client.get(publica + "/horas_libres?fecha=" + fecha_futura).status_code == 200
+    assert client.post(publica + "/reprogramar", json=dict(fecha=fecha_futura, hora="11:00")).status_code == 200
+    assert client.put(panel + "/reprogramar", headers=h, json=dict(fecha=fecha_futura, hora="12:00")).status_code == 200
+    baja = dict(nombre="Luis", activo=False, servicio_ids=[n["combo"]] if retirar == "asignacion" else [n["corte"]])
+    r = client.put(persona, headers=h, json=baja)
+    assert len(r.json()["citas_en_conflicto"]) == 1
+    assert client.get(publica).json()["estado"] == "activa"
+    assert client.get(publica + "/horas_libres?fecha=" + fecha_futura).status_code == 409

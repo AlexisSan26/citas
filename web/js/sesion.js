@@ -14,3 +14,12 @@ async function revocarSesion(token, enviar, bajaPush) {
         }
     }
 }
+
+// Solo un rechazo explícito, anterior a la escritura, permite presentar esta confirmación.
+function confirmarRetiro(ruta, cuerpo, aviso, sesion) {
+    if (!sesion || localStorage.getItem(TOKEN_KEY) !== sesion) throw new Error("Sesión expirada");
+    const lista = aviso.citas.join("\n");
+    const mensaje = `Hay ${aviso.cantidad} citas afectadas. Seguirán agendadas y se podrán mover mientras el profesional esté activo.\n${lista}\n¿Guardar el cambio?`;
+    if (!confirm(mensaje)) throw new Error("Cambio cancelado. Se conservó el catálogo.");
+    return api(ruta, "PUT", { ...cuerpo, confirmar_afectadas: aviso.firma });
+}
