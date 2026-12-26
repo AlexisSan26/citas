@@ -1,0 +1,29 @@
+{
+  "migraciones": {
+    "001_token_version.sql": "759ef20b81b05b3b226873518e8dd3c8cf49c639f593350497be70e1d4d228e7",
+    "002_imagenes.sql": "67c5edb58bc6bd7220ef9d008ec45da33b9efa294f05c1f3ea0826941150ae0d",
+    "003_push.sql": "dfa8803296c10565806f33e76766878a97d504990f1b916e0c52df7d09c3908e",
+    "004_telefonos_bloqueados.sql": "e34b5f3d3e1c5d6d5620185cc3f21e41ce26d6420dbf4ec1bdf577d49fca7ddf",
+    "005_precio_cita.sql": "d265a2c1532c192ea8b21da29ed20047cd13b14abd5a25a9c9d8e3bc200b046a",
+    "006_google_sub.sql": "69c154da5f66f213555362bf1e765190e71d641345214ee87f7f4685cf715f4b",
+    "007_plan_prueba.sql": "c6ae1866eabbf058bc163d096a9ea2f9452f531b4d27e55bb420ef9bd5c706c7",
+    "008_integridad_multi_tenant_citas.sql": "813c0010b1f72d104b330c2f1ff382e998c179669d7f0c659a989f05791adbe0",
+    "009_servicios_variantes_extras.sql": "e126096fc99c54d3faf825087d365552c84cb5a6c06da1c5cc49bd5ecb106333",
+    "010_whatsapp_unico_negocio.sql": "b3acf130bf713bfe5afa23dd0c98672f4c93c497efa1b1a92609f3418417bc1d",
+    "011_integridad_multi_tenant_asignaciones.sql": "3425da8df23199634160c55f30ce6848fb5baa8148987a43da9064997b542944",
+    "012_integridad_precios_y_duraciones.sql": "80f01e550549d461490eaa56ea42af77a51dbbe65e74edd3bdd3d79b57b7a1c4",
+    "013_indice_limite_citas_cliente.sql": "1954a1d23e0610deeb93408e8dad774e9d586cb94d589ce3831afb144996173a",
+    "014_integridad_multi_tenant_push.sql": "d650de64f1ec0dd76a2ff3fe3b455673ee16c88e90fd7ad5099b7a8e361c0b8c",
+    "015_aceptacion_aviso.sql": "ed0ff79e1edf0cec7cbe07b81b11331dcce0ccf7d3b6b84183c83f13b2ec0507",
+    "016_sesiones_revocadas.sql": "b7f71358c6aeb705057134ee1a6c5d41e9bbfaa9b5a27928fb40f4e296966ad5",
+    "017_invitacion_dueno.sql": "7ff8411e6fb289d9b1d32e0643e3b9bd45995ae0070559083d230e649c804658",
+    "018_nombres_cita.sql": "df32532ad91e85cc1ac0d12883f6d3ee36ed437d14d172e968664e60d6713cae"
+  },
+  "estructuras": {
+    "014": "c0f797729d3dad5c666ec8d0bc924bddac04ca512d76c530691df764d7e453ed",
+    "015": "3cb6c33bfdcd8a4453027c91e8fe08ea566aff7d5a21a63e610406b0a6e352f4",
+    "016": "5332f1690decf8ea66d36a1b3d9d2a8e38a4bea30337fbe7190ad3635dc52fc2",
+    "017": "4d0b0742cfbaa064031d7e339cbefb0aa4b579185a430415f693835311f3cf09",
+    "018": "ffdd674d90a74365dd8cb12fc9d36062435b4350aa200b223aaf3f766fbb0b38"
+  }
+}

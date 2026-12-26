@@ -69,7 +69,15 @@ jobs:
         run: |
           set -euo pipefail
           mysql -h 127.0.0.1 -uroot < db/fase1_citas.sql
-          for f in db/migraciones/*.sql; do mysql -h 127.0.0.1 -uroot citas < "$f"; done
+          export ENV=ci DB_HOST=127.0.0.1 DB_PORT=3306 DB_USER=root DB_PASSWORD="$MYSQL_PWD" DB_NAME=citas DB_SSL_CA="$TEST_DB_SSL_CA"
+          for f in db/migraciones/*.sql; do
+            mysql -h 127.0.0.1 -uroot citas < "$f"
+            if [[ "$f" == db/migraciones/014_* ]]; then
+              python esquema.py --base citas --esperada 014
+              if python esquema.py --base citas; then exit 1; fi
+            fi
+          done
+          python esquema.py --base citas
           echo "TEST_SOURCE_SCHEMA=citas" >> "$GITHUB_ENV"
       - name: Probar el esquema migrado con TLS
         run: python -m pytest tests/ -q

@@ -1,6 +1,7 @@
 import os
 import re
 import logging
+from contextlib import asynccontextmanager
 from time import perf_counter
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -18,6 +19,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from auth import register_auth_routes, register_google_route, register_yo_route, limiter
 from database import conectar_bd
+from esquema import verificar
 from routers import publico, panel, admin, registro
 
 load_dotenv()
@@ -29,7 +31,18 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
+
+@asynccontextmanager
+async def preparar_api(app):
+    if ENV != "development":
+        with conectar_bd() as conexion:
+            evidencia = verificar(conexion)
+        logging.getLogger("esquema").info("Esquema verificado %s", evidencia)
+    yield
+
+
 app = FastAPI(
+    lifespan=preparar_api,
     title="Citas SaaS API",
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
