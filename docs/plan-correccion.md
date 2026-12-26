@@ -8,7 +8,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 1 | A01 | Corregido | Prueba de respuesta tardía con dos citas y cambio de sesión en `test_reservas_catalogo.mjs` |
 | 1 | A02 | Corregido | Vigencia, bloqueo de altas y cambios, consulta, descarga diaria y cancelación en `test_panel.py` y `navegador_api.py` (360 y 1440 px). |
 | 1 | A13 | Corregido en la API | Rechazo 413 por cabecera y por bytes en ASGI, antes del análisis. Pruebas de fragmentos e imágenes en `test_imagenes.py`. |
-| 1 | B12 | Pendiente | — |
+| 1 | B12 | Corregido | Margen de título, texto y botones a 320, 360, 390 y 1440 px con texto al 100, 150 y 200 % en `navegador.py`. |
 | 2 | M18 | Pendiente | — |
 | 2 | A16 | Pendiente | — |
 | 2 | M19 | Pendiente | — |

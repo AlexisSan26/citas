@@ -20,7 +20,7 @@
         a { color: inherit; }
         [hidden] { display: none !important; }
         :focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
-        .contenedor { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
+        .contenedor { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; overflow-wrap: anywhere; }
         .suave { color: var(--suave); }
 
         /* Barra */
@@ -45,12 +45,12 @@
         }
 
         /* Portada */
-        .portada { display: grid; gap: 2.5rem; padding: 2.5rem 0 3.5rem; align-items: center; }
+        .portada { display: grid; gap: 2.5rem; padding-block: 2.5rem 3.5rem; align-items: center; }
         .portada h1 { font-size: clamp(2.4rem, 9vw, 4.2rem); font-weight: 800; }
         .portada h1 em { font-style: normal; background: linear-gradient(transparent 68%, #dbeafe 68%); }
         .portada p { font-size: 1.15rem; color: var(--suave); max-width: 34ch; margin: 1rem 0 1.6rem; }
         .acciones { display: flex; flex-wrap: wrap; gap: .75rem; }
-        @media (min-width: 860px) { .portada { grid-template-columns: 1.15fr .85fr; padding: 4rem 0 5rem; } }
+        @media (min-width: 860px) { .portada { grid-template-columns: 1.15fr .85fr; padding-block: 4rem 5rem; } }
 
         /* Teléfono de ejemplo */
         .telefono {

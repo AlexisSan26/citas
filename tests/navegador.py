@@ -498,6 +498,35 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx.close()
 
 
+def probar_portada(browser):
+    """B12: comprobar margen real de texto y acciones incluso con texto ampliado."""
+    page = browser.new_page(service_workers="block")
+    def atender(route):
+        url = urlsplit(route.request.url)
+        archivo = (WEB / url.path.lstrip("/")).resolve()
+        if url.netloc == urlsplit(SITIO).netloc and archivo.is_relative_to(WEB) and archivo.is_file():
+            return route.fulfill(path=archivo)
+        return route.abort()
+
+    page.route("**/*", atender)
+    page.goto(SITIO + "/index.html")
+    for ancho in (320, 360, 390, 1440):
+        page.set_viewport_size({"width": ancho, "height": 800})
+        for escala in (100, 150, 200):
+            page.evaluate("n => document.documentElement.style.fontSize = n + '%'", escala)
+            assert page.evaluate("""() => {
+                const margen = document.querySelector(".barra").getBoundingClientRect().left;
+                const elementos = document.querySelectorAll(".portada h1, .portada p, .portada .boton");
+                return margen >= 16 && document.documentElement.scrollWidth <= innerWidth &&
+                    elementos.length === 4 && [...elementos].every(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.width > 0 && r.left >= margen && r.right <= innerWidth - margen + 1
+                            && el.scrollWidth <= el.clientWidth + 1;
+                    });
+            }"""), (ancho, escala)
+    page.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bootstrap-css", type=Path, required=True, help="Copia local de Bootstrap 5.3.0")
@@ -507,6 +536,8 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
         try:
+            probar_portada(browser)
+            print("Portada verificada de 320 a 1440 px con texto hasta el 200 %")
             for ancho, alto, tactil in ((1440, 1000, False), (390, 844, True), (360, 800, True)):
                 probar_recorrido(browser, {"width": ancho, "height": alto}, tactil, args.bootstrap_css)
                 print(f"Recorrido público y panel verificados a {ancho} × {alto}")
