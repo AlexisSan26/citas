@@ -72,7 +72,7 @@ async function bloquearDesdeFormulario() {
 async function bloquearDesdeCita(id) {
     const cita = _citasAgenda.find(c => c.id === id);
     if (!cita || !cita.cliente_telefono) return;
-    if (!confirm(`¿Bloquear el ${_formatoTelefono(cita.cliente_telefono)}? Ya no podrá agendar en tu página. Su cita actual no se cancela: eso lo decides tú.`)) return;
+    if (!confirm(`¿Bloquear el ${_formatoTelefono(cita.cliente_telefono)}? Podrá ver y cancelar sus citas. No podrá agendar ni moverlas. Tú podrás cambiar la hora desde el panel.`)) return;
     await bloquearTelefono(cita.cliente_telefono, `Cita de ${cita.cliente_nombre}`.slice(0, 120));
 }
 

@@ -58,6 +58,8 @@ function _pintarMiCita() {
         _mensajeCita("Esta cita fue cancelada y su hora quedó libre.");
     } else if (c.estado === "activa" && !modificable) {
         _mensajeCita("Esta cita ya pasó, por eso ya no se puede cambiar.");
+    } else if (modificable && sinReservas) {
+        _mensajeCita("Para cambiar la hora, comunícate con el negocio. Puedes cancelar aquí.");
     } else if (c.estado !== "activa") {
         _mensajeCita("");
     }

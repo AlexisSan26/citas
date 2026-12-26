@@ -58,7 +58,7 @@ def _negocio_activo(cursor, slug: str) -> dict:
 
 def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
     sql = """
-        SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre,
+        SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre, c.cliente_telefono,
                c.fecha, c.hora_inicio, c.hora_fin, c.estado,
                n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
                COALESCE(c.prestador_nombre, p.nombre) AS prestador,
@@ -99,6 +99,12 @@ def _telefono_bloqueado_en_negocio(cursor, id_negocio: int, telefono: str) -> bo
     cursor.execute("SELECT 1 FROM telefonos_bloqueados WHERE negocio_id = %s AND telefono = %s",
                    (id_negocio, telefono))
     return cursor.fetchone() is not None
+
+
+def _bloqueada_para_mover(cursor, cita):
+    telefono = cita["cliente_telefono"]
+    return bool(telefono) and (telefono in _telefonos_bloqueados()
+                               or _telefono_bloqueado_en_negocio(cursor, cita["negocio_id"], telefono))
 
 
 def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
@@ -466,7 +472,8 @@ def ver_cita(request: Request, token: str = TokenCita):
                 or ahora >= fin + timedelta(hours=24)):
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         respuesta = _respuesta_cita(cita, token)
-        respuesta["permite_reprogramar"] = cita["vence_el"] is None or cita["vence_el"] >= ahora.date()
+        respuesta["permite_reprogramar"] = ((cita["vence_el"] is None or cita["vence_el"] >= ahora.date())
+                                             and not _bloqueada_para_mover(cursor, cita))
         return respuesta
     finally:
         cerrar_recursos(cursor, conexion)
@@ -482,6 +489,8 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
         cursor = conexion.cursor(dictionary=True)
         cita = _cita_por_token(cursor, token)
         _validar_cita_modificable(cita)
+        if _bloqueada_para_mover(cursor, cita):
+            raise HTTPException(403, "Para cambiar la hora, comunícate con el negocio.")
         duracion_servicio(cursor, cita['negocio_id'], cita['prestador_id'], cita['servicio_id'])   # siguen activos
         duracion = duracion_cita(cita)
         ocupadas = []
@@ -548,6 +557,8 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
                            cita['servicio_id'], bloquear=True)
         cita = _cita_por_token(cursor, token, bloquear=True)
         _validar_cita_modificable(cita)
+        if _bloqueada_para_mover(cursor, cita):
+            raise HTTPException(403, "Para cambiar la hora, comunícate con el negocio.")
         duracion = duracion_cita(cita)
         if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
             conexion.rollback()
