@@ -23,6 +23,15 @@ def _secreto() -> bytes:
     return secreto.encode("utf-8")
 
 
+def validar_configuracion_cotizaciones() -> None:
+    try:
+        _secreto()
+    except CotizacionInvalida:
+        raise RuntimeError(
+            "COTIZACION_SECRET debe tener al menos 32 caracteres y ser distinta de SECRET_KEY"
+        ) from None
+
+
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 

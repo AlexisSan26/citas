@@ -28,7 +28,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
    python -m pip install --require-hashes -r requirements.txt
    ```
 2. Para una instalación limpia o una actualización desde 014, sigue la [secuencia por entorno](docs/base-de-datos.md#instalación-y-actualización). Para pruebas usa el [esquema desechable](tests/README.md#api-y-mysql).
-3. Crea un archivo `.env` en la raíz con `ENV=development`, los datos de tu MySQL local (incluido `DB_PORT`) y los secretos locales de la tabla de abajo. Configura `COTIZACION_SECRET` para probar reservas con extras.
+3. Crea un archivo `.env` en la raíz con `ENV=development`, los datos de tu MySQL local (incluido `DB_PORT`) y los secretos locales de la tabla de abajo. Configura `COTIZACION_SECRET` para probar las cotizaciones y reservas web, incluso sin extras.
 4. Si vas a probar avisos push, genera llaves locales una vez y copia las líneas que imprime al `.env`:
    ```
    python generar_vapid.py
@@ -52,7 +52,7 @@ Sistema de citas multi-negocio para barberías y salones de uñas. Cada negocio 
 | `DB_POOL_SIZE` | Conexiones MySQL por proceso. Predeterminado 8, rango de 1 a 32 |
 | `DB_SSL_CA` | Ruta al certificado CA de MySQL, obligatoria fuera de `ENV=development`. Se verifican el certificado y la identidad del servidor |
 | `SECRET_KEY` | Firma de las sesiones (JWT). Mínimo 32 caracteres; cambiarla cierra todas las sesiones |
-| `COTIZACION_SECRET` | Firma HMAC-SHA256 de las cotizaciones de servicios; secreto aleatorio independiente de `SECRET_KEY`, mínimo 32 caracteres |
+| `COTIZACION_SECRET` | Obligatoria al arrancar fuera de desarrollo. Firma HMAC-SHA256 de cotizaciones, incluso sin extras. Mínimo 32 caracteres aleatorios, independiente de `SECRET_KEY`. |
 | `ENV` | `development` habilita `/docs` y los orígenes locales de CORS; cualquier otro valor es producción |
 | `ALLOWED_ORIGINS` | Orígenes exactos separados por coma, sin comodines ni rutas. Fuera de desarrollo se exige HTTPS |
 | `URL_PUBLICA` | Solo en desarrollo, URL de los recordatorios. En producción siempre se usa `https://citas.sancodex.com` |
@@ -84,7 +84,7 @@ Para una vista previa aislada, configura en Pages Preview los orígenes HTTPS ex
 
 **Verificación previa.** El candidato requiere 018. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API verifica la estructura al arrancar y se detiene si difiere. El estado de Aiven requiere una verificación independiente.
 
-**Secreto de cotizaciones:** configurar `COTIZACION_SECRET` en Render antes de habilitar el flujo de variantes y extras. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
+**Secreto de cotizaciones:** configurar `COTIZACION_SECRET` antes del arranque en cada entorno fuera de desarrollo. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 
 **Después de desplegar,** comprueba `GET /salud` (responde `{"estado": "ok"}` si la base conecta) y abre una página pública de un negocio. Comprueba también una reserva con variantes/extras y una reserva sin extras.
 

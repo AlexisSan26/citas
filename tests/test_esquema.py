@@ -28,6 +28,7 @@ def test_a16_impide_arranque_si_falta_esquema(app, monkeypatch):
         raise RuntimeError("Esquema incompatible")
 
     monkeypatch.setattr(main, "ENV", "production")
+    monkeypatch.setenv("COTIZACION_SECRET", "x" * 32)
     monkeypatch.setattr(main, "verificar", incompleto, raising=False)
     with pytest.raises(RuntimeError, match="incompatible"):
         with TestClient(app):

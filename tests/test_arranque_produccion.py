@@ -1,6 +1,7 @@
 """Comprueba Uvicorn en modo producción con el MySQL local de la suite."""
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -42,6 +43,7 @@ def api_produccion_local(ca_mysql_pruebas, tmp_path, request):
     request.getfixturevalue("_test_schema_listo")
     registro = tmp_path / "uvicorn.log"
     entorno = dict(os.environ, ENV="production", DB_SSL_CA=str(ca_mysql_pruebas),
+                   COTIZACION_SECRET=secrets.token_urlsafe(32),
                    ALLOWED_ORIGINS=ORIGEN, PYTHONIOENCODING="utf-8")
     comando = [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "0"]
     with registro.open("wb") as salida, subprocess.Popen(
@@ -83,3 +85,34 @@ def test_arranque_uvicorn_con_mysql_tls_y_perfil_de_produccion(api_produccion_lo
     assert "access-control-allow-origin" not in origen_local.headers
     for ruta in ("/docs", "/redoc", "/openapi.json"):
         assert api.get(ruta).status_code == 404
+
+
+@pytest.mark.parametrize("caso", ["ausente", "corta", "compartida"])
+def test_m29_impide_arrancar_sin_clave_independiente(app, monkeypatch, caso):
+    import main
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(main, "ENV", "staging")
+    valor = "demasiado-corta" if caso == "corta" else os.environ["SECRET_KEY"]
+    if caso == "ausente":
+        monkeypatch.delenv("COTIZACION_SECRET")
+    else:
+        monkeypatch.setenv("COTIZACION_SECRET", f" {valor} ")
+    with pytest.raises(RuntimeError, match="COTIZACION_SECRET") as error:
+        with TestClient(app):
+            pass
+    assert valor not in str(error.value)
+
+
+def test_m29_cotizar_y_reservar_sin_extras(api_produccion_local, negocio, fecha_futura):
+    api = api_produccion_local
+    ruta = f"/publico/{negocio['slug']}"
+    servicio = {"prestador_id": negocio["luis"], "servicio_id": negocio["corte"]}
+    cotizacion = api.post(ruta + "/cotizar", json={**servicio, "extras_ids": []})
+    assert cotizacion.status_code == 200
+    respuesta = api.post(ruta + "/agendar", json={
+        **servicio, "fecha": fecha_futura, "hora": "10:00",
+        "cotizacion_token": cotizacion.json()["cotizacion_token"],
+        "cliente_nombre": "Prueba", "cliente_telefono": "2281112233"})
+    assert respuesta.status_code == 200
+    assert respuesta.json()["precio"] == cotizacion.json()["precio"]

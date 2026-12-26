@@ -18,6 +18,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from auth import register_auth_routes, register_google_route, register_yo_route, limiter
+from cotizaciones import validar_configuracion_cotizaciones
 from database import conectar_bd
 from esquema import verificar
 from routers import publico, panel, admin, registro
@@ -35,6 +36,7 @@ logging.basicConfig(
 @asynccontextmanager
 async def preparar_api(app):
     if ENV != "development":
+        validar_configuracion_cotizaciones()
         with conectar_bd() as conexion:
             evidencia = verificar(conexion)
         logging.getLogger("esquema").info("Esquema verificado %s", evidencia)

@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama, pendiente de integración. No implica despliegue.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 2 | M21 | Corregido | 40 paquetes de producción y 70 de desarrollo instalados con hashes en entorno limpio. CI, Dependabot y caducidad probados en test_ci.py. |
 | 2 | B08 | Evaluado, pendiente de parche | Aplicabilidad revisada el 26/12/2026. Logo, portada e iconos probados sin ImageMath. El aviso CVE-2026-137940 sigue abierto. |
 | 2 | A12 | Corregido | API común de Pages y navegador. test_dominios.mjs comprueba el bloqueo y las solicitudes a una API sintética. |
-| 2 | M29 | Pendiente | — |
+| 2 | M29 | Corregido | Arranque fuera de desarrollo con clave ausente, corta, compartida o independiente y reserva sin extras en test_arranque_produccion.py. |
 | 3 | M03 | Pendiente | — |
 | 3 | M25 | Pendiente | — |
 | 3 | M26 | Pendiente | — |
@@ -81,3 +81,4 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 - A16. Antes de integrar, conciliar la huella 018 en la base de destino y conservar el registro JSON por entorno. No se consultó Aiven ni se atribuyeron fechas de ejecución a migraciones históricas.
 - B08. Revisar la publicación del parche y la decisión sobre la promoción con el responsable en el bloque 9 si el aviso persiste. La auditoría de CI falla mientras siga detectado y sin excepción aprobada.
 - A12. Autorizar y configurar el origen del preview y su API aislada en Pages. Verificar con datos sintéticos y revisar CORS antes de habilitarlo.
+- M29. Antes de integrar, confirmar que el entorno de destino tiene una clave de cotización independiente y válida, sin copiar ni compartir valores.
