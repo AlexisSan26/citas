@@ -30,6 +30,14 @@ def duracion_cita(cita: dict) -> int:
     return int((cita['hora_fin'] - cita['hora_inicio']).total_seconds() // 60)
 
 
+def registrar_movimiento(cursor, negocio_id, cita_id, cita, datos, origen):
+    cursor.execute("""
+        INSERT INTO movimientos_cita (negocio_id, cita_id, fecha_anterior, hora_anterior,
+                                       fecha_nueva, hora_nueva, origen)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """, (negocio_id, cita_id, cita["fecha"], cita["hora_inicio"], datos.fecha, datos.hora, origen))
+
+
 def ya_empezo(cita: dict) -> bool:
     return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
 

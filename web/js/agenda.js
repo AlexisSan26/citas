@@ -207,7 +207,8 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
                 ${!enCurso && !pendienteCierre ? `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-renovar-enlace" data-id="${c.id}">Renovar enlace</button>` : ""}
                 ${tel ? `<a class="btn btn-outline-dark btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
                 ${enCurso || pendienteCierre ? `
-                    <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-mover-cita" data-id="${c.id}">Cambiar hora</button>
+                    ${fecha < hoyMX() ? '<small>Cierra esta cita y crea otra para una nueva fecha.</small>' :
+                        `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-mover-cita" data-id="${c.id}">Cambiar hora</button>`}
                     <button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="no_llego">No llegó</button>` : ""}
                 <button class="btn btn-outline-danger btn-sm" data-panel-action="agenda-cancelar" data-id="${c.id}">Cancelar cita</button>
                 ${tel ? `<button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-bloquear" data-id="${c.id}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Bloquear número</button>` : ""}

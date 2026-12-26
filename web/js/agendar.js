@@ -72,6 +72,11 @@ async function abrirNuevaCita(seleccion = {}) {
 function abrirMoverCita(id) {
     _citaMover = _citasAgenda.find(c => c.id === id);
     if (!_citaMover) return;
+    if (_citaMover.fecha < hoyMX()) {
+        _citaMover = null;
+        mostrarToast("Cierra la cita anterior y crea una nueva.", true);
+        return;
+    }
     _prepararVentana(`Mover cita de ${_citaMover.cliente_nombre}`, _citaMover.fecha);
     cargarHorasCita();
 }
@@ -221,13 +226,15 @@ async function guardarCita() {
     if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
     if (!cita && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
+    const confirmarHoy = !!cita?.fecha && cita.fecha === hoyMX() && (cita.fecha !== fecha || cita.hora_inicio !== hora);
+    if (confirmarHoy && !confirm(`¿Mover la cita de ${cliente} de hoy a las ${cita.hora_inicio} al ${fecha} a las ${hora}?`)) return;
     const peticion = _horasCitaReq;
     const boton = _campo("btn-guardar-cita");
     boton.disabled = true;
     let sinCambios = false;
     try {
         if (cita) {
-            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora });
+            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora, confirmar_hoy: confirmarHoy });
             sinCambios = resultado?.sin_cambios;
         } else {
             await api("/panel/citas", "POST", {

@@ -112,6 +112,7 @@ class CitaPanel(CitaNueva):
 
 
 class Reprogramacion(BaseModel):
+    confirmar_hoy: bool = False
     fecha: date
     hora: HoraHHMM
 

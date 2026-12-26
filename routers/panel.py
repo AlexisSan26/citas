@@ -22,7 +22,7 @@ import push
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           duracion_servicio, hhmm, intervalo_cita,
-                          paquete_con_cotizacion, ya_empezo)
+                          paquete_con_cotizacion, ya_empezo, registrar_movimiento)
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 
 logger = logging.getLogger(__name__)
@@ -298,6 +298,8 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
                 raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
             if cita["estado"] != "activa":
                 raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
+            if cita["fecha"] < ahora_mx().date():
+                raise HTTPException(409, "Cierra la cita anterior y crea una nueva.")
             # Una cita histórica del servicio padre sigue siendo movible aunque
             # después se hayan agregado variantes al catálogo.
             duracion_servicio(cursor, user.id_negocio, prestador_id, servicio_id)
@@ -420,10 +422,16 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
             conexion.rollback()
             return {"mensaje": "Cita sin cambios", "sin_cambios": True}
+        hoy = ahora_mx().date()
+        if cita["fecha"] < hoy:
+            raise HTTPException(409, "Cierra la cita anterior y crea una nueva.")
+        if cita["fecha"] == hoy and not datos.confirmar_hoy:
+            raise HTTPException(409, "Confirma el cambio de la cita de hoy.")
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
                                           excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
+        registrar_movimiento(cursor, user.id_negocio, id_cita, cita, datos, "panel")
         cursor.execute("UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0 "
                        "WHERE id = %s", (datos.fecha, inicio, fin, id_cita))
         conexion.commit()

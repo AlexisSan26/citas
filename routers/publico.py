@@ -26,7 +26,7 @@ from models import CitaNueva, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           duracion_servicio, hhmm, intervalo_cita,
-                          paquete_con_cotizacion, ya_empezo)
+                          paquete_con_cotizacion, ya_empezo, registrar_movimiento)
 from disponibilidad import horas_libres, ahora_mx
 import push
 
@@ -560,6 +560,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
 
         inicio, fin = intervalo_cita(datos.hora, duracion)
+        registrar_movimiento(cursor, cita["negocio_id"], cita["id"], cita, datos, "cliente")
         cursor.execute("""
             UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0
             WHERE id = %s

@@ -29,3 +29,28 @@ def test_m03_mismo_inicio_conserva_recordatorio_y_no_avisa(client, negocio, fech
         assert r.status_code == 200 and r.json()["sin_cambios"]
     assert sql("SELECT recordatorio_enviado FROM citas WHERE token=%s", (token,), uno=True)["recordatorio_enviado"]
     assert not avisos
+
+
+@pytest.mark.parametrize("dias", [-1, 0, 1])
+def test_m25_origen_y_movimientos(client, negocio, fecha_futura, sql, dueno, dias):
+    from datetime import timedelta
+    from disponibilidad import ahora_mx
+    publica, panel = reservar(client, negocio, fecha_futura, sql)
+    origen = ahora_mx().date() + timedelta(days=dias)
+    token = publica.split("/")[-1]
+    sql("UPDATE citas SET fecha=%s WHERE token=%s", (origen, token))
+    mover = {"fecha": fecha_futura, "hora": "12:00"}
+    def enviar():
+        return client.put(panel + "/reprogramar", headers=dueno["headers"], json=mover)
+    r = enviar()
+    if dias <= 0:
+        assert r.status_code == 409
+        mover["confirmar_hoy"] = True
+        r = enviar()
+    historial = sql("SELECT * FROM movimientos_cita WHERE negocio_id=%s", (negocio["id"],))
+    if dias < 0:
+        assert r.status_code == 409 and not historial
+        assert sql("SELECT fecha FROM citas WHERE token=%s", (token,), uno=True)["fecha"] == origen
+    else:
+        assert r.status_code == 200 and len(historial) == 1
+        assert historial[0]["fecha_anterior"] == origen and str(historial[0]["hora_anterior"]) == "10:00:00"

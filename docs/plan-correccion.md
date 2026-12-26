@@ -18,7 +18,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 2 | A12 | Corregido | API común de Pages y navegador. test_dominios.mjs comprueba el bloqueo y las solicitudes a una API sintética. |
 | 2 | M29 | Corregido | Arranque fuera de desarrollo con clave ausente, corta, compartida o independiente y reserva sin extras en test_arranque_produccion.py. |
 | 3 | M03 | Corregido | Prueba de fecha y hora idénticas en ambos canales en test_bloque3.py. |
-| 3 | M25 | Pendiente | — |
+| 3 | M25 | Corregido | Migración 019. Pruebas de ayer, hoy con confirmación y mañana en test_bloque3.py. |
 | 3 | M26 | Pendiente | — |
 | 3 | M01 | Pendiente | — |
 | 3 | M02 | Pendiente | — |
