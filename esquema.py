@@ -1,7 +1,9 @@
 """Verificación de solo lectura. Una huella acredita estructura, no la fecha histórica de un DDL."""
 import hashlib
 import json
+import logging
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -47,6 +49,87 @@ def estructura(conexion):
 
 def huella(datos):
     return hashlib.sha256(json.dumps(datos, sort_keys=True).encode()).hexdigest()
+
+
+def referencia_arranque():
+    return json.loads((DB / f"estructura_{VERSION:03}.json").read_text(encoding="utf8"))
+
+
+def _claves(datos, grupo):
+    # Agrupar todas las partes de cada clave. Una UNIQUE con una columna más
+    # ya no protege la combinación original, aunque conserve el nombre.
+    claves = {}
+    for tabla, nombre, *partes in datos[grupo]:
+        if grupo == "indices":
+            no_unico, posicion, columna, prefijo, _, _ = partes
+            if no_unico:
+                continue
+            partes = (posicion, columna, prefijo)
+        claves.setdefault((tabla, nombre), []).append(tuple(partes))
+    return {(tabla, tuple(sorted(filas))) for (tabla, _), filas in claves.items()}
+
+
+def _columna_compatible(actual, requerida, unica):
+    tipo, *atributos, cotejamiento = actual
+    esperado, *minimos, original = requerida
+    if atributos != minimos:
+        return False
+    if tipo != esperado:
+        # Una ampliación de VARCHAR conserva el espacio que necesita la API.
+        a, b = (re.fullmatch(r"varchar\((\d+)\)", t) for t in (tipo, esperado))
+        if not a or not b or int(a[1]) < int(b[1]):
+            return False
+    if cotejamiento == original:
+        return True
+    if original != "utf8mb4_unicode_ci" or not (cotejamiento or "").startswith("utf8mb4_"):
+        return False
+    # En claves de texto también importa la comparación de mayúsculas y acentos.
+    return not unica or (cotejamiento.endswith("_ci") and "_as_" not in cotejamiento)
+
+
+def _comprobar_minimos(datos, base):
+    tablas = dict(base["tablas"])
+    if not tablas.items() <= dict(datos["tablas"]).items():
+        raise RuntimeError("Esquema incompatible: falta una tabla requerida o cambió su motor")
+    for grupo in ("indices", "referencias"):
+        if not _claves(base, grupo) <= _claves(datos, grupo):
+            raise RuntimeError(f"Esquema incompatible: faltan o cambiaron {grupo} requeridos")
+
+    def controles(filas):
+        return {(tabla, activo, expresion) for tabla, _, activo, expresion in filas}
+
+    if not controles(base["controles"]) <= controles(datos["controles"]):
+        raise RuntimeError("Esquema incompatible: falta o cambió una restricción CHECK")
+
+    unicas = {(t, c) for t, _, no_unico, _, c, *_ in base["indices"] if not no_unico}
+    columnas = {(t, c): resto for t, c, *resto in datos["columnas"]}
+    for tabla, nombre, *requerida in base["columnas"]:
+        # La API no lee ni escribe estas marcas de auditoría. Si existen, solo
+        # necesitan permitir INSERT sin especificar un valor, como los campos nuevos.
+        if nombre in {"creado_en", "creada_en", "actualizado_en"}:
+            continue
+        clave = (tabla, nombre)
+        actual = columnas.pop(clave, None)
+        if not actual or not _columna_compatible(actual, requerida, clave in unicas):
+            raise RuntimeError(f"Esquema incompatible: falta o cambió {tabla}.{nombre}")
+    for (tabla, _), (_, nula, defecto, extra, expresion, _) in columnas.items():
+        if (tabla in tablas and nula == "NO" and defecto is None
+                and not expresion and "auto_increment" not in extra):
+            raise RuntimeError(f"Esquema incompatible: nueva columna obligatoria sin valor en {tabla}")
+
+
+def verificar_arranque(conexion):
+    datos = estructura(conexion)
+    actual = huella(datos)
+    versiones = json.loads((DB / "esquemas.json").read_text())["estructuras"]
+    version = next((v for v, h in versiones.items() if h == actual), None)
+    if version != f"{VERSION:03}":
+        _comprobar_minimos(datos, referencia_arranque())
+        logging.getLogger("esquema").warning(
+            "Esquema compatible con %03d pero diferente. Versión detectada %s. Revisar con el CLI.",
+            VERSION, version or "desconocida")
+    return {"entorno": os.getenv("ENV", "production"), "version": version, "sha256": actual,
+            "verificado_utc": datetime.now(timezone.utc).isoformat()}
 
 
 def verificar(conexion, esperada=VERSION):

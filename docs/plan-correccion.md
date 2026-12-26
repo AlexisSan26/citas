@@ -10,7 +10,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 1 | A13 | Corregido en la API | Rechazo 413 por cabecera y por bytes en ASGI, antes del análisis. Pruebas de fragmentos e imágenes en `test_imagenes.py`. |
 | 1 | B12 | Corregido | Margen de título, texto y botones a 320, 360, 390 y 1440 px con texto al 100, 150 y 200 % en `navegador.py`. |
 | 2 | M18 | Corregido | CI con MySQL 8.4, TLS verificado, fixture y migraciones. Prueba en test_ci.py. |
-| 2 | A16 | Corregido | Arranque de solo lectura y evidencia JSON por entorno en esquema.py. Probado rechazo de 014 y aceptación de 018 con TLS. |
+| 2 | A16 | Corregido | Arranque con mínimos de 018, aviso ante ampliaciones compatibles y verificación exacta en CLI y CI. Pruebas en test_esquema.py. |
 | 2 | M19 | Corregido | Inventario generado de 001–018 y guías de instalación y actualización desde 014, verificadas en test_esquema.py. |
 | 2 | M20 | Corregido | Instalación verificada con usuario restringido, destino explícito, cero negocios y cero usuarios. Demo separada. Ver test_esquema.py. |
 | 2 | M21 | Corregido | 40 paquetes de producción y 70 de desarrollo instalados con hashes en entorno limpio. CI, Dependabot y caducidad probados en test_ci.py. |

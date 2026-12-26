@@ -82,7 +82,7 @@ Para una vista previa aislada, configura en Pages Preview los orígenes HTTPS ex
 
 **Base de datos (Aiven):** las migraciones se corren manualmente, en orden. La aplicación usa un usuario aparte (`citas_app`) que solo toca la base `citas`.
 
-**Verificación previa.** El candidato requiere 018. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API verifica la estructura al arrancar y se detiene si difiere. El estado de Aiven requiere una verificación independiente.
+**Verificación previa.** El candidato requiere 018. Compara el destino con `python esquema.py --base "$DB_NAME"` antes de integrar. Fuera de desarrollo, la API comprueba al arrancar los [requisitos mínimos del esquema](docs/base-de-datos.md#compatibilidad-al-arrancar) y advierte de diferencias compatibles. El estado de Aiven requiere una verificación independiente.
 
 **Secreto de cotizaciones:** configurar `COTIZACION_SECRET` antes del arranque en cada entorno fuera de desarrollo. Generarlo localmente con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. No reutilizar `SECRET_KEY`, no compartirlo por chat y no guardarlo en Git ni en el frontend.
 

@@ -20,7 +20,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from auth import register_auth_routes, register_google_route, register_yo_route, limiter
 from cotizaciones import validar_configuracion_cotizaciones
 from database import conectar_bd
-from esquema import verificar
+from esquema import verificar_arranque
 from routers import publico, panel, admin, registro
 
 load_dotenv()
@@ -38,7 +38,7 @@ async def preparar_api(app):
     if ENV != "development":
         validar_configuracion_cotizaciones()
         with conectar_bd() as conexion:
-            evidencia = verificar(conexion)
+            evidencia = verificar_arranque(conexion)
         logging.getLogger("esquema").info("Esquema verificado %s", evidencia)
     yield
 
