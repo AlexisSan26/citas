@@ -7,7 +7,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | --- | --- | --- | --- |
 | 1 | A01 | Corregido | Prueba de respuesta tardía con dos citas y cambio de sesión en `test_reservas_catalogo.mjs` |
 | 1 | A02 | Corregido | Vigencia, bloqueo de altas y cambios, consulta, descarga diaria y cancelación en `test_panel.py` y `navegador_api.py` (360 y 1440 px). |
-| 1 | A13 | Pendiente | — |
+| 1 | A13 | Corregido en la API | Rechazo 413 por cabecera y por bytes en ASGI, antes del análisis. Pruebas de fragmentos e imágenes en `test_imagenes.py`. |
 | 1 | B12 | Pendiente | — |
 | 2 | M18 | Pendiente | — |
 | 2 | A16 | Pendiente | — |
@@ -73,3 +73,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 - A15 precede a A10. M14 precede a M31 y A14. Coordinar M13 con M32.
 - A05 precede a A04, M16, M17 y B01. Conservar la continuidad de citas de A02.
 - M28 va después del bloque 6. El bloque 9 se trabaja con el responsable.
+
+## Verificación externa para el bloque 9
+
+- Confirmar con el responsable si el proxy de entrada permite replicar los topes de A13. El límite de la API es 65 536 bytes, salvo PUT de logo y portada, con 1 114 112 bytes por formulario y 1 048 576 por archivo. No se ha cambiado infraestructura.

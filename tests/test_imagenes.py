@@ -189,3 +189,41 @@ def test_pillow_con_correccion_de_metadatos_png():
     assert int(instalada.split(".")[0]) >= 13
     requisitos = (Path(__file__).parents[1] / "requirements.txt").read_text().lower().splitlines()
     assert f"pillow=={instalada}" in requisitos
+
+
+def test_a13_limite_antes_del_analisis_y_margen_multipart(client, dueno):
+    origen = "http://localhost:5500"
+    exceso = b"x" * (64 * 1024 + 1)
+    r = client.post("/login", content=exceso, headers={"Content-Type": "application/json", "Origin": origen})
+    assert r.status_code == 413
+    assert r.headers["access-control-allow-origin"] == origen and r.headers["x-request-id"]
+    assert client.post("/login", content=exceso[:-1]).status_code == 422
+    for tipo in ("logo", "portada"):
+        ruta = f"/panel/imagen/{tipo}"
+        archivo = PNG.ljust(1024 * 1024, b"\0")
+        assert client.put(ruta, headers=dueno["headers"], files={"archivo": ("a.png", archivo)}).status_code == 200
+        assert client.put(ruta, headers=dueno["headers"], content=archivo + exceso).status_code == 413
+
+
+def test_a13_rechazo_temprano_sin_analizar_ni_leer_el_resto(app):
+    import asyncio
+    from main import LimiteCuerpo, MAX_CUERPO
+
+    async def analizar(*args):
+        raise AssertionError("La petición excesiva llegó al analizador")
+
+    async def comprobar(cabeceras, partes):
+        mensajes = []
+        async def recibir():
+            return {"type": "http.request", "body": partes.pop(0), "more_body": True}
+
+        async def enviar(mensaje):
+            mensajes.append(mensaje)
+
+        scope = {"type": "http", "method": "POST", "path": "/login", "headers": cabeceras}
+        await LimiteCuerpo(analizar)(scope, recibir, enviar)
+        assert mensajes[0]["status"] == 413 and not partes
+
+    asyncio.run(comprobar([(b"content-length", str(MAX_CUERPO + 1).encode())], []))
+    for cabeceras in ([], [(b"content-length", b"1")]):
+        asyncio.run(comprobar(cabeceras, [b"x" * MAX_CUERPO, b"x"]))

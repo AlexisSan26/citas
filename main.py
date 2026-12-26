@@ -92,7 +92,57 @@ def manejar_pool_agotado(request: Request, exc: PoolError):
     )
 
 
+MAX_CUERPO = 64 * 1024
+RUTAS_IMAGEN = {"/panel/imagen/logo", "/panel/imagen/portada"}
+
+
+class LimiteCuerpo:
+    """Acota la entrada antes de que FastAPI analice JSON o cree archivos temporales."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        limite = MAX_CUERPO
+        if scope["method"] == "PUT" and scope["path"] in RUTAS_IMAGEN:
+            limite += panel.MAX_IMAGEN  # El margen cubre los campos y separadores multipart.
+        rechazo = JSONResponse({"detail": "El cuerpo de la solicitud es demasiado grande."}, status_code=413)
+        for nombre, valor in scope["headers"]:
+            if nombre == b"content-length":
+                if not valor.isdigit():
+                    return await JSONResponse({"detail": "Longitud inválida."}, status_code=400)(scope, receive, send)
+                longitud = valor.lstrip(b"0") or b"0"
+                if len(longitud) > len(str(limite)) or int(longitud) > limite:
+                    return await rechazo(scope, receive, send)
+
+        # No confiar en Content-Length. Contar también peticiones fragmentadas sin cabecera.
+        cuerpo = bytearray()
+        while True:
+            mensaje = await receive()
+            if mensaje["type"] == "http.disconnect":
+                return
+            parte = mensaje.get("body", b"")
+            if len(cuerpo) + len(parte) > limite:
+                return await rechazo(scope, receive, send)
+            cuerpo.extend(parte)
+            if not mensaje.get("more_body", False):
+                break
+
+        async def recibir():
+            nonlocal cuerpo
+            if cuerpo is None:
+                return await receive()
+            datos, cuerpo = bytes(cuerpo), None
+            return {"type": "http.request", "body": datos, "more_body": False}
+
+        await self.app(scope, recibir, send)
+
+
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(LimiteCuerpo)
 
 
 def _origenes_cors(config: str, entorno: str) -> list[str]:
