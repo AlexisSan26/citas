@@ -82,3 +82,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 - B08. Revisar la publicación del parche y la decisión sobre la promoción con el responsable en el bloque 9 si el aviso persiste. Retirar la excepción al instalar el parche. La auditoría sigue activa y la excepción vence el 09/01/2027 UTC.
 - A12. Autorizar y configurar el origen del preview y su API aislada en Pages. Verificar con datos sintéticos y revisar CORS antes de habilitarlo.
 - M29. Antes de integrar, confirmar que el entorno de destino tiene una clave de cotización independiente y válida, sin copiar ni compartir valores.
+
+## Seguimiento de A12
+
+Corregida la regresión de vistas sociales y manifest en Workers. Ambas Functions usan `redirect: "manual"` y rechazan respuestas sin `ok`. Pruebas de integración en workerd mediante Miniflare, con logo, iconos y respuestas 301, 302, 307, 308, 404 y 503. Los fetch del navegador permanecen intactos.

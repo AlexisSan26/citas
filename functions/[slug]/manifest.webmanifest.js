@@ -20,7 +20,7 @@ export async function onRequest({ request, params, env }) {
     };
     let negocio;
     try {
-        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "error" });
+        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "manual" });
         if (!r.ok) return generico();
         negocio = await r.json();
     } catch (e) {

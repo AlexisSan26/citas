@@ -136,7 +136,7 @@ test("A12: navegador, vista social e iconos usan la misma API sintética", async
     t.after(() => { delete globalThis.HTMLRewriter; });
     const pedir = async (url, opciones) => {
         llamadas.push(url);
-        assert.equal(opciones.redirect, "error");
+        assert.equal(opciones.redirect, llamadas.length <= 2 ? "manual" : "error");
         return Response.json({});
     };
     t.mock.method(globalThis, "fetch", pedir);

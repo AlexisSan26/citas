@@ -62,6 +62,13 @@ jobs:
       - name: Validar sintaxis de JavaScript
         run: |
           for f in web/js/*.js web/sw.js functions/*.js functions/*/*.js; do node --check "$f"; done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Probar Pages Functions en workerd
+        run: |
+          npm ci
+          npm run test:workers
       - name: Ejecutar todas las pruebas JavaScript
         run: node --test tests/*.mjs
       - name: Configurar TLS efímero en el MySQL desechable

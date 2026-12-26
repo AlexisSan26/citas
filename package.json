@@ -1,0 +1,11 @@
+{
+  "name": "agenda-ya-functions-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:workers": "node --test tests/workers/*.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}

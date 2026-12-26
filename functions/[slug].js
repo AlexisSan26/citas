@@ -36,7 +36,7 @@ async function conVistaPrevia(respuesta, api, slug, origen) {
     let negocio;
     try {
         // Si el servidor está dormido no se espera de más: sale el enlace sin vista previa.
-        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "error" });
+        const r = await fetch(`${api}/publico/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000), redirect: "manual" });
         if (!r.ok) return respuesta;   // negocio que no existe, desactivado o vencido
         negocio = await r.json();
     } catch (e) {
