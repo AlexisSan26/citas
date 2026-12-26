@@ -310,6 +310,10 @@ async function iniciarPagina() {
     try {
         _negocio = await apiPublica(`/publico/${slug}`);
     } catch (e) {
+        if (e.status === 404 && _leerCitas(slug).length) {
+            document.querySelector('#vista-mis-citas [data-accion="volver-agendar"]').classList.add("oculto");
+            return abrirMisCitas();
+        }
         mostrarError(e.message === "Negocio no encontrado"
             ? "No encontramos este negocio. Revisa el enlace o pídele uno nuevo."
             : e.message, e.message !== "Negocio no encontrado");

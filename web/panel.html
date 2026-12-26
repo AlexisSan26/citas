@@ -103,6 +103,10 @@
 
     <!-- Agenda -->
     <section id="pantalla-agenda" class="pantalla">
+        <div id="aviso-plan-vencido" class="alert alert-warning" role="status">
+            Tu plan venció. Puedes consultar y cancelar tus citas. Al renovar podrás volver a agendar.
+            <button type="button" class="btn btn-outline-dark my-1" data-panel-click="descargar-agenda">Descargar agenda del día</button>
+        </div>
         <div class="agenda-encabezado">
             <h2 id="agenda-titulo-fecha">Citas</h2>
             <button type="button" class="btn btn-dark agenda-crear" data-panel-click="nueva-cita">

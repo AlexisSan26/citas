@@ -15,6 +15,7 @@ class TokenData(BaseModel):
     id_usuario: int
     rol: Rol
     token_version: int
+    plan_vencido: bool = Field(False, exclude=True)
     sesion: str | None = Field(None, exclude=True)
     expira: int | None = Field(None, exclude=True)
 

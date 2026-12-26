@@ -21,10 +21,12 @@ async function iniciarMiCita(token) {
     }
     _slug = _cita.slug;
     guardarMiCita(_slug, token);   // si abrió el enlace de WhatsApp en este teléfono, también queda en «Mis citas»
-    try {   // con los colores y el nombre del negocio; si no se pueden cargar, la cita se muestra igual
-        _negocio = await apiPublica(`/publico/${_slug}`);
-        aplicarApariencia(_negocio);
-    } catch (e) { /* sin apariencia */ }
+    if (_cita.permite_reprogramar !== false) {
+        try {
+            _negocio = await apiPublica(`/publico/${_slug}`);
+            aplicarApariencia(_negocio);
+        } catch (e) { /* La cita se muestra igual sin apariencia. */ }
+    }
     _pintarMiCita();
     mostrarVista("vista-cita");
 }
@@ -48,7 +50,9 @@ function _pintarMiCita() {
 
     const modificable = c.estado === "activa" && !_yaEmpezo(c);
     $("cita-acciones").classList.toggle("oculto", !modificable);
-    if (!modificable) $("bloque-reprogramar").classList.add("oculto");
+    const sinReservas = c.permite_reprogramar === false;
+    document.querySelector('#cita-acciones [data-accion="abrir-reprogramar"]').classList.toggle("oculto", sinReservas);
+    if (!modificable || sinReservas) $("bloque-reprogramar").classList.add("oculto");
 
     if (c.estado === "cancelada") {
         _mensajeCita("Esta cita fue cancelada y su hora quedó libre.");
@@ -59,7 +63,7 @@ function _pintarMiCita() {
     }
 
     // Si la cita ya no sirve, se ofrece agendar una nueva
-    if (!modificable) {
+    if (!modificable && !sinReservas) {
         const nueva = urlDeNegocio(c.slug);
         if (!$("cita-nueva")) {
             $("cita-msg").insertAdjacentHTML("afterend",
@@ -76,9 +80,9 @@ async function cancelarMiCita() {
     try {
         await apiPublica(`/cita/${_token}/cancelar`, "POST");
         _quitarMiCita(_slug, _token);
-        _cita = { estado: "cancelada", slug: _slug };
+        _cita = { estado: "cancelada", slug: _slug, permite_reprogramar: _cita.permite_reprogramar };
         _pintarMiCita();
-        _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
+        if (_cita.permite_reprogramar !== false) _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
     } catch (e) {
         _mensajeCita(e.message, true);
     }

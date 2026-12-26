@@ -723,3 +723,9 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     outline: 3px solid #2458a6;
     outline-offset: 2px;
 }
+
+/* La agenda conserva el calendario y la cancelación al vencer el plan. */
+body:not(.plan-vencido) #aviso-plan-vencido,
+.plan-vencido :is(.agenda-crear, #agenda-prestador, .agenda-enlace-horas, #agenda-disponibles,
+    #onboarding-panel, #nav-nueva, #nav-recordatorios, #menu-recordatorios, #menu-avisos,
+    #menu-panel details:not(:last-of-type), [data-panel-click="abrir-password"]) { display: none !important; }

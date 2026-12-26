@@ -6,7 +6,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
 | 1 | A01 | Corregido | Prueba de respuesta tardía con dos citas y cambio de sesión en `test_reservas_catalogo.mjs` |
-| 1 | A02 | Pendiente | — |
+| 1 | A02 | Corregido | Vigencia, bloqueo de altas y cambios, consulta, descarga diaria y cancelación en `test_panel.py` y `navegador_api.py` (360 y 1440 px). |
 | 1 | A13 | Pendiente | — |
 | 1 | B12 | Pendiente | — |
 | 2 | M18 | Pendiente | — |

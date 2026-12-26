@@ -45,6 +45,12 @@ def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int) -> s
     )
 
 
+def con_plan_vencido(endpoint):
+    """Excepción explícita para consultar y cancelar compromisos del dueño."""
+    endpoint.con_plan_vencido = True
+    return endpoint
+
+
 def get_current_user(token: str = Depends(oauth2_scheme), request: Request = None) -> TokenData:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -91,12 +97,15 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
             raise credentials_exception
 
         # Una suscripción vencida tampoco debe impedir la salida.
-        saliendo = request is not None and request.scope["endpoint"] is cerrar_sesion
+        endpoint = request.scope["endpoint"] if request is not None else None
+        saliendo = endpoint is cerrar_sesion
+        vencido = False
         if u['negocio_id'] is not None and not saliendo:
             if not u['negocio_activo']:
                 raise credentials_exception
             hoy = datetime.now(TZ_MX).date()
-            if u['vence_el'] is not None and u['vence_el'] < hoy:
+            vencido = u['vence_el'] is not None and u['vence_el'] < hoy
+            if vencido and not (u['rol'] == 'dueno' and getattr(endpoint, "con_plan_vencido", False)):
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
                     detail="Terminó tu periodo. Escríbeme por WhatsApp al +52 1 771 888 9377 para continuar."
@@ -104,7 +113,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
 
         # El rol viene de la base de datos, no del token
         return TokenData(id_negocio=id_negocio, id_usuario=id_usuario, rol=u['rol'],
-                         token_version=token_version, sesion=sesion, expira=payload["exp"])
+                         token_version=token_version, plan_vencido=vencido, sesion=sesion, expira=payload["exp"])
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -231,6 +240,7 @@ def register_yo_route(app):
     app.post("/yo/salir")(cerrar_sesion)
 
     @app.get("/yo")
+    @con_plan_vencido
     def obtener_yo(user: TokenData = Depends(get_current_user)):
         conexion = conectar_bd()
         cursor = None
@@ -249,6 +259,7 @@ def register_yo_route(app):
                 "slug": fila["slug"] if fila else None,
                 "logo_url": fila["logo_url"] if fila else None,
                 "rol": user.rol,
+                "plan_vencido": user.plan_vencido,
             }
         finally:
             cerrar_recursos(cursor, conexion)

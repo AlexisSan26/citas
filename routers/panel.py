@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from auth import get_current_user
+from auth import get_current_user, con_plan_vencido
 from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, RangoHorario, BloqueoNuevo, Apariencia, CitaPanel,
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
@@ -173,6 +173,7 @@ def _citas_pendientes(cursor, id_negocio: int, prestador_id: int) -> list[dict]:
 
 # ─── Agenda ───────────────────────────────────────────────────────────────────
 @router.get("/agenda")
+@con_plan_vencido
 def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
            prestador_id: int | None = None, user: TokenData = Depends(get_current_user)):
     """Citas de `fecha` (hoy si no viene) y los `dias` siguientes, de todos los estados."""
@@ -224,10 +225,13 @@ def renovar_enlace(id_cita: int, user: TokenData = Depends(get_current_user)):
 
 
 @router.put("/citas/{id_cita}/estado")
+@con_plan_vencido
 def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depends(get_current_user)):
     """Cancelar, marcar «no llegó» o «completada». Una cita cancelada ya no se revive
     (su hora pudo haberla tomado alguien más)."""
     _require_dueno(user)
+    if user.plan_vencido and datos.estado != "cancelada":
+        raise HTTPException(status_code=402, detail="Con el plan vencido solo puedes consultar y cancelar citas.")
     conexion = conectar_bd()
     cursor = None
     try:

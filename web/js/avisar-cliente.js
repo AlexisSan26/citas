@@ -17,7 +17,7 @@ function ofrecerAvisoCliente(tipo, cita, nueva = null) {
     // La ficha ya se validó al entrar al panel. No esperar otra petición con el aviso pendiente.
     const yo = fichaPanel();
     const negocio = yo?.nombre_negocio;
-    const enlace = yo?.slug ? urlDeNegocio(yo.slug) : "";
+    const enlace = yo?.slug && !document.body?.classList.contains("plan-vencido") ? urlDeNegocio(yo.slug) : "";
 
     const saludo = `Hola ${cita.cliente_nombre}, te escribimos${negocio ? " de " + negocio : ""}.`;
     const antes = _cuandoCita(cita.fecha, cita.hora_inicio);

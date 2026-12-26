@@ -218,6 +218,7 @@ async function iniciarSesion(evento) {
 }
 
 function pintarFichaPanel(yo) {
+    document.body.classList.toggle("plan-vencido", !!yo && sesionCachePanel?.planVencido === true);
     document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
     document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";
     ponerLogoNegocio(yo?.logo_url, yo?.slug);
@@ -246,6 +247,10 @@ async function iniciarPanel() {
     }
     document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.add("oculto");
+    if (sesion.planVencido) {
+        irA("agenda");
+        return;
+    }
     if (typeof sincronizarAvisos === "function") sincronizarAvisos();
     let pantalla = "agenda";
     try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}

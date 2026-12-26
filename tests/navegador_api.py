@@ -141,3 +141,40 @@ def test_inicio_con_seis_profesionales_sin_consultas_individuales(pagina, negoci
     expect(pagina.locator('#onboarding-lista [data-destino="horarios"]')).to_be_visible()
     assert lecturas.count("/panel/prestadores") == 1
     assert [ruta for ruta in lecturas if ruta.endswith("/horarios")] == []
+
+
+def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fecha_futura, sql):
+    slug = negocio["slug"]
+    tokens = []
+    for hora in ("10:00", "11:00"):
+        reserva = client.post(f"/publico/{slug}/agendar", json={
+            "prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": fecha_futura,
+            "hora": hora, "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
+        tokens.append(reserva.json()["token"])
+    sql("UPDATE negocios SET vence_el='2020-01-01' WHERE id=%s", (negocio["id"],))
+    pagina.on("dialog", lambda dialog: dialog.accept())
+    _sesion(pagina, "citas_token", dueno)
+    pagina.evaluate("localStorage.setItem('citas_pantalla', 'servicios')")
+    pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    expect(campo("#aviso-plan-vencido")).to_be_visible()
+    expect(campo("#nav-nueva")).to_be_hidden()
+    campo("#agenda-fecha").fill(fecha_futura)
+    cancelar = campo('[data-panel-action="agenda-cancelar"]')
+    expect(cancelar).to_have_count(2)
+    with pagina.expect_download() as descarga:
+        campo('[data-panel-click="descargar-agenda"]').click()
+    texto = descarga.value.path().read_text()
+    assert "Ana" in texto and all(t not in texto for t in tokens)
+    cancelar.first.click()
+    expect(cancelar).to_have_count(1)
+    assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    pagina.evaluate("([slug,t]) => localStorage.setItem('mis_citas_'+slug,JSON.stringify(t))", [slug, tokens])
+    pagina.goto(SITIO + "/cita.html?n=" + slug)
+    expect(campo("#mis-citas-lista a")).to_have_count(1)
+    campo("#mis-citas-lista a").click()
+    expect(campo("#cita-resumen")).to_contain_text("Ana")
+    expect(campo('[data-accion="abrir-reprogramar"]')).to_be_hidden()
+    campo('[data-accion="cancelar-cita"]').click()
+    expect(campo("#cita-estado")).to_have_text("Cita cancelada")
+    expect(campo("#cita-nueva")).to_have_count(0)

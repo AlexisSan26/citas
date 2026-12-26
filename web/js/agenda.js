@@ -19,8 +19,10 @@ function _fechaAgenda() {
 async function abrirAgenda() {
     const campo = document.getElementById("agenda-fecha");
     if (!campo.value) campo.value = hoyMX();
-    cargarAgenda({ actualizarHoras: false });
     const sesion = sesionCachePanel;
+    if (sesion.planVencido) document.getElementById("agenda-prestador").value = "";
+    cargarAgenda({ actualizarHoras: false });
+    if (sesion.planVencido) return;
     const rutas = ["/panel/prestadores", "/panel/servicios"];
     const filtro = document.getElementById("agenda-prestador");
     let pintado;
@@ -99,7 +101,7 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
     const titulo = fechaLarga(fecha);
     document.getElementById("agenda-titulo-fecha").textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
     pintarCalendarioAgenda(fecha);
-    if (actualizarHoras) {
+    if (actualizarHoras && !sesionCachePanel.planVencido) {
         if (sincronizarPersona) elegirServicioLibreAgenda(document.getElementById("agenda-prestador").value);
         else cargarHorasLibresAgenda();
     }
@@ -116,7 +118,7 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
         if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
         _citasAgenda = citas;
         mostrarAvisoProximaCita(fecha, citas);
-        _contenidoAgenda = _htmlAgenda(fecha, citas);
+        _contenidoAgenda = _htmlAgenda(fecha, citas, sesion.planVencido);
         lista.innerHTML = _contenidoAgenda;
         registrarLecturaAgenda();
     } catch (e) {
@@ -160,7 +162,7 @@ function _citaYaTermino(c, fecha, ahora) {
     return fecha < hoy || (fecha === hoy && c.hora_fin <= ahora);
 }
 
-function _htmlAgenda(fecha, citas) {
+function _htmlAgenda(fecha, citas, planVencido = false) {
     const ahora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false });
     const porHora = [...citas].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
     const abiertas = porHora.filter(c => c.estado === "activa");
@@ -192,7 +194,9 @@ function _htmlAgenda(fecha, citas) {
         const chip = pendienteCierre ? "pendiente" : enCurso ? "curso" : c.estado;
         const telVisible = tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
         // A la vista solo lo de diario; lo que se usa poco (y lo que borra) queda detrás de «Más».
-        const acciones = c.estado !== "activa" ? _htmlCorregirEstado(c) : `
+        const acciones = planVencido
+            ? (c.estado === "activa" ? `<div class="acciones"><button class="btn btn-outline-danger" data-panel-action="agenda-cancelar" data-id="${c.id}">Cancelar cita</button></div>` : "")
+            : c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
                 ${enCurso || pendienteCierre
                     ? `<button class="btn btn-outline-success btn-sm" data-panel-action="agenda-completar" data-id="${c.id}"><i class="bi bi-check2" aria-hidden="true"></i> Completar</button>`
@@ -240,6 +244,27 @@ function _htmlCorregirEstado(c) {
     if (c.estado === "no_llego") return `<div class="acciones"><button class="btn btn-outline-success btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="completada">Corregir: sí asistió</button></div>`;
     if (c.estado === "completada") return `<div class="acciones"><button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="no_llego">Corregir: no llegó</button></div>`;
     return "";
+}
+
+async function descargarAgendaDia() {
+    const sesion = sesionCachePanel;
+    const fecha = _fechaAgenda();
+    try {
+        const citas = await api(`/panel/agenda?fecha=${fecha}`);
+        if (!cachePanelVigente(sesion) || fecha !== _fechaAgenda()) return;
+        // Exportar solo la información de atención, sin enlaces privados ni identificadores.
+        const filas = citas.map(c => [c.hora_inicio + " – " + c.hora_fin, c.estado, c.cliente_nombre,
+            c.cliente_telefono, c.prestador, c.servicio, c.extras.map(e => e.nombre).join(", "), dinero(c.precio)]
+            .filter(Boolean).join(" · "));
+        const archivo = new Blob([["Agenda " + fecha, ...filas].join("\n")], {type: "text/plain;charset=utf-8"});
+        const enlace = document.createElement("a");
+        enlace.href = URL.createObjectURL(archivo);
+        enlace.download = `agenda-${fecha}.txt`;
+        enlace.click();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+    } catch (e) {
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
+    }
 }
 
 function moverDiaAgenda(dias) {
@@ -344,7 +369,7 @@ async function actualizarAgenda() {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         // Mientras llegaba la respuesta el dueño pudo cambiar de día o abrir algo
         if (!vigente() || !_sePuedeActualizar()) return;
-        const contenido = _htmlAgenda(fecha, citas);
+        const contenido = _htmlAgenda(fecha, citas, sesion.planVencido);
         _citasAgenda = citas;
         mostrarAvisoProximaCita(fecha, citas);
         if (contenido !== _contenidoAgenda || !lista.querySelector(".agenda-resumen")) {
@@ -352,7 +377,7 @@ async function actualizarAgenda() {
             lista.innerHTML = contenido;
         }
         registrarLecturaAgenda();
-        cargarHorasLibresAgenda({ silencioso: true });
+        if (!sesion.planVencido) cargarHorasLibresAgenda({ silencioso: true });
     } catch (e) {
         if (!vigente() || !_ultimaLectura || ++_fallosAgenda < 2) return;
         document.getElementById("agenda-ultima-hora").textContent = _ultimaLectura.toLocaleTimeString("en-GB", {

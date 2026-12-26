@@ -708,15 +708,13 @@ def test_cambiar_password_revoca_tokens_anteriores_y_entrega_sesion_nueva(
     assert claims["token_version"] == version_despues
 
 
-@pytest.mark.parametrize("cambio", ["cancelada", "completada", "no_llego", "suspendido", "vencido"])
+@pytest.mark.parametrize("cambio", ["cancelada", "completada", "no_llego", "suspendido"])
 def test_enlace_sin_datos_al_cerrar_o_suspender(client, negocio, fecha_futura, sql, cambio):
     token = _agendar(client, negocio, fecha_futura, "10:00")["token"]
     if cambio == "cancelada":
         assert client.post(f"/cita/{token}/cancelar").json() == {"estado": "cancelada"}
     elif cambio == "suspendido":
         sql("UPDATE negocios SET activo=0 WHERE id=%s", (negocio["id"],))
-    elif cambio == "vencido":
-        sql("UPDATE negocios SET vence_el='2020-01-01' WHERE id=%s", (negocio["id"],))
     else:
         sql("UPDATE citas SET estado=%s WHERE token=%s", (cambio, token))
     respuesta = client.get(f"/cita/{token}")
@@ -825,3 +823,40 @@ def test_pendientes_acota_fecha_y_respeta_hora_exacta(negocio, fecha_futura, cli
         (ahora.date(), timedelta(hours=11, minutes=30)),
         (ahora.date() + timedelta(days=1), timedelta(hours=9)),
     ]
+
+
+def test_a02_vencimiento_conserva_lectura_y_cancelacion(client, negocio, dueno, fecha_futura, sql):
+    from datetime import timedelta
+    from disponibilidad import ahora_mx
+
+    hoy = ahora_mx().date()
+    h = dueno["headers"]
+    def vence(dias):
+        sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy + timedelta(days=dias), negocio["id"]))
+
+    vence(1)
+    primera = _agendar(client, negocio, fecha_futura, "10:00")["token"]
+    vence(0)  # El último día sigue siendo válido en México.
+    segunda = _agendar(client, negocio, fecha_futura, "11:00")["token"]
+    id_cita = _id_cita(sql, segunda)
+    ruta = f"/panel/citas/{id_cita}"
+    datos = dict(prestador_id=negocio["luis"], servicio_id=negocio["corte"], fecha=fecha_futura,
+                 hora="12:00", cliente_nombre="Prueba", cliente_telefono="2280000000")
+    assert client.get(f"/cita/{primera}").status_code == 200
+    vence(-1)
+    agenda = client.get(f"/panel/agenda?fecha={fecha_futura}", headers=h)
+    assert agenda.status_code == 200 and len(agenda.json()) == 2
+    assert client.get("/yo", headers=h).json()["plan_vencido"] is True
+    assert client.get(f"/cita/{primera}").json()["permite_reprogramar"] is False
+    assert client.post("/panel/citas", json=datos, headers=h).status_code == 402
+    assert client.post(f"/publico/{negocio['slug']}/agendar", json=datos).status_code == 404
+    mover = dict(fecha=fecha_futura, hora="12:00")
+    assert client.put(ruta + "/reprogramar", json=mover, headers=h).status_code == 402
+    assert client.post(f"/cita/{primera}/reprogramar", json=mover).status_code == 404
+    assert client.put(ruta + "/estado", json={"estado": "completada"}, headers=h).status_code == 402
+    assert client.post(f"/cita/{primera}/cancelar").status_code == 200
+    assert client.put(ruta + "/estado", json={"estado": "cancelada"}, headers=h).status_code == 200
+    assert client.get(f"/cita/{segunda}").status_code == 404
+    vence(5)
+    assert client.post("/panel/citas", json=datos, headers=h).status_code == 200
+    assert client.get(f"/publico/{negocio['slug']}").status_code == 200

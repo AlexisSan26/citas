@@ -158,12 +158,12 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
     }
 
 
-def _validar_cita_modificable(cita: dict):
+def _validar_cita_modificable(cita: dict, *, cancelar: bool = False):
     if cita['estado'] != 'activa':
         raise HTTPException(status_code=409, detail="Esta cita ya no está activa")
     if ya_empezo(cita):
         raise HTTPException(status_code=409, detail="Esta cita ya pasó y no se puede modificar")
-    if not cita['negocio_activo'] or (cita['vence_el'] is not None and cita['vence_el'] < ahora_mx().date()):
+    if not cita['negocio_activo'] or (not cancelar and cita['vence_el'] is not None and cita['vence_el'] < ahora_mx().date()):
         raise HTTPException(status_code=404, detail="Negocio no encontrado")
 
 
@@ -463,10 +463,11 @@ def ver_cita(request: Request, token: str = TokenCita):
         ahora = ahora_mx()
         fin = datetime.combine(cita["fecha"], datetime.min.time()) + cita["hora_fin"]
         if (cita["estado"] != "activa" or not cita["negocio_activo"]
-                or (cita["vence_el"] is not None and cita["vence_el"] < ahora.date())
                 or ahora >= fin + timedelta(hours=24)):
             raise HTTPException(status_code=404, detail="Cita no encontrada")
-        return _respuesta_cita(cita, token)
+        respuesta = _respuesta_cita(cita, token)
+        respuesta["permite_reprogramar"] = cita["vence_el"] is None or cita["vence_el"] >= ahora.date()
+        return respuesta
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -505,7 +506,7 @@ def cancelar_cita(request: Request, background_tasks: BackgroundTasks, token: st
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
         cita = _cita_por_token(cursor, token, bloquear=True)
-        _validar_cita_modificable(cita)
+        _validar_cita_modificable(cita, cancelar=True)
         cursor.execute("UPDATE citas SET estado = 'cancelada' WHERE id = %s", (cita['id'],))
         conexion.commit()
         cita['estado'] = 'cancelada'

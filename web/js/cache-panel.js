@@ -101,6 +101,7 @@ function leerCachePanel(ruta, { forzar = false } = {}) {
         // Un cambio guardado mientras esperábamos invalida también esta respuesta.
         if (sesion.datos.get(ruta) !== entrada) return leerCachePanel(ruta);
         if (ruta === "/yo") {
+            sesion.planVencido = datos.plan_vencido === true;
             guardarFichaPanel(sesion, datos);
             return sesion.ficha;
         }
