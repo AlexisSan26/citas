@@ -227,3 +227,27 @@ def test_a13_rechazo_temprano_sin_analizar_ni_leer_el_resto(app):
     asyncio.run(comprobar([(b"content-length", str(MAX_CUERPO + 1).encode())], []))
     for cabeceras in ([], [(b"content-length", b"1")]):
         asyncio.run(comprobar(cabeceras, [b"x" * MAX_CUERPO, b"x"]))
+
+
+def test_b08_logo_portada_e_iconos_sin_imagemath(client, negocio, dueno, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "PIL.ImageMath", None)
+    base = f"/publico/{negocio['slug']}"
+    for tipo in ("logo", "portada"):
+        ruta = "/panel/imagen/" + tipo
+        for formato in ("JPEG", "PNG", "WEBP", "TIFF"):
+            datos = io.BytesIO()
+            Image.new("RGB", (32, 24), "navy").save(datos, formato)
+            r = client.put(ruta, files={"archivo": ("imagen", datos.getvalue())}, headers=dueno["headers"])
+            if formato == "TIFF":
+                assert r.status_code == 400
+                continue
+            assert r.status_code == 200
+            with Image.open(io.BytesIO(client.get(r.json()["url"]).content)) as imagen:
+                assert imagen.format == formato and imagen.size == (32, 24)
+    for lado, opcion in ((192, ""), (512, ""), (512, "?maskable=true")):
+        icono = client.get(f"{base}/icono/{lado}{opcion}")
+        assert icono.status_code == 200
+        with Image.open(io.BytesIO(icono.content)) as imagen:
+            assert imagen.format == "PNG" and imagen.size == (lado, lado)

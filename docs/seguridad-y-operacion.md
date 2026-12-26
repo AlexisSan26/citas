@@ -574,3 +574,9 @@ Los endpoints POST /auth/google y POST /auth/google/registro diferencian una cre
 ## Vinculación inicial de Google bajo concurrencia
 
 La asociación de una cuenta existente con Google se realiza con un UPDATE condicional (google_sub IS NULL, usuario activo y rol dueño). Si otra solicitud gana la carrera, la solicitud actual solo continúa si el sub que verificó es el mismo que quedó asociado. La prueba concurrente garantiza que dos identidades distintas no puedan obtener ambas una sesión ni sobrescribir el vínculo.
+
+## B08 · Pillow
+
+Evaluación del 26 de diciembre de 2026. [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) incluye Pillow 13.0.0. Al revisar el aviso y el índice de paquetes no había una versión corregida publicada. El problema descrito depende de operaciones de división o módulo en ImageMath. Las rutas de Agenda Ya decodifican, normalizan y redimensionan imágenes sin usar ese módulo. No se identificó una ruta afectada en el código revisado. Esto no descarta otras vulnerabilidades.
+
+La prueba B08 de `tests/test_imagenes.py` ejecuta logo y portada en PNG, JPEG y WebP, rechaza TIFF y lee los iconos de 192 y 512 px con ImageMath indisponible. Repetirla con cada cambio de Pillow o de procesamiento de imágenes. Revisar el aviso en la siguiente corrida semanal de CI y antes de integrar. Cuando haya corrección, modificar el pin de producción, regenerar ambos bloqueos y repetir ambas suites MySQL y navegador. El aviso permanece activo y no hay excepción aprobada.
