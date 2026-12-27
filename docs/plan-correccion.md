@@ -29,7 +29,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 4 | A10 | Corregido | 022. Alta voluntaria con confirmación, caducidad de prueba, rechazo de reutilización, respaldos y permisos en test_bloque4.py y navegador_api.py. Activar en cada cuenta. |
 | 4 | M14 | Corregido | 023, contadores compartidos y pruebas de proxy y 429. Validar proxy real en bloque 9. |
 | 4 | M31 | Corregido | Espera compartida, caducidad, identidad desconocida y acceso de otra cuenta en la misma red. |
-| 4 | M13 | Pendiente | — |
+| 4 | M13 | Corregido | JWT de 30 minutos, prueba de recarga y CSP en Chromium y Functions. |
 | 4 | M32 | Pendiente | — |
 | 5 | A14 | Pendiente | — |
 | 5 | M08 | Pendiente | — |

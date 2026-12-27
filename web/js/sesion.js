@@ -1,3 +1,7 @@
+function credencialActual() {
+    return typeof tokenAdmin === "undefined" ? localStorage.getItem(TOKEN_KEY) : tokenAdmin;
+}
+
 // Usar la credencial capturada al salir, incluso si ya se inició otra sesión.
 async function revocarSesion(token, enviar, bajaPush) {
     if (!token) return;
@@ -8,7 +12,7 @@ async function revocarSesion(token, enviar, bajaPush) {
         });
         if (!respuesta.ok && respuesta.status !== 401) throw new Error();
     } catch {
-        if (!localStorage.getItem(TOKEN_KEY)) {
+        if (!credencialActual()) {
             document.getElementById("login-msg").textContent =
                 "Saliste de este dispositivo. No se pudo confirmar el cierre en el servidor.";
         }
@@ -17,7 +21,7 @@ async function revocarSesion(token, enviar, bajaPush) {
 
 // Solo un rechazo explícito, anterior a la escritura, permite presentar esta confirmación.
 function confirmarRetiro(ruta, cuerpo, aviso, sesion) {
-    if (!sesion || localStorage.getItem(TOKEN_KEY) !== sesion) throw new Error("Sesión expirada");
+    if (!sesion || credencialActual() !== sesion) throw new Error("Sesión expirada");
     const lista = aviso.citas.join("\n");
     const mensaje = `Hay ${aviso.cantidad} citas afectadas. Seguirán agendadas y se podrán mover mientras el profesional esté activo.\n${lista}\n¿Guardar el cambio?`;
     if (!confirm(mensaje)) throw new Error("Cambio cancelado. Se conservó el catálogo.");

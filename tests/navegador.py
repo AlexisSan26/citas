@@ -22,16 +22,12 @@ PERSONA = {"id": 4, "nombre": "Sofía", "activo": True, "servicio_ids": [1], "di
 COTIZACION = "cotizacion-sintetica"
 
 
-def csp_informe(pagina):
-    # Solo en el laboratorio. Los informes nunca salen del navegador de prueba.
-    panel = pagina == "panel.html"
-    google = " https://accounts.google.com" if panel else ""
-    atributos = "'unsafe-inline'" if pagina in ("panel.html", "cita.html") else "'none'"
-    return (f"default-src 'self'; script-src 'self'{google}; connect-src 'self' http://{API}{google}; "
-            f"style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com{google}; "
-            f"style-src-attr {atributos}; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
-            f"img-src 'self' http://{API} blob: data:; frame-src 'self'{google}; "
-            "object-src 'none'; base-uri 'self'; report-uri /__csp")
+def cabeceras_csp():
+    # Sustituir el host de la API y recoger informes solo en Chromium local.
+    return {nombre: valor.replace("https://agenda-ya-api-epsh.onrender.com", f"http://{API}")
+                         .replace("report-to csp", "report-uri /__csp")
+            for nombre, valor in (l.strip().split(": ", 1) for l in (WEB / "_headers").read_text().splitlines()
+                                  if l.strip().startswith("Content-Security-Policy"))}
 
 
 def probar_recorrido(browser, viewport, tactil, bootstrap_css):
@@ -62,10 +58,21 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             archivo = (WEB / u.path.lstrip("/")).resolve()
             if archivo.is_file() and archivo.is_relative_to(WEB):
                 if archivo.suffix == ".html":
-                    return route.fulfill(path=archivo, headers={"Content-Security-Policy-Report-Only":
-                                                               csp_informe(archivo.name)})
+                    return route.fulfill(path=archivo, headers=cabeceras_csp())
                 return route.fulfill(path=archivo)
             return route.abort()
+        if r.url == "https://accounts.google.com/gsi/client":
+            return route.fulfill(content_type="application/javascript", body="""
+                window.google = {accounts: {id: {
+                    initialize({callback}) { this.continuar = callback; },
+                    renderButton(el) {
+                        const boton = document.createElement("button");
+                        boton.textContent = "Google simulado";
+                        boton.onclick = () => this.continuar({credential: "identidad-simulada"});
+                        el.append(boton);
+                    }
+                }}};
+            """)
         if r.url == BOOTSTRAP_URL:
             return route.fulfill(path=bootstrap_css, content_type="text/css")
         if u.netloc != API:
@@ -103,6 +110,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = cita
         elif ruta == f"/cita/{TOKEN}":
             datos = cita
+        elif ruta == "/auth/google":
+            assert carga == {"credential": "identidad-simulada"}
+            return route.fulfill(status=404, headers=headers, json={})
+        elif ruta == "/login":
+            datos = {"rol": "admin", "access_token": "admin-de-prueba"}
         elif ruta == "/admin/negocios" and r.method == "POST":
             assert "password" not in carga
             datos = {"id": 8, "slug": carga["slug"], "invitacion": "z" * 43}
@@ -348,7 +360,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         page.evaluate("cerrarSesion()")
     assert salida.value.headers["authorization"] == "Bearer " + JWT_DUENO
     assert page.evaluate("localStorage.getItem('citas_token')") is None
-    page.evaluate('mostrarRegistro("identidad-simulada")')
+    page.get_by_role("button", name="Google simulado").click()
     giro = page.get_by_role("combobox", name="Giro del negocio")
     expect(giro).to_be_visible()
     expect(page.locator('label[for="registro-tipo"]')).to_be_visible()
@@ -362,6 +374,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
     page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
     page.goto(SITIO + "/admin.html")
+    expect(page.locator("#pantalla-login")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('citas_admin_token')") is None
+    page.locator("#login-email").fill("admin@example.org")
+    page.locator("#login-pass").fill("prueba-local")
+    page.locator("#btn-login").click()
     assert page.evaluate("_hora12('24:00')") == "medianoche del día siguiente"
     assert page.evaluate("_hora12('12:00')") == "12:00 p.m."
 

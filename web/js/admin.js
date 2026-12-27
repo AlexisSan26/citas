@@ -6,8 +6,9 @@ function enlaceClientes(slug) {
         : `https://citas.sancodex.com/${direccion}`;
 }
 
-// Llave distinta a la del panel: entrar aquí no cierra la sesión de dueño en el mismo navegador.
-const TOKEN_KEY = "citas_admin_token";
+// Solo durante la vida del documento, sin compartir con el panel.
+let tokenAdmin = null;
+try { localStorage.removeItem("citas_admin_token"); } catch {}
 
 let _negocios = [];
 let _actual = null;        // negocio de la ventana abierta
@@ -64,9 +65,9 @@ function cerrarModal(id) {
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
-    const sesionInicial = localStorage.getItem(TOKEN_KEY);
+    const sesionInicial = tokenAdmin;
     const opciones = { redirect: "error", method: metodo, headers: {} };
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = tokenAdmin;
     if (token && ruta !== "/login") opciones.headers["Authorization"] = `Bearer ${token}`;
     if (cuerpo !== null) {
         opciones.headers["Content-Type"] = "application/json";
@@ -80,8 +81,8 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
     }
     const datos = await res.json().catch(() => ({}));
     if (res.status === 401 && ruta !== "/login") {
-        if (token === localStorage.getItem(TOKEN_KEY)) cerrarSesion(false);
-        throw new Error("Sesión expirada");
+        if (token === tokenAdmin) cerrarSesion(false);
+        throw new Error(datos.detail || "Sesión expirada");
     }
     if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_RETIRO" && metodo === "PUT") {
         return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
@@ -98,9 +99,9 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
 
 // ───────── Sesión ─────────
 function cerrarSesion(revocar = true) {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = tokenAdmin;
     if (token && revocar) revocarSesion(token, fetch);
-    localStorage.removeItem(TOKEN_KEY);
+    tokenAdmin = null;
     _negocios = [];
     $("lista").innerHTML = "";
     document.querySelectorAll(".modal-fondo").forEach(m => cerrarModal(m.id));
@@ -120,7 +121,7 @@ async function iniciarSesion(evento) {
             codigo: $("login-codigo").value.trim() });
         if (datos.rol !== "admin") { msg.textContent = "Esta sección es solo para el administrador."; return; }
         $("login-pass").value = "";
-        localStorage.setItem(TOKEN_KEY, datos.access_token);
+        tokenAdmin = datos.access_token;
         await cargarNegocios();
     } catch (e) {
         msg.textContent = e.message;
@@ -338,6 +339,3 @@ async function guardarFactor(evento) {
         if (edicion === edicionFactor) boton.disabled = false;
     }
 }
-
-// ───────── Arranque ─────────
-if (localStorage.getItem(TOKEN_KEY)) cargarNegocios();

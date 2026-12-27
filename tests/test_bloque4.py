@@ -144,3 +144,13 @@ def test_m31_esperas_compartidas_y_acotadas(client, crear_usuario, dueno, sql, m
     sql("UPDATE limites_acceso SET esperar_hasta=0 WHERE clave=%s", (clave,))
     assert entrar(email, "correcta").status_code == 200
     assert not sql("SELECT * FROM limites_acceso WHERE clave=%s", (clave,), uno=True)
+
+
+def test_m13_admin_anterior_no_sigue_ocho_horas(client, crear_usuario):
+    import auth
+    import jwt
+    admin = crear_usuario(None, 'admin')
+    datos = jwt.decode(admin["headers"]["Authorization"].split()[1], auth.SECRET_KEY, algorithms=["HS256"])
+    datos["exp"] = datos.pop("iat") + 8 * 3600
+    token = jwt.encode(datos, auth.SECRET_KEY, algorithm="HS256")
+    assert client.get("/admin/negocios", headers={"Authorization": "Bearer " + token}).status_code == 401

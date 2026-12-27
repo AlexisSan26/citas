@@ -29,6 +29,7 @@ def _clave_jwt() -> str:
 
 SECRET_KEY = _clave_jwt()
 ALGORITHM = "HS256"
+ADMIN_MINUTOS = 30
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
 TZ_MX = timezone(timedelta(hours=-6))
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "795426240727-k4olrnvm3rht9effjr0ohtd6jkbfj091.apps.googleusercontent.com")
@@ -38,13 +39,14 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
 def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int, *, mfa=None) -> str:
+    ahora = datetime.now(tz=timezone.utc)
     if rol == "admin":
-        expire = datetime.now(tz=timezone.utc) + timedelta(hours=8)
+        expire = ahora + timedelta(minutes=ADMIN_MINUTOS)
     else:
         expire = datetime.now(tz=timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
         {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol,
-         "token_version": token_version, "jti": secrets.token_hex(16), "exp": expire, **({"mfa": mfa} if mfa else {})},
+         "token_version": token_version, "iat": ahora, "jti": secrets.token_hex(16), "exp": expire, **({"mfa": mfa} if mfa else {})},
         SECRET_KEY, algorithm=ALGORITHM
     )
 
@@ -104,6 +106,9 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
         # Una suscripción vencida tampoco debe impedir la salida.
         endpoint = request.scope["endpoint"] if request is not None else None
         saliendo = endpoint is cerrar_sesion
+        if u["rol"] == "admin" and not saliendo:
+            if type(payload.get("iat")) is not int or payload["exp"] - payload["iat"] > ADMIN_MINUTOS * 60:
+                raise credentials_exception
         if u["rol"] == "admin" and request is not None:
             request.state.operador = id_usuario
             if u.get("factor") and not saliendo:

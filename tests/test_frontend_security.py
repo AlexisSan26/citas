@@ -328,7 +328,11 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
     assert "return protegerRespuestaHtml(respuesta);" in panel
     manifiesto = (raiz / "functions" / "[slug]" / "manifest.webmanifest.js").read_text(encoding="utf-8")
     assert "application/manifest+json" in manifiesto and "protegerRespuestaHtml" not in manifiesto
-    assert "Content-Security-Policy" not in helper
+    for linea in (raiz / "web" / "_headers").read_text().splitlines():
+        if linea.strip().startswith("Content-Security-Policy"):
+            nombre, valor = linea.strip().split(": ", 1)
+            assert f'headers.set("{nombre}", "{valor}")' in helper
+    assert "Content-Security-Policy-Report-Only" in helper and "frame-ancestors 'self'" in helper
     assert "Strict-Transport-Security" not in helper
 
 

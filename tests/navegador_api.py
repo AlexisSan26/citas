@@ -108,8 +108,9 @@ def test_reconfirmar_precio(pagina, panel, client, negocio, dueno, fecha_futura,
 
 
 def test_horario_superadmin(pagina, client, negocio, crear_usuario, dueno):
-    _sesion(pagina, "citas_admin_token", crear_usuario(None, "admin"))
+    admin = crear_usuario(None, "admin")
     pagina.goto(SITIO + "/admin.html")
+    pagina.evaluate("t => { tokenAdmin = t; return cargarNegocios(); }", admin["headers"]["Authorization"].split()[1])
     pagina.locator(f'[data-admin-action="abrir-catalogo"][data-id="{negocio["id"]}"]').click()
     pagina.locator('[data-admin-click="catalogo-equipo"]').click()
     abrir = pagina.locator(f'[data-admin-action="abrir-horario"][data-id="{negocio["luis"]}"]')
@@ -289,3 +290,6 @@ def test_a10_configurar_y_entrar_con_respaldo(pagina, crear_usuario, sql, monkey
     campo("#login-codigo").fill(respaldo)
     campo("#btn-login").click()
     expect(campo("#pantalla-login")).to_be_hidden()
+    assert pagina.evaluate("!localStorage.citas_admin_token && !sessionStorage.citas_admin_token")
+    pagina.reload()
+    expect(campo("#pantalla-login")).to_be_visible()

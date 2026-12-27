@@ -84,7 +84,7 @@ export async function onRequest(context) {
     if (enAgenda && ruta === "cita" && !previa) {
         return Response.redirect(citas + url.pathname + url.search, 302);
     }
-    if (slug.includes(".") || RESERVADOS.includes(slug)) return context.next();
+    if (slug.includes(".") || RESERVADOS.includes(slug)) return protegerRespuestaHtml(await context.next());
     if (enAgenda && url.searchParams.has("t")) {
         return Response.redirect(citas + url.pathname + url.search, 302);
     }

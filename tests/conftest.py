@@ -187,7 +187,8 @@ def _crear_usuario(id_negocio, rol: str = "dueno") -> dict:
     token_version = _sql("SELECT token_version FROM usuarios WHERE id = %s", (id_usuario,), uno=True)["token_version"]
     token = jwt.encode(
         {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol, "token_version": token_version,
-         "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1)},
+         "iat": datetime.now(tz=timezone.utc),
+         "exp": datetime.now(tz=timezone.utc) + timedelta(minutes=30 if rol == "admin" else 60)},
         SECRET_KEY, algorithm=ALGORITHM,
     )
     return {"id_usuario": id_usuario, "headers": {"Authorization": f"Bearer {token}"}}

@@ -1,5 +1,4 @@
 // Cabeceras base para documentos HTML generados por Pages Functions.
-// CSP/HSTS se mantienen fuera hasta completar la política y validar Report-Only.
 export function protegerRespuestaHtml(respuesta) {
     const tipo = respuesta.headers.get("Content-Type") || "";
     if (!/^text\/html(?:\s*;|$)/i.test(tipo)) return respuesta;
@@ -11,5 +10,7 @@ export function protegerRespuestaHtml(respuesta) {
     protegida.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     protegida.headers.set("X-Frame-Options", "SAMEORIGIN");
     protegida.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    protegida.headers.set("Content-Security-Policy", "base-uri 'none'; object-src 'none'; frame-ancestors 'self'");
+    protegida.headers.set("Content-Security-Policy-Report-Only", "default-src 'self'; script-src 'self' https://accounts.google.com; connect-src 'self' https://agenda-ya-api-epsh.onrender.com https://accounts.google.com; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://accounts.google.com; style-src-attr 'unsafe-inline'; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https://agenda-ya-api-epsh.onrender.com blob: data:; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'none'; report-to csp");
     return protegida;
 }

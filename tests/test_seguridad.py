@@ -228,7 +228,7 @@ def test_sesion_valida_con_rol_real_y_sin_cache(client, monkeypatch, rol, negoci
     assert respuesta.headers["cache-control"] == "no-store, private"
 
 
-@pytest.mark.parametrize("rol,horas", [("admin", 8), ("dueno", 720)])
+@pytest.mark.parametrize("rol,horas", [("admin", 0.5), ("dueno", 720)])
 def test_salir_revoca_solo_una_sesion_y_respeta_vigencia(client, negocio, crear_usuario, rol, horas):
     import auth
     import jwt

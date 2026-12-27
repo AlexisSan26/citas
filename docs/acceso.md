@@ -36,3 +36,9 @@ Validar en un entorno autorizado con la misma cadena de proxies. En acceso direc
 ## Intentos de acceso
 
 El login mantiene 10 intentos por minuto y red. Al tercer fallo de contraseña o segundo factor, la identidad espera 2 segundos. Cada nuevo fallo admitido duplica la espera hasta 60 segundos. Los rechazos durante la espera no la prolongan. El éxito o 15 minutos sin fallos la reinician. La misma respuesta y espera se aplican a direcciones desconocidas. Las alertas de administración se registran como `alerta_login_admin` con ID interno. Configurar en el bloque 9 el destino externo de estas alertas.
+
+## Sesiones y CSP
+
+El superadmin conserva el token solo en memoria del documento durante 30 minutos como máximo. Al recargar debe entrar de nuevo. Al entrar a la página se elimina el token persistente anterior y la API rechaza las credenciales administrativas antiguas. Salir revoca el JWT en el servidor. Recargar por sí solo no lo revoca. El dueño mantiene los 30 días actuales. La memoria sigue siendo accesible a código ejecutado en la página.
+
+Se aplican restricciones de objetos, URL base y marcos en HTML estático y dinámico. La política ampliada de scripts, estilos, imágenes y conexiones está en modo informe. Revisar DevTools, sin colector remoto de URL privadas. En un preview la API sintética puede aparecer en los informes. Chromium local sustituye el origen y recoge infracciones en memoria, usando un botón de Google simulado. Probar Google real, imágenes, colores, QR y vista previa antes de endurecerla.
