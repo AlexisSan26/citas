@@ -112,7 +112,7 @@ La autenticación consulta MySQL para comprobar usuario, negocio y `token_versio
 
 ## Cabeceras HTTP y endurecimiento del navegador
 
-`web/_headers` ya aplica a las páginas estáticas `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` y `Permissions-Policy` que deshabilita cámara, micrófono y geolocalización. La revisión no encontró CSP ni HSTS configurados. No imponer CSP hasta inventariar orígenes externos e inline scripts/styles de Bootstrap, Google Identity, Google Fonts y Cloudflare Pages Functions, y probar el flujo completo. Añadir HSTS solo tras confirmar HTTPS forzado en todos los dominios públicos y evaluar `includeSubDomains`. Comprobar también cabeceras en respuestas de Pages Functions y en la API alojada en Render.
+La política de cabeceras del bloque 4 para archivos estáticos y Functions se documenta en [acceso](acceso.md).
 
 
 ## Rate limiting y protección contra abuso
@@ -131,7 +131,7 @@ La autorización toma el rol efectivo de la base de datos y comprueba en cada pe
 
 La API FastAPI agrega a las respuestas normales y de error: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` y `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Se añadieron pruebas para verificar que las cabeceras aparezcan tanto en una respuesta 200 como en un 404.
 
-No se agregó HSTS desde la aplicación ni CSP global: HSTS debe establecerse en la capa HTTPS una vez verificado el comportamiento de todos los dominios y subdominios; CSP requiere separar la API JSON del frontend y validar los recursos que carga Cloudflare Pages. Las páginas estáticas conservan su archivo `web/_headers`.
+HSTS se inicia con cinco minutos por host. La CSP ampliada se prueba en modo informe.
 
 
 ## Verificación de CORS y cabeceras de la API
@@ -434,9 +434,9 @@ No se reintentan automáticamente reservas, cancelaciones, reprogramaciones ni e
 La clasificación cuenta con prueba unitaria y pruebas de integración que inducen ambos errores reales en el MySQL aislado de CI. También hay pruebas HTTP para subir y quitar imágenes del panel que verifican 503, `Retry-After: 2` y rollback ante 1213 durante commit. Las demás rutas se han revisado estáticamente, pero no se ha inducido el error de forma individual en cada endpoint. Nunca ejecutar estas pruebas contra Aiven compartido.
 
 
-## Política CSP y HSTS: estado del inventario
+## Inventario histórico de CSP y HSTS anterior al bloque 4
 
-No hay CSP ni HSTS configurados actualmente en `web/_headers`. Los recuentos históricos de 72/23/9 atributos inline quedaron superados: las cinco páginas HTML principales ya no contienen manejadores de evento, atributos `style` ni bloques `<script>` inline. Los listeners asignados desde JavaScript no equivalen a atributos inline.
+En ese momento no había CSP ni HSTS configurados en `web/_headers`. Los recuentos históricos de 72/23/9 atributos inline quedaron superados: las cinco páginas HTML principales ya no contienen manejadores de evento, atributos `style` ni bloques `<script>` inline. Los listeners asignados desde JavaScript no equivalen a atributos inline.
 
 Orígenes externos identificados: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), jsDelivr (`cdn.jsdelivr.net`), Google Identity Services (`accounts.google.com`) y cdnjs (`cdnjs.cloudflare.com`). La API de producción utiliza `agenda-ya-api-epsh.onrender.com`. La futura `img-src` puede limitarse a `'self'`, `blob:` y el origen exacto de la API; logos/portadas ya validan host, protocolo y ruta permitida. No copiar automáticamente todos los hosts a todas las directivas: cada recurso debe asignarse a script/style/font/connect/frame/img/worker según su uso real.
 

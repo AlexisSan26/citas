@@ -154,3 +154,18 @@ def test_m13_admin_anterior_no_sigue_ocho_horas(client, crear_usuario):
     datos["exp"] = datos.pop("iat") + 8 * 3600
     token = jwt.encode(datos, auth.SECRET_KEY, algorithm="HS256")
     assert client.get("/admin/negocios", headers={"Authorization": "Bearer " + token}).status_code == 401
+
+
+def test_m32_transporte_https_y_css_versionadas(client):
+    from pathlib import Path
+    import re
+    assert "Strict-Transport-Security" not in client.get("/", headers={"X-Forwarded-Proto": "https"}).headers
+    assert client.get("https://testserver/").headers["Strict-Transport-Security"] == "max-age=300"
+    web = Path(__file__).resolve().parents[1] / "web"
+    for nombre in ("admin", "panel", "cita", "cuenta/activar", "cuenta/recuperar"):
+        html = (web / (nombre + ".html")).read_text(encoding="utf-8")
+        enlaces = re.findall(r'<link [^>]*cdn\.jsdelivr\.net[^>]*>', html)
+        assert enlaces
+        for enlace in enlaces:
+            assert 'crossorigin="anonymous"' in enlace
+            assert re.search(r'integrity="sha384-[a-zA-Z0-9+/]{64}"', enlace)

@@ -11,6 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 WEB = Path(__file__).resolve().parents[1] / "web"
 SITIO = "http://localhost:5500"
 API = "127.0.0.1:8000"
+ICONOS_URL = "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
 BOOTSTRAP_URL = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
 TOKEN = "a" * 32
 JWT_DUENO = "x.eyJyb2wiOiJkdWVubyIsImlkX3VzdWFyaW8iOjEsImlkX25lZ29jaW8iOjd9.x"
@@ -20,6 +21,14 @@ EXTRA = {"id": 8, "servicio_id": 1, "nombre": "Peinado", "precio": 25, "duracion
 RAIZ = {"id": 1, "padre_id": None, "nombre": "Corte", "precio": 100, "duracion_min": 30, "activo": True}
 PERSONA = {"id": 4, "nombre": "Sofía", "activo": True, "servicio_ids": [1], "dias": list(range(7))}
 COTIZACION = "cotizacion-sintetica"
+
+
+def servir_css(route, bootstrap_css):
+    path = bootstrap_css if route.request.url == BOOTSTRAP_URL else Path(
+        os.getenv("TEST_ICONS_CSS", "/tmp/agenda-icons.min.css"))
+    if not path.is_file():
+        return route.abort()
+    return route.fulfill(path=path, content_type="text/css", headers={"Access-Control-Allow-Origin": "*"})
 
 
 def cabeceras_csp():
@@ -73,8 +82,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
                     }
                 }}};
             """)
-        if r.url == BOOTSTRAP_URL:
-            return route.fulfill(path=bootstrap_css, content_type="text/css")
+        if r.url in (BOOTSTRAP_URL, ICONOS_URL):
+            return servir_css(route, bootstrap_css)
         if u.netloc != API:
             return route.abort()
         headers = {"Access-Control-Allow-Origin": SITIO, "Access-Control-Allow-Methods": "GET, POST, PUT",
@@ -230,6 +239,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
     page.goto(SITIO + "/panel.html")
     assert page.evaluate("_cuandoCita('2032-02-10', '24:00')").endswith("medianoche del día siguiente")
+    assert page.evaluate("""[...document.querySelectorAll('link[integrity]')].every(l => l.sheet !== null)""")
     assert page.evaluate("typeof Coloris === 'function' && typeof QRCode === 'function'")
     page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
     expect(page.locator("#agenda-lista")).to_contain_text("Ana")

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from navegador import API, BOOTSTRAP_URL, SITIO, WEB
+from navegador import API, BOOTSTRAP_URL, ICONOS_URL, SITIO, WEB, servir_css
 
 
 @pytest.fixture(params=[360, 1440])
@@ -21,9 +21,8 @@ def pagina(request, client):
             archivo = (WEB / url.path.lstrip("/")).resolve()
             if archivo.is_file() and archivo.is_relative_to(WEB):
                 return route.fulfill(path=archivo)
-        if peticion.url == BOOTSTRAP_URL:
-            return route.fulfill(path=Path(os.getenv("TEST_BOOTSTRAP_CSS", "/tmp/agenda-bootstrap.min.css")),
-                                 content_type="text/css")
+        if peticion.url in (BOOTSTRAP_URL, ICONOS_URL):
+            return servir_css(route, Path(os.getenv("TEST_BOOTSTRAP_CSS", "/tmp/agenda-bootstrap.min.css")))
         if url.netloc != API:
             return route.abort()
         cabeceras = {k: v for k, v in peticion.headers.items() if k in (

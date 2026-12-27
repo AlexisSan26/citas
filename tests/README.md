@@ -65,6 +65,7 @@ Bootstrap que carga el panel.
 ```bash
 python -m playwright install chromium
 curl -fsS https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css -o /tmp/agenda-bootstrap.min.css
+curl -fsS https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css -o /tmp/agenda-icons.min.css
 python tests/navegador.py --bootstrap-css /tmp/agenda-bootstrap.min.css
 ```
 
@@ -102,7 +103,7 @@ pip-compile filtra según el sistema donde se ejecuta. Si al regenerar en Linux 
 
 La suite verifica que el conjunto de desarrollo incluya producción con versiones idénticas. El último paso de CI ejecuta pip-audit también cada semana. Una excepción aprobada en `docs/excepciones-dependencias.json` usa la clave `paquete==versión identificador` con los campos `motivo` y `vence` (fecha ISO, UTC). Caduca al comenzar esa fecha o cuando aparece una versión corregida. Las dependencias omitidas o una auditoría incompleta bloquean el resultado.
 
-CI contrasta los hashes locales de Coloris y QRCode y las hojas versionadas de Bootstrap e iconos. Los servicios dinámicos de Google y las políticas de integridad del navegador se revisan por separado en M32.
+CI contrasta los hashes locales de Coloris y QRCode y las hojas versionadas de Bootstrap e iconos. Chromium comprueba la carga con SRI y CORS simulado. Google real requiere un ensayo autorizado.
 
 ## Pages Functions en workerd
 

@@ -30,7 +30,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 4 | M14 | Corregido | 023, contadores compartidos y pruebas de proxy y 429. Validar proxy real en bloque 9. |
 | 4 | M31 | Corregido | Espera compartida, caducidad, identidad desconocida y acceso de otra cuenta en la misma red. |
 | 4 | M13 | Corregido | JWT de 30 minutos, prueba de recarga y CSP en Chromium y Functions. |
-| 4 | M32 | Pendiente | — |
+| 4 | M32 | Corregido | Bootstrap e iconos con SHA-384, CORS y pruebas en Chromium. HSTS de 300 segundos en HTML y API HTTPS. Verificar TLS real antes de integrar. |
 | 5 | A14 | Pendiente | — |
 | 5 | M08 | Pendiente | — |
 | 5 | M11 | Pendiente | — |
@@ -92,3 +92,9 @@ Corregida la regresión de vistas sociales y manifest en Workers. Ambas Function
 Con respaldo y la versión 018 verificada, aplicar en orden `019_movimientos_cita.sql` y `020_intentos_reserva.sql` desde `db/migraciones/`. Verificar cada paso con `python esquema.py --base "$DB_NAME" --esperada 019` y después con `--esperada 020`. Estas pruebas se hicieron en MySQL desechable. No se verificó el destino real. Las pantallas abiertas antes de la actualización deben recargarse para enviar la versión de la cita y del horario.
 
 Para probar, abrir la misma cita en el panel y en el enlace privado. Moverla en una pantalla y comprobar que la segunda pide recargar. Verificar que retirar el servicio pide confirmación y conserva la cita. Bloquear el número y comprobar que solo el dueño puede moverla. En el panel, probar ayer, hoy y mañana y consultar las fechas anteriores en `movimientos_cita`.
+
+## Antes de integrar el bloque 4
+
+Ver [acceso, DNS, activación y orden de despliegue](acceso.md). Con 020 verificada y respaldo, aplicar 021, 022 y 023 antes de fusionar. Los ensayos se limitan a MySQL desechable. Probar el correo, los dos factores y los respaldos con cuentas controladas. La verificación de TLS por dominio, Google real, Resend y el proxy requiere un entorno autorizado.
+
+Para el bloque 9 quedan la comprobación de la cadena de proxies, los destinatarios y retención de alertas, la custodia de claves y el procedimiento de identidad si se pierde también el buzón o todos los respaldos.

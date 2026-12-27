@@ -333,7 +333,8 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
             nombre, valor = linea.strip().split(": ", 1)
             assert f'headers.set("{nombre}", "{valor}")' in helper
     assert "Content-Security-Policy-Report-Only" in helper and "frame-ancestors 'self'" in helper
-    assert "Strict-Transport-Security" not in helper
+    assert 'headers.set("Strict-Transport-Security", "max-age=300")' in helper
+    assert "Strict-Transport-Security: max-age=300" in (raiz / "web" / "_headers").read_text()
 
 
 def test_imagenes_publicas_restringen_host_y_endpoint_propio():

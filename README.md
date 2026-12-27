@@ -103,6 +103,7 @@ Se hacen con `mysqldump` usando `--hex-blob` (por las imágenes guardadas en la 
 
 ## Seguridad y operación
 
+- [Recuperación por Resend, segundo factor, DNS y orden de despliegue del bloque 4](docs/acceso.md).
 - El limitador de intentos usa la dirección entregada por ASGI y guarda contadores compartidos en MySQL. La cadena de proxies de confianza debe volver a validarse si cambia la topología.
 - Los números bloqueados por negocio viven en la tabla `telefonos_bloqueados`.
 - Las cabeceras de seguridad de las páginas están en `web/_headers`.

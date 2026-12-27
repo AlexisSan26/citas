@@ -37,6 +37,8 @@ for (const status of [200, 301, 302, 307, 308, 404, 503]) {
                 headers: { "User-Agent": "WhatsApp/2.24" }
             });
             assert.equal(pagina.status, 200);
+            assert.equal(pagina.headers.get("Strict-Transport-Security"), "max-age=300");
+            assert.match(pagina.headers.get("Content-Security-Policy-Report-Only"), /script-src 'self'/);
             const html = await pagina.text();
             const respuesta = await worker.dispatchFetch("https://ensayo.pages.dev/salon/manifest.webmanifest");
             const manifest = await respuesta.json();
