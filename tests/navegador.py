@@ -404,7 +404,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         expect(modal).to_be_hidden()
         expect(origen).to_be_focused()
 
-    for nombre, accion in (("vence", "vence"), ("pwd", "password"), ("catalogo", "catalogo"), ("alta", "alta")):
+    for nombre, accion in (("vence", "vence"), ("factor", "factor"), ("catalogo", "catalogo"), ("alta", "alta")):
         origen = page.locator(f'[data-admin-action="abrir-{accion}"], [data-admin-click="abrir-{accion}"]')
         origen.focus()
         origen.press("Enter")

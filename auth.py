@@ -1,6 +1,8 @@
 import logging
 import os
 import secrets
+import time
+import factor_admin
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -33,14 +35,14 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
-def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int) -> str:
+def _crear_token(id_negocio, id_usuario: int, rol: str, token_version: int, *, mfa=None) -> str:
     if rol == "admin":
         expire = datetime.now(tz=timezone.utc) + timedelta(hours=8)
     else:
         expire = datetime.now(tz=timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
         {"id_negocio": id_negocio, "id_usuario": id_usuario, "rol": rol,
-         "token_version": token_version, "jti": secrets.token_hex(16), "exp": expire},
+         "token_version": token_version, "jti": secrets.token_hex(16), "exp": expire, **({"mfa": mfa} if mfa else {})},
         SECRET_KEY, algorithm=ALGORITHM
     )
 
@@ -83,6 +85,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("""
             SELECT u.id, u.negocio_id, u.rol, u.token_version,
+                   EXISTS (SELECT 1 FROM factor_admin f WHERE f.usuario_id=u.id) AS factor,
                    n.activo AS negocio_activo, n.vence_el
             FROM usuarios u
             LEFT JOIN negocios n ON n.id = u.negocio_id
@@ -99,6 +102,14 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
         # Una suscripción vencida tampoco debe impedir la salida.
         endpoint = request.scope["endpoint"] if request is not None else None
         saliendo = endpoint is cerrar_sesion
+        if u["rol"] == "admin" and request is not None:
+            request.state.operador = id_usuario
+            if u.get("factor") and not saliendo:
+                mfa = payload.get("mfa")
+                if type(mfa) is not int or mfa > time.time():
+                    raise credentials_exception
+                if request.method not in ("GET", "HEAD") and time.time() - mfa > 300:
+                    raise HTTPException(401, "Vuelve a entrar con tu segundo factor para guardar cambios.")
         vencido = False
         if u['negocio_id'] is not None and not saliendo:
             if not u['negocio_activo']:
@@ -154,7 +165,11 @@ def register_auth_routes(app):
         if not user or not password_ok:
             raise HTTPException(status_code=401, detail="Credenciales inválidas")
 
-        token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'])
+        mfa = None
+        if user["rol"] == "admin":
+            request.state.operador = user["id"]
+            mfa = factor_admin.verificar(user["id"], datos.codigo)
+        token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'], mfa=mfa)
         return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
 
 
@@ -293,6 +308,8 @@ def register_yo_route(app):
             # El panel vuelve a registrar el dispositivo actual con el token nuevo.
             cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (user.id_usuario,))
             conexion.commit()
+            if user.rol == "admin":
+                return {"mensaje": "Contraseña actualizada. Vuelve a iniciar sesión."}
             nuevo_token = _crear_token(user.id_negocio, user.id_usuario, user.rol, nueva_version)
             return {"mensaje": "Contraseña actualizada", "access_token": nuevo_token}
         except HTTPException:

@@ -179,7 +179,7 @@ def test_superadmin_html_no_conserva_manejadores_inline():
     for accion in (
         "login",
         "guardar-alta",
-        "guardar-password",
+        "guardar-factor",
         "guardar-servicio",
         "guardar-prestador",
     ):
@@ -202,7 +202,6 @@ def test_superadmin_no_genera_onclick_dinamicos():
     for accion, funcion in (
         ("abrir-catalogo", "abrirCatalogo"),
         ("abrir-vence", "abrirVence"),
-        ("abrir-password", "abrirPassword"),
         ("cambiar-activo", "cambiarActivo"),
         ("editar-servicio", "editarServicio"),
         ("editar-prestador", "editarPrestador"),

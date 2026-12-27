@@ -26,7 +26,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | M24 | Corregido | Renombrar servicio raíz, variante o profesional con precio y duración idénticos invalida la cotización en ambos canales. Pruebas en test_bloque3.py. |
 | 3 | B04 | Corregido | Prueba de 45, 90 y 120 minutos con extras, cambio del catálogo y fin a medianoche en test_bloque3.py. |
 | 4 | A15 | Corregido | 021. Prueba de respuesta neutra, caducidad, un uso y revocación en test_bloque4.py. Entrega real pendiente de configurar Resend. |
-| 4 | A10 | Pendiente | — |
+| 4 | A10 | Corregido | 022. Alta voluntaria con confirmación, caducidad de prueba, rechazo de reutilización, respaldos y permisos en test_bloque4.py y navegador_api.py. Activar en cada cuenta. |
 | 4 | M14 | Pendiente | — |
 | 4 | M31 | Pendiente | — |
 | 4 | M13 | Pendiente | — |

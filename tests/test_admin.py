@@ -39,8 +39,7 @@ def test_un_dueno_no_entra_al_superadmin(client, dueno):
     assert client.get("/admin/negocios").status_code == 401
     assert client.get("/admin/negocios", headers=h).status_code == 403
     assert client.post("/admin/negocios", json=_alta(), headers=h).status_code == 403
-    for ruta, cuerpo in (("activo", {"activo": False}), ("vence", {"vence_el": None}),
-                         ("password", {"password": "otra12345"})):
+    for ruta, cuerpo in (("activo", {"activo": False}), ("vence", {"vence_el": None})):
         assert client.put(f"/admin/negocios/1/{ruta}", json=cuerpo, headers=h).status_code == 403
 
 
@@ -100,11 +99,18 @@ def test_vencimiento(client, admin, sql):
     assert client.get("/panel/agenda", headers=h).status_code == 200
 
 
-def test_restablecer_password_cierra_sesiones(client, admin):
+def _recuperar(client, n, monkeypatch):
+    from test_bloque4 import correo_falso
+    enviados = correo_falso(monkeypatch)
+    assert client.post("/auth/recuperar", json={"email": n["email"]}).status_code == 202
+    return dict(token=enviados[0]["text"].split("#token=")[1].split()[0], password="nueva456")
+
+
+def test_restablecer_password_cierra_sesiones(client, admin, monkeypatch):
     n = _crear(client, admin)
     h = _sesion(client, n)
     assert client.get("/panel/agenda", headers=h).status_code == 200
-    r = client.put(f"/admin/negocios/{n['id']}/password", json={"password": "nueva456"}, headers=admin)
+    r = client.post("/auth/restablecer", json=_recuperar(client, n, monkeypatch))
     assert r.status_code == 200, r.text
     assert client.get("/panel/agenda", headers=h).status_code == 401
     assert _login(client, n).status_code == 401
@@ -113,14 +119,14 @@ def test_restablecer_password_cierra_sesiones(client, admin):
 
 
 
-def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql):
+def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql, monkeypatch):
     n = _crear(client, admin)
     endpoint = "https://fcm.googleapis.com/fcm/send/prueba-admin-reset-1"
     sql("""INSERT INTO push_suscripciones (negocio_id, usuario_id, endpoint, p256dh, auth)
            SELECT negocio_id, id, %s, 'x', 'y' FROM usuarios WHERE negocio_id = %s AND rol = 'dueno'""",
         (endpoint, n["id"]))
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,))
-    r = client.put(f"/admin/negocios/{n['id']}/password", json={"password": "nueva456"}, headers=admin)
+    r = client.post("/auth/restablecer", json=_recuperar(client, n, monkeypatch))
     assert r.status_code == 200, r.text
     assert sql("SELECT id FROM push_suscripciones WHERE endpoint = %s", (endpoint,)) == []
 
@@ -128,9 +134,10 @@ def test_restablecer_password_borra_los_avisos_del_dueno(client, admin, sql):
 
 def test_restablecer_password_revierte_hash_sesion_y_push_si_falla_limpieza(
         client, admin, sql, monkeypatch):
-    from routers import admin as admin_router
+    from routers import recuperacion as admin_router
 
     n = _crear(client, admin)
+    datos = _recuperar(client, n, monkeypatch)
     sesion = _sesion(client, n)
     dueno = sql(
         "SELECT id, password_hash, token_version FROM usuarios WHERE negocio_id = %s AND rol = 'dueno'",
@@ -177,11 +184,7 @@ def test_restablecer_password_revierte_hash_sesion_y_push_si_falla_limpieza(
 
     with monkeypatch.context() as m:
         m.setattr(admin_router, "conectar_bd", ConexionFallaLimpieza)
-        respuesta = client.put(
-            f"/admin/negocios/{n['id']}/password",
-            json={"password": "nueva456"},
-            headers=admin,
-        )
+        respuesta = client.post("/auth/restablecer", json=datos)
 
     assert respuesta.status_code == 500
     assert rollbacks
@@ -331,7 +334,7 @@ def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
     assert _login(client, datos).status_code == 401
     url = f"/admin/negocios/{negocio}/invitacion"
     assert client.put(f"/admin/negocios/{negocio}/password", headers=admin,
-                      json={"password": "clave-manual"}).status_code == 409
+                      json={"password": "clave-manual"}).status_code == 404
     renovada = client.post(url, headers=admin).json()["invitacion"]
     assert client.post("/auth/activar", json=_activacion(token)).status_code == 410
     sql("UPDATE usuarios SET invitacion_vence_utc=UTC_TIMESTAMP() WHERE negocio_id=%s", (negocio,))

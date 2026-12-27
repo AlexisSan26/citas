@@ -228,6 +228,12 @@ async def registrar_peticion(request: Request, call_next):
         return respuesta
     finally:
         ruta = getattr(request.scope.get("route"), "path", None) or "sin_ruta"
+        operador = getattr(request.state, "operador", None)
+        if operador or ruta.startswith("/admin/"):
+            logging.getLogger("seguridad").info(
+                "operador=%s negocio=%s metodo=%s ruta=%s estado=%s request_id=%s",
+                operador, request.path_params.get("id_negocio", getattr(request.state, "negocio_creado", None)),
+                request.method, ruta, estado, request_id)
         if estado == 429 and ruta == "sin_ruta":
             # SlowAPI puede rechazar antes del enrutamiento. Nunca usar la URL real.
             for candidata in app.routes:

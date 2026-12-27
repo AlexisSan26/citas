@@ -19,6 +19,8 @@
         <p class="text-center text-muted mb-4">Agenda Ya</p>
         <input type="email" id="login-email" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
         <input type="password" id="login-pass" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
+        <label class="small" for="login-codigo">Autenticador o respaldo (si lo activaste)</label>
+        <input id="login-codigo" type="password" class="form-control mb-3" maxlength="32" autocomplete="one-time-code" autocapitalize="none">
         <div id="login-msg" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
     </form>
@@ -31,6 +33,7 @@
 
 <main id="contenido">
     <button class="btn btn-dark w-100 mb-3" data-admin-click="abrir-alta">+ Nuevo negocio</button>
+    <button class="btn btn-outline-dark w-100 mb-3" data-admin-click="abrir-factor">Configurar segundo factor</button>
     <div id="lista"></div>
 </main>
 
@@ -88,15 +91,26 @@
     </div>
 </div>
 
-<!-- ───────── Contraseña del dueño ───────── -->
-<div id="modal-pwd" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-pwd-titulo">
-    <form class="card modal-caja" data-admin-submit="guardar-password">
-        <h5 id="modal-pwd-titulo" tabindex="-1" class="fw-bold mb-1">Restablecer contraseña</h5>
-        <p id="pwd-nombre" class="text-muted"></p>
-        <input type="password" id="pwd-nueva" class="form-control mb-3" placeholder="Contraseña nueva (mínimo 8)" minlength="8" maxlength="72" autocomplete="off" autocapitalize="none" required>
-        <div id="pwd-msg" class="small text-danger mb-2"></div>
-        <button type="submit" class="btn btn-dark w-100 mb-2">Guardar</button>
-        <button type="button" class="btn btn-outline-secondary w-100" data-admin-click="cerrar-password">Cancelar</button>
+<div id="modal-factor" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-factor-titulo">
+    <form class="card modal-caja" data-admin-submit="guardar-factor">
+        <h5 id="modal-factor-titulo" tabindex="-1" class="fw-bold">Segundo factor</h5>
+        <div id="factor-inicio">
+            <p>Al confirmar, se reemplazan el autenticador y los respaldos anteriores y se cierran las sesiones.</p>
+            <label for="factor-password">Tu contraseña de administrador</label>
+            <input type="password" class="form-control mb-2" id="factor-password" autocomplete="current-password" required>
+        </div>
+        <fieldset id="factor-alta" hidden disabled>
+            <p>Agrega esta clave en tu autenticador como cuenta de Agenda Ya basada en tiempo.</p>
+            <code class="text-break d-block mb-2" id="factor-secreto"></code>
+            <label for="factor-copias">Respaldos de un solo uso. Guárdalos fuera del teléfono.</label>
+            <textarea id="factor-copias" readonly rows="5" class="form-control mb-2"></textarea>
+            <label><input type="checkbox" id="factor-guardados" required> Ya guardé los respaldos</label>
+            <label for="factor-codigo">Código de seis dígitos</label>
+            <input id="factor-codigo" type="password" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+        </fieldset>
+        <div id="factor-msg" class="small text-danger mb-2" role="alert"></div>
+        <button id="factor-boton" class="btn btn-dark w-100 mb-2" type="submit">Preparar</button>
+        <button type="button" class="btn btn-outline-secondary w-100" data-admin-click="cerrar-factor">Cancelar</button>
     </form>
 </div>
 

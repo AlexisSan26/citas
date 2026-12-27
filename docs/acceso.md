@@ -15,3 +15,14 @@ Configurar solo en el backend, sin comillas ni valores en Git.
 La API usa [POST /emails](https://resend.com/docs/api-reference/emails/send-email) por HTTPS. [DNS de Cloudflare](https://resend.com/docs/guides/dns/cloudflare). Si falta configuración, solo la solicitud de correo queda indisponible. La respuesta 202 evita revelar cuentas y no acredita la entrega. Vigilar errores del proveedor sin registrar enlaces, credenciales ni correos. Usar una cuenta controlada para comprobar la entrega y el enlace en móvil.
 
 El correo del dueño activo registrado en la base recibe un enlace por 15 minutos. Solo sirve el último, una vez. El cambio revoca las sesiones y las suscripciones push. Si se perdió el buzón, no cambiar el destino por una petición informal. Queda para el bloque 9 definir responsable, evidencias independientes y autorización de la recuperación manual. Hasta entonces usar el proceso de recuperación del proveedor del buzón.
+
+## Activar TOTP sin perder acceso
+
+Configurar en el servidor una clave Fernet propia y estable en `ADMIN_TOTP_KEY`. Generarla una vez en un entorno privado con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Guardar una copia protegida fuera de Render. Nunca incluirla en el frontend ni en Git. No reutilizar SECRET_KEY ni COTIZACION_SECRET.
+
+1. Con la migración 022 aplicada y el frontend nuevo, entrar con la contraseña actual. Configurar la variable por sí sola no exige ningún código.
+2. Abrir **Configurar segundo factor**, volver a introducir la contraseña y añadir la clave manualmente en el autenticador (TOTP de seis dígitos cada 30 segundos). Guardar los diez respaldos en un lugar independiente. Si se interrumpe el proceso, se conserva el acceso anterior.
+3. Verificar un código y confirmar. Se invalidan todas las sesiones y los factores anteriores de esa cuenta. Esperar al siguiente código antes de entrar. Los cambios administrativos requieren una segunda verificación realizada en los últimos cinco minutos. Si caduca, iniciar sesión de nuevo y revisar el cambio antes de guardarlo.
+4. Si se pierde el dispositivo, entrar con la contraseña y un respaldo, que se consume una sola vez. Si se pierde la variable, restaurarla desde la copia. Los respaldos funcionan sin ella. Para reemplazar el factor, configurar una clave de servidor válida y repetir el alta. Reemplazar la variable afecta a todos los administradores. No borrarla para intentar desactivar TOTP.
+
+Los eventos del servidor incluyen operador, negocio cuando corresponde, ruta, resultado y correlación. No son un archivo inmutable. En el bloque 9 definir destino externo y retención, y el procedimiento independiente si también se pierden los respaldos.

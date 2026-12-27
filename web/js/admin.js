@@ -1,4 +1,4 @@
-// Superadmin: lista de negocios, alta, activar/desactivar, vencimiento y contraseña del dueño.
+// Superadmin: lista de negocios, alta, activar/desactivar, vencimiento y seguridad.
 function enlaceClientes(slug) {
     const direccion = encodeURIComponent(slug.trim().toLowerCase());
     return window.location.hostname !== "agenda.sancodex.com"
@@ -51,6 +51,7 @@ function cerrarModal(id) {
     const modal = $(id);
     modal.classList.remove("abierto");
     modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
+    if (id === "modal-factor") limpiarFactor();
     if (id === "modal-listo") $("listo-texto").value = "";
     const indice = dialogosAdmin.findIndex(d => d.modal === modal);
     if (indice < 0) return;
@@ -105,6 +106,7 @@ function cerrarSesion(revocar = true) {
     document.querySelectorAll(".modal-fondo").forEach(m => cerrarModal(m.id));
     $("listo-texto").value = "";
     $("login-pass").value = "";
+    $("login-codigo").value = "";
     $("pantalla-login").classList.remove("oculto");
 }
 
@@ -114,7 +116,8 @@ async function iniciarSesion(evento) {
     msg.textContent = "";
     $("btn-login").disabled = true;
     try {
-        const datos = await api("/login", "POST", { email: $("login-email").value.trim(), password: $("login-pass").value });
+        const datos = await api("/login", "POST", { email: $("login-email").value.trim(), password: $("login-pass").value,
+            codigo: $("login-codigo").value.trim() });
         if (datos.rol !== "admin") { msg.textContent = "Esta sección es solo para el administrador."; return; }
         $("login-pass").value = "";
         localStorage.setItem(TOKEN_KEY, datos.access_token);
@@ -122,6 +125,7 @@ async function iniciarSesion(evento) {
     } catch (e) {
         msg.textContent = e.message;
     } finally {
+        $("login-codigo").value = "";
         $("btn-login").disabled = false;
     }
 }
@@ -163,7 +167,7 @@ function pintarNegocios() {
                 <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Vencimiento</button>
                 ${n.invitacion_pendiente
                     ? `<button class="btn btn-sm btn-outline-dark" data-admin-action="renovar-invitacion" data-id="${n.id}">Renovar invitación</button>`
-                    : `<button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-password" data-id="${n.id}">Contraseña</button>`}
+                    : ""}
                 <button class="btn btn-sm ${n.activo ? "btn-outline-danger" : "btn-success"}" data-admin-action="cambiar-activo" data-id="${n.id}">${n.activo ? "Desactivar" : "Activar"}</button>
             </div>
         </div>`;
@@ -288,22 +292,51 @@ async function guardarVence() {
     } catch (e) { mostrarToast(e.message, true); }
 }
 
-// ───────── Contraseña del dueño ─────────
-function abrirPassword(id) {
-    _actual = _buscar(id);
-    $("pwd-nombre").textContent = `${_actual.nombre} · ${_actual.email || "sin dueño"}`;
-    $("pwd-nueva").value = "";
-    $("pwd-msg").textContent = "";
-    abrirModal("modal-pwd");
+let altaFactor = null;
+let edicionFactor = 0;
+
+function limpiarFactor() {
+    edicionFactor++;
+    altaFactor = null;
+    $("factor-inicio").hidden = $("factor-password").disabled = false;
+    $("factor-alta").hidden = $("factor-alta").disabled = true;
+    $("factor-guardados").checked = false;
+    $("factor-secreto").textContent = $("factor-copias").value = $("factor-msg").textContent = "";
+    $("factor-boton").textContent = "Preparar";
+    $("factor-boton").disabled = false;
 }
 
-async function guardarPassword(evento) {
+async function guardarFactor(evento) {
     evento.preventDefault();
+    const boton = $("factor-boton");
+    if (boton.disabled) return;
+    boton.disabled = true;
+    const edicion = edicionFactor;
+    $("factor-msg").textContent = "";
     try {
-        const r = await api(`/admin/negocios/${_actual.id}/password`, "PUT", { password: $("pwd-nueva").value });
-        cerrarModal("modal-pwd");
-        mostrarToast(r.mensaje);
-    } catch (e) { $("pwd-msg").textContent = e.message; }
+        if (!altaFactor) {
+            const datos = await api("/admin/factor/preparar", "POST", { password: $("factor-password").value });
+            if (edicion !== edicionFactor) return;
+            altaFactor = datos.alta;
+            $("factor-password").value = "";
+            $("factor-inicio").hidden = $("factor-password").disabled = true;
+            $("factor-secreto").textContent = datos.secreto;
+            $("factor-copias").value = datos.respaldos.join("\n");
+            $("factor-alta").hidden = $("factor-alta").disabled = false;
+            boton.textContent = "Activar segundo factor";
+        } else {
+            const datos = await api("/admin/factor/confirmar", "POST", {
+                alta: altaFactor, codigo: $("factor-codigo").value, guardados: $("factor-guardados").checked
+            });
+            if (edicion !== edicionFactor) return;
+            cerrarSesion(false);
+            $("login-msg").textContent = datos.mensaje;
+        }
+    } catch (e) {
+        if (edicion === edicionFactor) $("factor-msg").textContent = e.message;
+    } finally {
+        if (edicion === edicionFactor) boton.disabled = false;
+    }
 }
 
 // ───────── Arranque ─────────

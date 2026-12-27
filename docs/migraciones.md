@@ -23,3 +23,4 @@ Listado generado con `python -m db.inventario`. Primero consulta la [secuencia p
 - [019_movimientos_cita.sql](../db/migraciones/019_movimientos_cita.sql)
 - [020_intentos_reserva.sql](../db/migraciones/020_intentos_reserva.sql)
 - [021_recuperacion.sql](../db/migraciones/021_recuperacion.sql)
+- [022_factor_admin.sql](../db/migraciones/022_factor_admin.sql)

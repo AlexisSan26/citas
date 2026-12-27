@@ -34,6 +34,7 @@ PasswordNueva = Annotated[str, Field(min_length=8, max_length=72), AfterValidato
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=150)
     password: PasswordActual
+    codigo: str = Field(default="", max_length=32)
 
 
 class GoogleLogin(BaseModel):

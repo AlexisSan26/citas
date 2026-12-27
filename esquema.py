@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DB = Path(__file__).resolve().parent / "db"
-VERSION = 21
+VERSION = 22
 
 
 def migraciones():

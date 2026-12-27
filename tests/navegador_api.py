@@ -235,3 +235,57 @@ def test_a11_recuperar_tras_recarga(pagina, client, negocio, fecha_futura, sql, 
     assert consultas == [{"intento_id": envios[0]["intento_id"]}] * 3
     assert pagina.evaluate("slug => sessionStorage.getItem('reserva:' + slug)", slug) is None
     assert len(sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))) == 1
+
+
+def test_a15_recuperacion_movil(pagina, negocio, dueno, sql, monkeypatch):
+    from test_bloque4 import correo_falso
+    enviados = correo_falso(monkeypatch)
+    email = sql("SELECT email FROM usuarios WHERE id=%s", (dueno["id_usuario"],), uno=True)["email"]
+    pagina.goto(SITIO + "/cuenta/recuperar.html")
+    campo = pagina.locator
+    campo("#correo").fill(email)
+    campo("#recuperar button").click()
+    expect(campo("#mensaje")).to_contain_text("recibirás")
+    token = enviados[0]["text"].split("#token=")[1].split()[0]
+    pagina.goto(SITIO + "/cuenta/recuperar.html#token=" + token)
+    pagina.reload()
+    expect(campo("#nueva")).to_be_visible()
+    assert token not in pagina.url
+    for nombre in ("nueva", "repetir"):
+        campo("#" + nombre).fill("prueba-1234")
+    campo("#recuperar button").click()
+    expect(campo("#mensaje")).to_contain_text("guardada")
+
+
+def test_a10_configurar_y_entrar_con_respaldo(pagina, crear_usuario, sql, monkeypatch):
+    import auth
+    import base64
+    import time
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives.hashes import SHA1
+    from cryptography.hazmat.primitives.twofactor.totp import TOTP
+    monkeypatch.setenv("ADMIN_TOTP_KEY", Fernet.generate_key().decode())
+    usuario = crear_usuario(None, "admin")
+    password = "clave-de-prueba"
+    sql("UPDATE usuarios SET password_hash=%s WHERE id=%s", (auth.pwd_context.hash(password), usuario["id_usuario"]))
+    email = sql("SELECT email FROM usuarios WHERE id=%s", (usuario["id_usuario"],), uno=True)["email"]
+    pagina.goto(SITIO + "/admin.html")
+    campo = pagina.locator
+    campo("#login-email").fill(email)
+    campo("#login-pass").fill(password)
+    campo("#btn-login").click()
+    campo('[data-admin-click="abrir-factor"]').click()
+    campo("#factor-password").fill(password)
+    campo("#factor-boton").click()
+    expect(campo("#factor-copias")).to_be_visible()
+    respaldo = campo("#factor-copias").input_value().split()[0]
+    app = TOTP(base64.b32decode(campo("#factor-secreto").inner_text()), 6, SHA1(), 30)
+    campo("#factor-guardados").check()
+    campo("#factor-codigo").fill(app.generate(int(time.time())).decode())
+    campo("#factor-boton").click()
+    expect(campo("#login-msg")).to_contain_text("Segundo factor activo")
+    assert campo("#factor-copias").input_value() == ""
+    campo("#login-pass").fill(password)
+    campo("#login-codigo").fill(respaldo)
+    campo("#btn-login").click()
+    expect(campo("#pantalla-login")).to_be_hidden()

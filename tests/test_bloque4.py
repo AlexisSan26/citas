@@ -39,3 +39,55 @@ def test_a15_solo_dueno_enlace_breve_un_uso(client, dueno, crear_usuario, sql, m
     assert cambiar().status_code == 200 and cambiar().status_code == 410
     assert client.get("/yo", headers=dueno["headers"]).status_code == 401
     assert client.post("/login", json={"email": email, "password": "Clave-prueba"}).status_code == 200
+
+
+def test_a10_activacion_segura_replay_respaldo_y_revocacion(client, crear_usuario, dueno, negocio, sql, monkeypatch, caplog):
+    import auth
+    import base64
+    import jwt
+    import logging
+    import time
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives.hashes import SHA1
+    from cryptography.hazmat.primitives.twofactor.totp import TOTP
+    caplog.set_level(logging.INFO, logger="seguridad")
+    admin = crear_usuario(None, "admin")
+    uid = admin["id_usuario"]
+    password = "clave-sintetica"
+    sql("UPDATE usuarios SET password_hash=%s WHERE id=%s", (auth.pwd_context.hash(password), uid))
+    email = sql("SELECT email FROM usuarios WHERE id=%s", (uid,), uno=True)["email"]
+    def entrar(codigo=""):
+        return client.post("/login", json=dict(email=email, password=password, codigo=codigo))
+    def preparar(h):
+        return client.post("/admin/factor/preparar", headers=h, json=dict(password=password))
+    h = admin["headers"]
+    assert preparar(h).status_code == 503 and entrar().status_code == 200
+    assert preparar(dueno["headers"]).status_code == 403
+    assert client.put(f"/admin/negocios/{negocio['id']}/password", headers=h, json=dict(password=password)).status_code == 404
+    monkeypatch.setenv("ADMIN_TOTP_KEY", Fernet.generate_key().decode())
+    datos = preparar(h).json()
+    secreto = base64.b32decode(datos["secreto"])
+    app = TOTP(secreto, 6, SHA1(), 30)
+    codigo = app.generate(int(time.time())).decode()
+    def confirmar(guardados):
+        return client.post("/admin/factor/confirmar", headers=h, json=dict(alta=datos["alta"], codigo=codigo, guardados=guardados))
+    assert confirmar(False).status_code == 400 and entrar().status_code == 200
+    assert confirmar(True).status_code == 200
+    assert client.get("/admin/negocios", headers=h).status_code == 401
+    assert entrar().status_code == entrar(codigo).status_code == 401
+    assert entrar(app.generate(int(time.time()) + 30).decode()).status_code == 200
+    fila = sql("SELECT * FROM factor_admin WHERE usuario_id=%s", (uid,), uno=True)
+    respaldo = datos["respaldos"][0]
+    assert secreto not in fila["secreto"] and respaldo not in fila["respaldos"]
+    monkeypatch.delenv("ADMIN_TOTP_KEY")
+    token = entrar(respaldo).json()["access_token"]
+    assert entrar(respaldo).status_code == 401
+    cab = {"Authorization": "Bearer " + token}
+    ruta = f"/admin/negocios/{negocio['id']}/activo"
+    assert client.put(ruta, headers=cab, json=dict(activo=True)).status_code == 200
+    assert f"operador={uid} negocio={negocio['id']}" in caplog.text
+    claims = jwt.decode(token, auth.SECRET_KEY, algorithms=["HS256"])
+    claims["mfa"] -= 301
+    cab["Authorization"] = "Bearer " + jwt.encode(claims, auth.SECRET_KEY, algorithm="HS256")
+    assert client.put(ruta, headers=cab, json=dict(activo=False)).status_code == 401
+    assert respaldo not in caplog.text and datos["secreto"] not in caplog.text

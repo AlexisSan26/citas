@@ -1,17 +1,19 @@
 """
 Superadmin (Fase 5). Solo el usuario con rol 'admin': da de alta negocios con su dueño,
-los activa o desactiva, cambia su vencimiento y restablece la contraseña del dueño.
+los activa o desactiva, cambia su vencimiento y gestiona invitaciones.
 También captura los servicios, prestadores y horarios de cada negocio.
 """
 import logging
 import secrets
 from hashlib import sha256
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+import factor_admin
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from auth import get_current_user, pwd_context
-from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordDueno,
+from auth import get_current_user, pwd_context, limiter
+from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, PasswordActual,
                     ServicioDatos, PrestadorDatos, CambioHorario)
 from helpers import _require_admin
 from disponibilidad import ahora_mx
@@ -74,7 +76,7 @@ class AltaManual(NegocioNuevo):
 
 
 @router.post("/negocios")
-def crear_negocio(datos: AltaManual, user: TokenData = Depends(get_current_user)):
+def crear_negocio(request: Request, datos: AltaManual, user: TokenData = Depends(get_current_user)):
     """Crea el negocio y el usuario de su dueño en una sola transacción: o los dos, o ninguno."""
     _require_admin(user)
     conexion = conectar_bd()
@@ -97,6 +99,7 @@ def crear_negocio(datos: AltaManual, user: TokenData = Depends(get_current_user)
             (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.vence_el)
         )
         id_negocio = cursor.lastrowid
+        request.state.negocio_creado = id_negocio
         invitacion = secrets.token_urlsafe(32)
         cursor.execute("""
             INSERT INTO usuarios (negocio_id, email, password_hash, rol, activo, invitacion_hash, invitacion_vence_utc)
@@ -171,40 +174,34 @@ def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = 
         cerrar_recursos(cursor, conexion)
 
 
-@router.put("/negocios/{id_negocio}/password")
-def restablecer_password(id_negocio: int, datos: PasswordDueno, user: TokenData = Depends(get_current_user)):
-    _require_admin(user)
-    conexion = conectar_bd()
-    cursor = None
-    try:
-        cursor = conexion.cursor(dictionary=True)
-        cursor.execute("SELECT id, invitacion_hash FROM usuarios WHERE negocio_id = %s AND rol = 'dueno' ORDER BY id LIMIT 1 FOR UPDATE",
-                       (id_negocio,))
-        dueno = cursor.fetchone()
-        if not dueno:
-            raise HTTPException(status_code=404, detail="Ese negocio no tiene dueño registrado")
-        if dueno["invitacion_hash"] is not None:
-            raise HTTPException(status_code=409, detail="Renueva la invitación pendiente")
-        # token_version + 1 cierra las sesiones que el dueño tenga abiertas
-        cursor.execute("UPDATE usuarios SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
-                       (pwd_context.hash(datos.password), dueno["id"]))
-        cursor.execute("DELETE FROM push_suscripciones WHERE usuario_id = %s", (dueno["id"],))
-        conexion.commit()
-        return {"mensaje": "Contraseña restablecida"}
-    except HTTPException:
-        revertir_transaccion(conexion, "routers/admin.py")
-        raise
-    except Exception as exc:
-        # El hash, la revocación de sesiones y la limpieza de push son una sola operación.
-        # Si cualquiera falla, no debe quedar un cambio parcial.
-        revertir_transaccion(conexion, "routers/admin.py")
-        if es_error_bloqueo_mysql(exc):
-            logger.warning("Bloqueo MySQL al restablecer contraseña del negocio %s", id_negocio)
-            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
-        logger.exception("Error al restablecer contraseña del negocio %s", id_negocio)
-        raise HTTPException(status_code=500, detail="No se pudo restablecer la contraseña") from exc
-    finally:
-        cerrar_recursos(cursor, conexion)
+class Preparacion(BaseModel):
+    password: PasswordActual
+
+
+class Confirmacion(BaseModel):
+    alta: str = Field(max_length=4096)
+    codigo: str = Field(pattern=r"^[0-9]{6}$")
+    guardados: bool
+
+
+@router.post("/factor/preparar")
+@limiter.limit("5/minute")
+def preparar_factor(request: Request, datos: Preparacion, user: TokenData = Depends(get_current_user)):
+    with conectar_bd() as db, db.cursor() as cur:
+        cur.execute("SELECT password_hash FROM usuarios WHERE id=%s AND rol='admin' AND activo=1", (user.id_usuario,))
+        fila = cur.fetchone()
+    if not fila or not pwd_context.verify(datos.password, fila[0]):
+        raise HTTPException(403, "Contraseña incorrecta")
+    return factor_admin.preparar(user)
+
+
+@router.post("/factor/confirmar")
+@limiter.limit("5/minute")
+def confirmar_factor(request: Request, datos: Confirmacion, user: TokenData = Depends(get_current_user)):
+    if not datos.guardados:
+        raise HTTPException(400, "Guarda los códigos de respaldo antes de continuar.")
+    factor_admin.confirmar(user, datos.alta, datos.codigo)
+    return {"mensaje": "Segundo factor activo. Inicia sesión con el siguiente código de la aplicación."}
 
 
 # ─── Servicios y prestadores de un negocio ────────────────────────────────────

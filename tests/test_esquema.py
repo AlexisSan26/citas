@@ -7,7 +7,7 @@ def test_a16_verifica_estructura_real_y_rechaza_deriva(app, monkeypatch):
 
     with conectar_bd() as conexion:
         evidencia = esquema.verificar(conexion)
-        assert evidencia["version"] == "021" and len(evidencia["migraciones"]) == 21
+        assert evidencia["version"] == "022" and len(evidencia["migraciones"]) == 22
         assert esquema.huella(esquema.referencia_arranque()) == evidencia["sha256"]
         assert evidencia["verificado_utc"] and len(evidencia["sha256"]) == 64
         with pytest.raises(RuntimeError, match="Requiere 014"):
@@ -98,7 +98,7 @@ def test_a16_minimos_de_arranque_y_cotejamientos(app, monkeypatch, caplog):
         original = esquema.estructura(conexion)
         datos = deepcopy(original)
         monkeypatch.setattr(esquema, "estructura", lambda _: datos)
-        assert esquema.verificar_arranque(conexion)["version"] == "021"
+        assert esquema.verificar_arranque(conexion)["version"] == "022"
 
         def cambiar_columna(tabla, nombre, **cambios):
             filas = datos["columnas"]
@@ -151,13 +151,13 @@ def test_a16_version_posterior_requiere_compatibilidad(app, monkeypatch, tmp_pat
         datos = esquema.estructura(conexion)
         datos["tablas"].append(("futura", "InnoDB"))
         versiones = json.loads((esquema.DB / "esquemas.json").read_text())
-        versiones["estructuras"]["022"] = esquema.huella(datos)
+        versiones["estructuras"]["023"] = esquema.huella(datos)
         (tmp_path / "esquemas.json").write_text(json.dumps(versiones))
-        (tmp_path / "estructura_021.json").write_text(json.dumps(esquema.referencia_arranque()))
+        (tmp_path / "estructura_022.json").write_text(json.dumps(esquema.referencia_arranque()))
         monkeypatch.setattr(esquema, "DB", tmp_path)
         monkeypatch.setattr(esquema, "estructura", lambda _: datos)
-        assert esquema.verificar_arranque(conexion)["version"] == "022"
-        assert "022" in caplog.text
+        assert esquema.verificar_arranque(conexion)["version"] == "023"
+        assert "023" in caplog.text
         datos["indices"].append(("citas", "uq_citas_slot", 0, 4, "id", None, "A", "YES"))
         with pytest.raises(RuntimeError, match="indices"):
             esquema.verificar_arranque(conexion)

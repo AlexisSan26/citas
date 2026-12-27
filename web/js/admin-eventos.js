@@ -11,7 +11,8 @@ document.addEventListener("click", event => {
         case "sumar-mes": sumarUnMes(); break;
         case "guardar-vencimiento": guardarVence(); break;
         case "cerrar-vence": cerrarModal("modal-vence"); break;
-        case "cerrar-password": cerrarModal("modal-pwd"); break;
+        case "abrir-factor": abrirModal("modal-factor"); break;
+        case "cerrar-factor": cerrarModal("modal-factor"); break;
         case "catalogo-servicios": verSeccionCat("servicios"); break;
         case "catalogo-equipo": verSeccionCat("equipo"); break;
         case "limpiar-servicio": limpiarServicio(); break;
@@ -29,7 +30,7 @@ document.addEventListener("submit", event => {
     switch (formulario.dataset.adminSubmit) {
         case "login": iniciarSesion(event); break;
         case "guardar-alta": guardarAlta(event); break;
-        case "guardar-password": guardarPassword(event); break;
+        case "guardar-factor": guardarFactor(event); break;
         case "guardar-servicio": guardarServicio(event); break;
         case "guardar-prestador": guardarPrestador(event); break;
     }
@@ -57,7 +58,6 @@ document.addEventListener("click", event => {
     switch (control.dataset.adminAction) {
         case "abrir-catalogo": abrirCatalogo(id); break;
         case "abrir-vence": abrirVence(id); break;
-        case "abrir-password": abrirPassword(id); break;
         case "renovar-invitacion": renovarInvitacion(id); break;
         case "cambiar-activo": cambiarActivo(id); break;
         case "editar-servicio": editarServicio(id); break;
