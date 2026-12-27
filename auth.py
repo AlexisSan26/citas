@@ -12,6 +12,8 @@ from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
 from google.auth.exceptions import GoogleAuthError
 from slowapi import Limiter
+from slowapi.middleware import _should_exempt
+from limites import VentanasMySQL, huella
 from slowapi.util import get_remote_address
 
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
@@ -137,7 +139,27 @@ def _ip_cliente(request: Request) -> str:
 
 
 # No usar la URL como ámbito: incluye tokens de cita e identificadores variables.
-limiter = Limiter(key_func=_ip_cliente, key_style="endpoint", default_limits=["300/minute"])
+def clave_red(request: Request) -> str:
+    return huella("ip:" + _ip_cliente(request)).hex()
+
+
+limiter = Limiter(key_func=clave_red, key_style="endpoint", default_limits=["300/minute"],
+                  storage_uri=VentanasMySQL.STORAGE_SCHEME[0] + "://")
+
+
+# Las sondas deben poder diagnosticar un corte sin escribir ni abrir conexiones extra.
+limite_sondas = Limiter(key_func=clave_red, key_style="endpoint", default_limits=["300/minute"],
+                        storage_uri="memory://")
+
+
+def limite_general(request: Request):
+    # Dependencia síncrona para no bloquear el event loop con el pool de MySQL.
+    # SlowAPI comprueba por separado las rutas con decorador.
+    endpoint = request.scope["endpoint"]
+    if limiter.enabled and not _should_exempt(limiter, endpoint):
+        cuotas = limite_sondas if request.scope["route"].path in ("/", "/salud") else limiter
+        cuotas._check_request_limit(request, endpoint, in_middleware=True)
+
 
 # Hash falso: así verificar un email que no existe tarda lo mismo que uno que sí existe
 _HASH_FALSO = "$2b$12$uc.7exRwSCTrZ21YdIgWEOd2WRWiEgLv9ewLqlTYCF6qWnRpMCQpa"

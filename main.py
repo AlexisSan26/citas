@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 from urllib.parse import urlsplit
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.routing import Match
@@ -15,9 +15,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from dotenv import load_dotenv
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.middleware import SlowAPIMiddleware
 
-from auth import register_auth_routes, register_google_route, register_yo_route, limiter
+from auth import register_auth_routes, register_google_route, register_yo_route, limiter, limite_general
 from cotizaciones import validar_configuracion_cotizaciones
 from database import conectar_bd
 from esquema import verificar_arranque
@@ -35,6 +34,8 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def preparar_api(app):
+    if "*" in os.getenv("FORWARDED_ALLOW_IPS", "").split(","):
+        logging.getLogger("seguridad").warning("Proxy sin restricción de origen. Revisar FORWARDED_ALLOW_IPS.")
     if ENV != "development":
         validar_configuracion_cotizaciones()
         with conectar_bd() as conexion:
@@ -45,6 +46,7 @@ async def preparar_api(app):
 
 app = FastAPI(
     lifespan=preparar_api,
+    dependencies=[Depends(limite_general)],
     title="Citas SaaS API",
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
@@ -156,7 +158,6 @@ class LimiteCuerpo:
         await self.app(scope, recibir, send)
 
 
-app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(LimiteCuerpo)
 
 
@@ -240,6 +241,8 @@ async def registrar_peticion(request: Request, call_next):
                 if candidata.matches(request.scope)[0] == Match.FULL:
                     ruta = getattr(candidata, "path", None) or "sin_ruta"
                     break
+        if estado == 429:
+            logging.getLogger("limites").warning("rechazo_429 ruta=%s metodo=%s", ruta, request.method)
         logging.getLogger("api").info(
             "request_id=%s ruta=%s estado=%s duracion_ms=%.1f metodo=%s",
             request_id, ruta, estado, (perf_counter() - inicio) * 1000, request.method,

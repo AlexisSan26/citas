@@ -21,7 +21,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Path, Re
 from mysql.connector import IntegrityError
 from PIL import Image
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from auth import limiter, _ip_cliente
+from auth import limiter, clave_red
 from models import ConsultaIntento, ReservaPublica, CotizarServicio, Reprogramacion
 from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
@@ -35,7 +35,7 @@ router = APIRouter()
 
 TokenCita = Path(pattern=r"^[0-9a-f]{32}$")
 MAX_CITAS_POR_CLIENTE = 2   # citas próximas por WhatsApp en cada negocio (solo página pública)
-LIMITE_DIARIO_AGENDAR = "20/day"   # intentos de agendar por IP en cada negocio (en memoria: se reinicia al reiniciar el servidor)
+LIMITE_DIARIO_AGENDAR = "20/day"   # intentos de agendar por IP en cada negocio
 LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para agendar otra, primero cancela una "
                     "desde «Mis citas» o desde el enlace de confirmación.")
 
@@ -375,7 +375,7 @@ def _clave_ip_negocio(request: Request) -> str:
     # Una sola clave por dirección, incluso con collations que ignoran mayúsculas y acentos.
     if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", slug):
         raise HTTPException(status_code=404, detail="Negocio no encontrado")
-    return f"{_ip_cliente(request)}:{slug.lower()}"
+    return f"{clave_red(request)}:{slug.lower()}"
 
 
 def _huella(texto):
@@ -425,7 +425,7 @@ def consultar_intento(request: Request, slug: str, datos: ConsultaIntento):
 @limiter.limit(lambda: LIMITE_DIARIO_AGENDAR, key_func=_clave_ip_negocio)
 def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks: BackgroundTasks):
     if datos.campo_extra:   # campo trampa lleno = bot: se rechaza sin tocar la base
-        logger.warning("Campo trampa lleno (negocio %s, ip %s)", slug, _ip_cliente(request))
+        logger.warning("Campo trampa lleno en reserva pública")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
     if datos.cliente_telefono in _telefonos_bloqueados():
         raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO, headers={"X-Codigo-Reserva": "CONTACTAR_NEGOCIO"})

@@ -21,7 +21,8 @@
     "019_movimientos_cita.sql": "65ec0019ea663aa2dbfe8bb7508bec866bd972906bfdb3025766e0e8305c8be2",
     "020_intentos_reserva.sql": "6696ec432e257e9e22a2c87f2c8730db69f1ac414f2a41870468fcbbddedbca2",
     "021_recuperacion.sql": "ca344b034a7a4bd44efc3e4489ccf6a252d395f64d72749a1cdd963bfeb91ae2",
-    "022_factor_admin.sql": "dcab78c7a6dd11be6cee9a041d641eea972523c15f369f3af5418116f9709df3"
+    "022_factor_admin.sql": "dcab78c7a6dd11be6cee9a041d641eea972523c15f369f3af5418116f9709df3",
+    "023_limites.sql": "ce28511ae58f5a0c83934a70de76c880d5a4ab26332b5a8dfbf27ec56f24560e"
   },
   "estructuras": {
     "014": "c0f797729d3dad5c666ec8d0bc924bddac04ca512d76c530691df764d7e453ed",
@@ -32,6 +33,7 @@
     "019": "f0eec3f869aed094cb19299a4b5e88c58f7b7e91f982a0525a825e50bd3cd22c",
     "020": "1e210c311552eeaf46c7ebf6796cc3e326543bd9c155a0b1b36ec2c0762eae0b",
     "021": "cd38bf4a16b84d04586e6c2d590ad23d629e9ab8bc91dabc6e2f39a0c76b01e0",
-    "022": "8203f9e3bef9fe87f56bdfa932ba1bce49ae5f2c21cc061d6c5a62af4a0bdc04"
+    "022": "8203f9e3bef9fe87f56bdfa932ba1bce49ae5f2c21cc061d6c5a62af4a0bdc04",
+    "023": "a78aed10d13d73c7df23a764b3c6844d3d0db2237529e96a6cc24457753d7148"
   }
 }

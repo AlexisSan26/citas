@@ -21,11 +21,11 @@ def test_registro_usa_ruta_declarada_y_no_registra_datos_de_peticion(client, cap
     assert all("dato-privado" not in msg and "identificador-externo" not in msg for msg in mensajes)
 
 
-def test_429_antes_del_enrutamiento_se_puede_contar_por_operacion(client, monkeypatch, caplog):
-    from auth import limiter
+def test_429_se_puede_contar_por_operacion(client, monkeypatch, caplog):
+    from auth import limiter, limite_sondas
 
     monkeypatch.setattr(limiter, "enabled", True)
-    limiter.reset()
+    limite_sondas.reset()
     try:
         with caplog.at_level(logging.INFO, logger="api"):
             for _ in range(300):
@@ -36,7 +36,20 @@ def test_429_antes_del_enrutamiento_se_puede_contar_por_operacion(client, monkey
         assert "ruta=/ estado=429" in rechazos[0] and "metodo=GET" in rechazos[0]
         assert "privado" not in rechazos[0]
     finally:
-        limiter.reset()
+        limite_sondas.reset()
+
+
+def test_m14_sondas_no_dependen_de_contadores_mysql(client, monkeypatch):
+    import auth
+    import limites
+    import main
+    monkeypatch.setattr(auth.limiter, "enabled", True)
+    def caida():
+        raise RuntimeError("Corte simulado")
+    monkeypatch.setattr(limites, "conectar_bd", caida)
+    monkeypatch.setattr(main, "conectar_bd", caida)
+    assert client.get("/").status_code == 200
+    assert client.get("/salud").status_code == 503
 
 
 def test_ip_asgi_solo_acepta_reenvio_desde_proxy_de_confianza(_test_schema_listo):

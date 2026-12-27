@@ -105,7 +105,7 @@ La prueba automatizada de intento de apropiación debe permanecer en la suite.
 
 La API responde HTTP 503 y `Retry-After: 2` cuando `mysql.connector` informa `PoolError` por agotamiento del pool. La aplicación espera hasta ocho segundos por una conexión antes de rendirse; el pool tiene ocho conexiones por proceso. Antes de aumentar workers o instancias, calcular el total máximo de conexiones y contrastarlo con el límite contratado de Aiven. No interpretar el 503 como fallo de credenciales ni reintentar indefinidamente.
 
-El rate limiting de SlowAPI usa almacenamiento en memoria por proceso: no coordina contadores entre instancias y se reinicia al reiniciar el proceso. Mantenerlo como limitación conocida para la topología actual; antes de escalar horizontalmente, definir almacenamiento compartido y proxy/IP de confianza. No introducir Redis ni cambiar infraestructura sin decisión operativa.
+SlowAPI comparte contadores en MySQL desde la migración 023. Ver [operación del acceso](acceso.md).
 
 La autenticación consulta MySQL para comprobar usuario, negocio y `token_version` en cada petición autenticada. Esto permite revocación inmediata entre instancias, pero añade una lectura por petición. Los JWT de negocio duran 30 días y los de admin 2 días; antes de comercialización debe definirse política de renovación, sesiones por dispositivo y cierre remoto. El arranque requiere al menos 32 caracteres en `SECRET_KEY`, sin contar espacios exteriores. Las cotizaciones rechazan reutilizar esta clave. Verificar la configuración antes de desplegar. Rotar la clave JWT cierra todas las sesiones.
 
@@ -121,7 +121,6 @@ El backend usa SlowAPI con un límite general de 300 solicitudes por minuto y l�
 
 La clave de limitación se obtiene de la IP que recibe ASGI mediante request.client; no se confía en CF-Connecting-IP porque el API se consume directamente en Render y ese encabezado sería falsificable si el servicio no está detrás de Cloudflare. Existe una prueba automatizada que verifica que el encabezado no altera la IP calculada.
 
-**Limitación de arquitectura:** SlowAPI conserva los contadores en memoria por proceso. Reiniciar el proceso reinicia los contadores y dos instancias no comparten el mismo límite. Por ello, los límites actuales son una defensa básica para la topología actual, no una cuota global resistente a escalado horizontal. Antes de habilitar varias instancias, definir almacenamiento compartido, estrategia de IP real según el proxy efectivo y límites por identidad además de IP. No se agregó Redis ni se cambió infraestructura en esta auditoría.
 
 ## Revisión de claims JWT y permisos
 
@@ -311,16 +310,7 @@ La función de IP utiliza `get_remote_address(request)` y deliberadamente no
 acepta `CF-Connecting-IP` mientras no exista una cadena de proxy confiable.
 Los contadores se agrupan por operación, sin incluir tokens ni identificadores de la URL. La cuota diaria de reservas también distingue el slug del negocio en minúsculas.
 
-**Limitación crítica:** no se configuró un almacenamiento compartido de SlowAPI.
-El almacenamiento predeterminado es memoria local, por lo que los contadores
-son independientes por proceso y se pierden al reiniciar. Los límites diarios
-no equivalen a cuotas globales por tenant y pueden evadirse mediante rotación
-de IP o distribución entre instancias. El registro Google sí tiene un límite
-específico de 5/día por IP; no se encontró una ruta de registro sin límite.
-
-No habilitar Redis ni cambiar la topología sin autorización. Antes de escalar
-a múltiples instancias se debe decidir un backend compartido, cuotas por tenant
-y operación, confianza en proxies, alertas de 429 y monitoreo de saturación.
+Antes de escalar, revisar cuotas por negocio, saturación del pool, proxies y alertas por ruta.
 Los límites por IP también pueden afectar usuarios legítimos detrás de NAT,
 por lo que no se deben endurecer sin observar tráfico real.
 

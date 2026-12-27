@@ -26,3 +26,9 @@ Configurar en el servidor una clave Fernet propia y estable en `ADMIN_TOTP_KEY`.
 4. Si se pierde el dispositivo, entrar con la contraseña y un respaldo, que se consume una sola vez. Si se pierde la variable, restaurarla desde la copia. Los respaldos funcionan sin ella. Para reemplazar el factor, configurar una clave de servidor válida y repetir el alta. Reemplazar la variable afecta a todos los administradores. No borrarla para intentar desactivar TOTP.
 
 Los eventos del servidor incluyen operador, negocio cuando corresponde, ruta, resultado y correlación. No son un archivo inmutable. En el bloque 9 definir destino externo y retención, y el procedimiento independiente si también se pierden los respaldos.
+
+## Límites y proxy
+
+La 023 guarda ventanas compartidas por operación en MySQL. Las claves son HMAC, no IP ni correos en claro. Todas las instancias deben compartir base y SECRET_KEY. Rotar la clave reinicia las cuotas e invalida sesiones. Cada evaluación añade una escritura y una lectura, con limpieza periódica acotada. Solo las sondas / y /salud conservan la cuota local por proceso para poder diagnosticar cortes de MySQL. Mantener inicialmente un proceso y vigilar latencia, conexiones y errores de MySQL. La cuota de alta Google de 5 por día por IP es independiente del alta asistida autenticada en administración.
+
+Validar en un entorno autorizado con la misma cadena de proxies. En acceso directo usar Uvicorn con `--no-proxy-headers`. Detrás de proxy, comprobar que sanea X-Forwarded-For y limitar FORWARDED_ALLOW_IPS a sus IP o redes verificadas. Nunca usar * ni confiar directamente en cabeceras del cliente. Desde dos redes de prueba comprobar que una cuota agotada en una no afecta a la otra y que variar una cabecera enviada por el cliente no cambia el resultado. Contar `rechazo_429` por plantilla de ruta y método. Evitar logs de acceso con IP o URL completa. Queda pendiente confirmar la topología real en el bloque 9.

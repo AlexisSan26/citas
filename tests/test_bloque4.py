@@ -91,3 +91,25 @@ def test_a10_activacion_segura_replay_respaldo_y_revocacion(client, crear_usuari
     cab["Authorization"] = "Bearer " + jwt.encode(claims, auth.SECRET_KEY, algorithm="HS256")
     assert client.put(ruta, headers=cab, json=dict(activo=False)).status_code == 401
     assert respaldo not in caplog.text and datos["secreto"] not in caplog.text
+
+
+def test_m14_dos_procesos_y_caducidad(client, sql, monkeypatch, caplog):
+    from limites import VentanasMySQL, huella
+    import auth
+    a, b = VentanasMySQL(), VentanasMySQL()
+    clave = "identidad-de-prueba"
+    assert a.incr(clave, 60) == 1
+    assert b.incr(clave, 60) == 2
+    sql("UPDATE limites_acceso SET vence=0 WHERE clave=%s", (huella(clave),))
+    assert b.incr(clave, 60) == 1
+    monkeypatch.setattr(auth.limiter, "enabled", True)
+    auth.limiter.reset()
+    try:
+        for _ in range(6):
+            r = client.post("/auth/recuperar", json={"email": "privado@example.org"},
+                            headers={"X-Forwarded-For": "192.0.2." + str(_)})
+        assert r.status_code == 429
+        assert "rechazo_429 ruta=/auth/recuperar" in caplog.text
+        assert "privado@example.org" not in caplog.text and "192.0.2." not in caplog.text
+    finally:
+        auth.limiter.reset()
