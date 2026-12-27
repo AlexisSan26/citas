@@ -203,7 +203,7 @@ async function iniciarSesion(evento) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, password })
         });
-        if (res.status === 429) { msg.textContent = "Demasiados intentos. Espera un minuto."; return; }
+        if (res.status === 429) { msg.textContent = `Demasiados intentos. Vuelve a intentarlo en ${Number(res.headers?.get("Retry-After")) || 60} s.`; return; }
         if (!res.ok) { msg.textContent = "Correo o contraseña incorrectos."; return; }
         const datos = await res.json();
         if (datos.rol !== "dueno") {

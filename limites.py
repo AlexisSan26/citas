@@ -67,3 +67,34 @@ class VentanasMySQL(Storage):
             cur.execute("DELETE FROM limites_acceso")
             db.commit()
             return cur.rowcount
+
+
+def espera_login(clave):
+    with conectar_bd() as db, db.cursor() as cur:
+        cur.execute("SELECT esperar_hasta - UNIX_TIMESTAMP() FROM limites_acceso WHERE clave=%s AND esperar_hasta>UNIX_TIMESTAMP()", (clave,))
+        return max(0, (cur.fetchone() or (0,))[0])
+
+
+def fallo_login(clave):
+    # No prolongar el castigo con peticiones simultáneas o durante la espera.
+    with conectar_bd() as db, db.cursor() as cur:
+        cur.execute("""INSERT INTO limites_acceso (clave, cantidad, vence)
+                       VALUES (%s, 0, UNIX_TIMESTAMP()+900)
+                       ON DUPLICATE KEY UPDATE cantidad=IF(vence<=UNIX_TIMESTAMP(),0,cantidad)""", (clave,))
+        cur.execute("""SELECT cantidad, esperar_hasta > UNIX_TIMESTAMP()
+                       FROM limites_acceso WHERE clave=%s FOR UPDATE""", (clave,))
+        cantidad, esperando = cur.fetchone()
+        if esperando:
+            return 0
+        cantidad += 1
+        pausa = 0 if cantidad < 3 else min(60, 2 ** min(cantidad - 2, 6))
+        cur.execute("""UPDATE limites_acceso SET cantidad=%s, esperar_hasta=UNIX_TIMESTAMP()+%s,
+                       vence=UNIX_TIMESTAMP()+900 WHERE clave=%s""", (cantidad, pausa, clave))
+        db.commit()
+        return cantidad
+
+
+def limpiar_login(clave):
+    with conectar_bd() as db, db.cursor() as cur:
+        cur.execute("DELETE FROM limites_acceso WHERE clave=%s", (clave,))
+        db.commit()

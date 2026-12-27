@@ -113,3 +113,34 @@ def test_m14_dos_procesos_y_caducidad(client, sql, monkeypatch, caplog):
         assert "privado@example.org" not in caplog.text and "192.0.2." not in caplog.text
     finally:
         auth.limiter.reset()
+
+
+def test_m31_esperas_compartidas_y_acotadas(client, crear_usuario, dueno, sql, monkeypatch, caplog):
+    import auth
+    import limites
+    monkeypatch.setattr(auth.limiter, "enabled", True)
+    auth.limiter.reset()
+    admin = crear_usuario(None, "admin")
+    uid = admin["id_usuario"]
+    clave = limites.huella(f"login:id:{uid}")
+    def correo(u):
+        return sql("SELECT email FROM usuarios WHERE id=%s", (u["id_usuario"],), uno=True)["email"]
+    email = correo(admin)
+    monkeypatch.setattr(auth.pwd_context, "verify", lambda p, h: p == "correcta")
+    def entrar(nombre, password="incorrecta"):
+        return client.post("/login", json=dict(email=nombre, password=password))
+    for nombre in (email, "ausente@example.org"):
+        for i in range(3):
+            monkeypatch.setattr(auth, "_ip_cliente", lambda r: f"192.0.2.{i+1}")
+            assert entrar(nombre.upper()).status_code == 401
+        r = entrar(nombre)
+        assert r.status_code == 429 and int(r.headers["Retry-After"]) in (1, 2)
+    assert "alerta_login_admin" in caplog.text and email not in caplog.text
+    assert entrar(correo(dueno), "correcta").status_code == 200
+    for n, pausa in [(3, 4), (25, 60)]:
+        sql("UPDATE limites_acceso SET esperar_hasta=0, cantidad=%s WHERE clave=%s", (n, clave))
+        assert entrar(email).status_code == 401
+        assert pausa - 1 <= limites.espera_login(clave) <= pausa
+    sql("UPDATE limites_acceso SET esperar_hasta=0 WHERE clave=%s", (clave,))
+    assert entrar(email, "correcta").status_code == 200
+    assert not sql("SELECT * FROM limites_acceso WHERE clave=%s", (clave,), uno=True)

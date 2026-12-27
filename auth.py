@@ -13,7 +13,7 @@ from google.auth.transport import requests as google_requests
 from google.auth.exceptions import GoogleAuthError
 from slowapi import Limiter
 from slowapi.middleware import _should_exempt
-from limites import VentanasMySQL, huella
+from limites import VentanasMySQL, huella, espera_login, fallo_login, limpiar_login
 from slowapi.util import get_remote_address
 
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
@@ -182,15 +182,27 @@ def register_auth_routes(app):
         finally:
             cerrar_recursos(cursor, conexion)
 
-        password_hash = user['password_hash'] if user else _HASH_FALSO
-        password_ok = pwd_context.verify(datos.password, password_hash)
-        if not user or not password_ok:
-            raise HTTPException(status_code=401, detail="Credenciales inválidas")
-
+        identidad = f"id:{user['id']}" if user else "correo:" + datos.email.strip().casefold()
+        clave = huella("login:" + identidad)
+        espera = espera_login(clave)
+        if espera:
+            raise HTTPException(429, "Demasiados intentos. Intenta más tarde.",
+                                headers={"Retry-After": str(espera)})
         mfa = None
-        if user["rol"] == "admin":
-            request.state.operador = user["id"]
-            mfa = factor_admin.verificar(user["id"], datos.codigo)
+        try:
+            password_ok = pwd_context.verify(datos.password, user['password_hash'] if user else _HASH_FALSO)
+            if not user or not password_ok:
+                raise HTTPException(401, "Credenciales inválidas")
+            if user["rol"] == "admin":
+                request.state.operador = user["id"]
+                mfa = factor_admin.verificar(user["id"], datos.codigo)
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                fallos = fallo_login(clave)
+                if fallos >= 3 and user and user["rol"] == "admin":
+                    logging.getLogger("seguridad").warning("alerta_login_admin operador=%s fallos=%s", user["id"], fallos)
+            raise
+        limpiar_login(clave)
         token = _crear_token(user['negocio_id'], user['id'], user['rol'], user['token_version'], mfa=mfa)
         return {"access_token": token, "token_type": "bearer", "rol": user['rol']}
 

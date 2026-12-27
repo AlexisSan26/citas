@@ -87,7 +87,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
     }
     if (!res.ok) {
-        if (res.status === 429) throw new Error("Demasiados intentos. Espera un minuto.");
+        if (res.status === 429) throw new Error(`Demasiados intentos. Vuelve a intentarlo en ${Number(res.headers?.get("Retry-After")) || 60} s.`);
         const detalle = Array.isArray(datos.detail)
             ? datos.detail.map(d => d.msg.replace(/^Value error, /, "")).join(". ")
             : datos.detail;
