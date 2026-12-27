@@ -21,7 +21,7 @@ from auth import register_auth_routes, register_google_route, register_yo_route,
 from cotizaciones import validar_configuracion_cotizaciones
 from database import conectar_bd
 from esquema import verificar_arranque
-from routers import publico, panel, admin, registro
+from routers import publico, panel, admin, registro, recuperacion
 
 load_dotenv()
 
@@ -249,6 +249,7 @@ app.include_router(publico.router)
 app.include_router(panel.router)
 app.include_router(admin.router)
 app.include_router(registro.router)
+app.include_router(recuperacion.router)
 
 
 # ─── Endpoints base ───────────────────────────────────────────────────────────

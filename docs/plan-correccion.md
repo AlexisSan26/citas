@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 parte de cad1359 y queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 parte de b2dcdb9 y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 3 | A11 | Corregido | Migración 020. Recuperación con la misma solicitud solo tras un 404 de consulta. Pruebas de corte antes y después del commit, recarga, doble toque y caducidad en test_bloque3.py, test_reservas_catalogo.mjs y navegador_api.py. |
 | 3 | M24 | Corregido | Renombrar servicio raíz, variante o profesional con precio y duración idénticos invalida la cotización en ambos canales. Pruebas en test_bloque3.py. |
 | 3 | B04 | Corregido | Prueba de 45, 90 y 120 minutos con extras, cambio del catálogo y fin a medianoche en test_bloque3.py. |
-| 4 | A15 | Pendiente | — |
+| 4 | A15 | Corregido | 021. Prueba de respuesta neutra, caducidad, un uso y revocación en test_bloque4.py. Entrega real pendiente de configurar Resend. |
 | 4 | A10 | Pendiente | — |
 | 4 | M14 | Pendiente | — |
 | 4 | M31 | Pendiente | — |
