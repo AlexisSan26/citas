@@ -245,11 +245,48 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert page.evaluate("_cuandoCita('2032-02-10', '24:00')").endswith("medianoche del día siguiente")
     assert page.evaluate("""[...document.querySelectorAll('link[integrity]')].every(l => l.sheet !== null)""")
     assert page.evaluate("typeof Coloris === 'function' && typeof QRCode === 'function'")
+    calendario = page.locator("#agenda-calendario")
+    plegar = page.locator("#agenda-plegar")
+    expect(page.locator("#agenda-lista")).to_contain_text("No hay citas")
+    if tactil:
+        expect(calendario).to_be_hidden()
+        plegar.press("Enter")
+        expect(plegar).to_have_attribute("aria-expanded", "true")
+        expect(calendario).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(plegar).to_be_focused()
+        expect(calendario).to_be_hidden()
+        plegar.click()
+    else:
+        expect(calendario).to_be_visible()
+        expect(plegar).to_be_hidden()
     page.locator(f'#agenda-dias [data-fecha="{cita["fecha"]}"]').click()
     expect(page.locator("#agenda-lista")).to_contain_text("Ana")
     expect(page.locator("#agenda-servicio-libre")).to_have_value("2")
     expect(page.locator("#agenda-horas-libres button").first).to_be_visible()
     assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
+    if tactil:
+        expect(calendario).to_be_hidden()
+        expect(plegar).to_be_focused()
+    for cantidad in (1, 5):
+        if cantidad == 5:
+            page.evaluate("""() => {
+                for (let i = 1; i < 5; i++) document.querySelector("#agenda-prestador").add(new Option("Profesional ".repeat(8), i + 4));
+            }""")
+            cita["cliente_nombre"] = "Ana María del Carmen Rodríguez Hernández López"
+            cita["prestador"] = "José Antonio Fernández Martínez"
+            page.evaluate("actualizarAgenda()")
+        for ancho in ([320, 360] if viewport["width"] == 360 else [viewport["width"]]):
+            page.set_viewport_size(dict(viewport, width=ancho))
+            page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+            acciones = page.locator("#agenda-lista .acciones").first
+            assert acciones.evaluate("""el => {
+                const limite = document.querySelector("#barra-inferior").getBoundingClientRect().top || innerHeight;
+                const hora = document.querySelector("#agenda-lista .tarjeta-hora");
+                return el.getBoundingClientRect().bottom <= limite && document.documentElement.scrollWidth <= innerWidth
+                    && hora.scrollWidth <= hora.clientWidth + 1;
+            }"""), (ancho, acciones.bounding_box())
+    cita.update(cliente_nombre="Ana", prestador="Sofía")
     aviso = page.locator("#agenda-desactualizada")
     estado["fallo_horas"] = True
     page.evaluate("actualizarAgenda()")

@@ -115,6 +115,7 @@
                 <h2 id="agenda-titulo-fecha">Citas</h2>
                 <small id="agenda-lectura" role="status"></small>
             </div>
+            <button type="button" id="agenda-plegar" class="btn btn-outline-dark d-md-none" data-panel-click="agenda-plegar" aria-controls="agenda-calendario" aria-expanded="false">Calendario</button>
             <button type="button" class="btn btn-dark agenda-crear" data-panel-click="nueva-cita">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva cita
             </button>
@@ -142,7 +143,7 @@
                 <div id="agenda-lista"></div>
             </div>
             <aside class="agenda-lateral" aria-label="Calendario y disponibilidad">
-                <section class="agenda-superficie agenda-calendario" aria-labelledby="agenda-cal-titulo">
+                <section id="agenda-calendario" class="agenda-superficie agenda-calendario" aria-labelledby="agenda-cal-titulo">
                     <div class="agenda-cal-cabecera">
                         <button type="button" class="agenda-cal-flecha" aria-label="Mes anterior" data-panel-click="agenda-mes-anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
                         <h3 id="agenda-cal-titulo" aria-live="polite">Calendario</h3>

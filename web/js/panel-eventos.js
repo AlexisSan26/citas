@@ -31,6 +31,7 @@ document.addEventListener("click", event => {
         case "agenda-horas-reintentar": cargarHorasLibresAgenda(); break;
         case "agenda-reintentar": actualizarAgenda(); break;
         case "hoy-agenda": hoyAgenda(); break;
+        case "agenda-plegar": alternarCalendarioAgenda(control.getAttribute("aria-expanded") !== "true"); break;
         case "agenda-mes-anterior": moverMesAgenda(-1); break;
         case "agenda-mes-siguiente": moverMesAgenda(1); break;
         case "nueva-cita": abrirNuevaCita(); break;

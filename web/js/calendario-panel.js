@@ -54,6 +54,21 @@ function pintarCalendarioAgenda(fecha, mes = _inicioMesAgenda(fecha)) {
     }).join("");
 }
 
+function alternarCalendarioAgenda(abrir = false, enfocar = true) {
+    const boton = document.getElementById("agenda-plegar");
+    const calendario = document.getElementById("agenda-calendario");
+    calendario.classList.toggle("desplegado", abrir);
+    boton.setAttribute("aria-expanded", String(abrir));
+    if (enfocar) {
+        const seleccionado = calendario.querySelector('[aria-pressed="true"]') || calendario.querySelector("button");
+        (abrir ? seleccionado : boton).focus();
+    }
+}
+
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && e.target.closest("#agenda-calendario.desplegado")) alternarCalendarioAgenda();
+});
+
 function moverMesAgenda(paso) {
     pintarCalendarioAgenda(_fechaAgenda(), _inicioMesAgenda(_mesAgenda || _fechaAgenda(), paso));
 }

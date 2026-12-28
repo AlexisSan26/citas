@@ -21,6 +21,7 @@ async function abrirAgenda() {
     const sesion = sesionCachePanel;
     if (!sesion.fechaManual || !campo.value) campo.value = hoyMX();
     if (sesion.planVencido) document.getElementById("agenda-prestador").value = "";
+    alternarCalendarioAgenda(false, false);
     limpiarHorasAgenda();
     cargarAgenda({ actualizarHoras: false });
     if (sesion.planVencido) return;
@@ -94,7 +95,8 @@ function irADiaAgenda(fecha) {
     sesionCachePanel.fechaManual = true;
     document.getElementById("agenda-fecha").value = fecha;
     cargarAgenda();
-    document.querySelector(`#agenda-dias [aria-pressed="true"]`)?.focus();
+    if (document.getElementById("agenda-plegar").getClientRects().length) alternarCalendarioAgenda();
+    else document.querySelector('#agenda-dias [aria-pressed="true"]')?.focus();
 }
 
 async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false } = {}) {

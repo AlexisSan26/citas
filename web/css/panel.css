@@ -573,6 +573,7 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     font-weight: 650;
 }
 #agenda-lista .tarjeta-fila > div { min-width: 0; overflow-wrap: anywhere; }
+#agenda-lista .tarjeta-hora { white-space: normal; text-wrap: balance; }
 #agenda-lista .chip { flex-shrink: 0; max-width: 40%; text-align: center; }
 .chip-pendiente { background: #fff1d2; color: #76420c; }
 .chip-curso { background: #d9f3e7; color: #135b3f; }
@@ -581,11 +582,31 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     .agenda-disposicion { grid-template-columns: minmax(0, 1fr); }
     .agenda-lateral { display: contents; }
     .agenda-calendario { order: -1; }
+    .agenda-calendario:not(.desplegado) { display: none; }
+    .agenda-encabezado { align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .agenda-encabezado > div { flex: 1 1 10rem; }
+    #agenda-lectura { font-size: .78rem; }
+    /* La primera tarjeta ya incluye todos los datos de la próxima cita. */
+    .agenda-siguiente { display: none; }
+    .agenda-metrica { padding-block: .4rem; }
+    .agenda-resumen { margin: 0 0 .5rem; }
+    .agenda-grupo h3 { margin-top: .5rem; }
     .agenda-control-fecha { flex: 1 1 100%; }
     .agenda-filtros .form-select { width: 100%; }
     .agenda-crear { display: none; }
     #menu-panel .menu-operacion { display: none; }
     .agenda-cal-dia { min-height: 40px; }
+}
+@media (max-width: 374.98px) {
+    .agenda-encabezado { padding-block: .25rem .6rem; }
+    .agenda-encabezado > div { flex-basis: 9rem; }
+    #agenda-plegar { padding-inline: .45rem; font-size: .9rem; }
+    .agenda-control-fecha { gap: .25rem; }
+    .agenda-control-fecha .btn, #agenda-fecha { padding-inline: .4rem; }
+    .agenda-filtros { padding: .5rem; gap: .4rem; margin-bottom: .5rem; }
+    #agenda-lista .tarjeta { padding: .75rem; }
+    #agenda-lista .tarjeta-fila { gap: .4rem; }
+    #agenda-lista .tarjeta-hora { font-size: 1rem; }
 }
 #agenda-lista .acciones .btn { flex: 0 1 auto; gap: .35rem; }
 #agenda-lista .acciones-mas { padding-top: .55rem; border-top: 1px solid var(--borde); }
