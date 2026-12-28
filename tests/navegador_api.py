@@ -426,3 +426,41 @@ def test_b01_buscar_y_cobrar(pagina, negocio, crear_usuario, sql):
     expect(pagina.locator("#cobro-msg")).to_contain_text("Recibo #")
     expect(pagina.locator("#lista")).to_contain_text("Equipo 2/3")
     assert sql("SELECT importe FROM cobros WHERE negocio_id=%s", (negocio["id"],), uno=True)["importe"] == 249
+
+
+def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "x" * 40)
+    import json
+    base = json.loads((WEB.parent / "tests/accesibilidad.json").read_text())
+    nuevas = {}
+
+    def revisar(vista):
+        pagina.add_script_tag(path=str(WEB.parent / "node_modules/axe-core/axe.min.js"))
+        hallazgos = pagina.evaluate("""async () => {
+            const {violations} = await axe.run(document, {
+                runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'] },
+                resultTypes: ['violations']
+            });
+            return violations.flatMap(v => v.nodes.map(n => v.id + ' ' + n.target.join(' ')));
+        }""")
+        for caso in hallazgos:
+            if caso not in base.get(vista, []):
+                nuevas.setdefault(vista, []).append(caso)
+
+    pagina.goto(SITIO + "/panel.html")
+    pagina.evaluate("mostrarRegistro('simulado')")
+    pagina.keyboard.press("Tab")
+    expect(pagina.locator("#registro-nombre")).to_be_focused()
+    revisar("registro")
+    pagina.goto(SITIO + "/cita.html?n=" + negocio["slug"])
+    pagina.locator(f'[data-accion="elegir-servicio"][data-id="{negocio["corte"]}"]').click()
+    pagina.locator("#lista-prestadores button").first.click()
+    pagina.locator(f'#tira-dias [data-fecha="{fecha_futura}"]').click()
+    pagina.locator('#lista-horas [data-hora="11:00"]').click()
+    expect(pagina.locator("#cli-nombre")).to_be_visible()
+    revisar("reserva")
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
+    revisar("panel")
+    assert not nuevas, json.dumps(nuevas)

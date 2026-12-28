@@ -6,6 +6,7 @@
     "test:workers": "node --test tests/workers/*.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "miniflare": "4.20260730.0"
   }
 }

@@ -59,6 +59,10 @@ jobs:
           python -m pip install --require-hashes -r requirements-dev.txt
           python -m pip check
           sha256sum -c web/vendor/SHA256SUMS
+      - name: Control de secretos y análisis estático
+        run: |
+          python -m scripts.calidad
+          ruff check --select E9,F63,F7,F82,F811,E401,E402 --output-format=concise .
       - name: Validar sintaxis de JavaScript
         run: |
           for f in web/js/*.js web/sw.js functions/*.js functions/*/*.js; do node --check "$f"; done

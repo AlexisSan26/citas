@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 se integró en 7ecb16b. El bloque 7 parte de 7ecb16b y queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 se integró en 7ecb16b. El bloque 7 se integró en 2ca6d8e. El bloque 8 parte de 702fe45 y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 7 | M16 | Corregido | Avisos a 7, 3, 1 y 0 días y al vencer, cupo, precio y WhatsApp en test_bloque7.py y navegador_api.py. |
 | 7 | M17 | Corregido | 027. Oferta condicionada a lugares, prueba, demo y primera reserva pública en test_bloque7.py y navegador_api.py. |
 | 7 | B01 | Corregido | Directorio con 500 negocios, filtros y renovación. Pruebas en test_bloque7.py y navegador_api.py. |
-| 8 | M28 | Pendiente | — |
+| 8 | M28 | Corregido | Ruff, detect-secrets y axe-core sobre tres flujos a 360 y 1440 px. test_ci.py y navegador_api.py. |
 | 8 | M15 | Pendiente | — |
 | 8 | M30 | Pendiente | — |
 | 8 | M09 | Pendiente | — |

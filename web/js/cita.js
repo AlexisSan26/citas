@@ -496,8 +496,8 @@ function _pintarDias(idTira, funcion) {
         const mes = d.toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "");
         const cerrado = trabaja && !trabaja.includes((d.getUTCDay() + 6) % 7);
         return `<button type="button" class="dia" aria-pressed="false" ${cerrado ? "disabled" : ""}
-                    aria-label="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
-                    data-accion="${funcion}" data-fecha="${f}"><small>${i === 0 ? "hoy" : nombre}</small><b>${d.getUTCDate()}</b><small>${mes}</small></button>`;
+                    aria-description="${esc(fechaLarga(f))}${cerrado ? " (no se trabaja)" : ""}"
+                    data-accion="${funcion}" data-fecha="${f}"><small>${i === 0 ? "hoy" : nombre}</small> <b>${d.getUTCDate()}</b> <small>${mes}</small></button>`;
     }).join("");
     tira.scrollLeft = 0;
     actualizarFlechasFechas(idTira);

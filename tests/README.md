@@ -108,3 +108,17 @@ CI contrasta los hashes locales de Coloris y QRCode y las hojas versionadas de B
 ## Pages Functions en workerd
 
 Con Node.js 24, ejecutar `npm ci` y `npm run test:workers`. Miniflare ejecuta las Functions y HTMLRewriter en workerd, con datos sintéticos y conexiones externas bloqueadas. Se comprueban el logo Open Graph, los iconos del manifest y el rechazo de respuestas HTTP no satisfactorias sin seguir redirecciones. La prueba también impide introducir `redirect: "error"` en las Functions. Los fetch del navegador conservan sus opciones.
+
+### Controles del bloque 8
+
+Instalar con `python -m pip install --require-hashes -r requirements-dev.txt` y `npm ci`.
+Ejecutar `python -m scripts.calidad` y `ruff check --select E9,F63,F7,F82,F811,E401,E402 --output-format=concise .`.
+La revisión local de archivos versionados no verifica credenciales en red. Solo registra ruta y tipo.
+La lista en `tests/secretos.json` identifica coincidencias revisadas de pruebas, hashes de integridad y ejemplos.
+Investigar cada alerta nueva sin imprimir su valor. No regenerar la lista a ciegas. Si se confirma una
+credencial, revocarla y retirarla del código. Los hashes de esquema y las librerías vendorizadas se
+verifican por separado. Ruff comienza con errores de sintaxis, nombres, flujo e importaciones.
+
+El recorrido M28 de `tests/navegador_api.py` ejecuta axe-core en registro, reserva y panel con Chromium
+a 360 y 1440 px. La base de violaciones permitidas es cero. Complementar con teclado y lector de pantalla
+en teléfono real, recorriendo los campos, los días cerrados y el resumen antes de confirmar.

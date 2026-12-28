@@ -98,3 +98,15 @@ def test_m21_colorama_solo_en_windows():
         import colorama
         assert version("colorama") in paquete.specifier
         assert colorama.__version__ == version("colorama")
+
+
+def test_m28_regresion_no_revela_valores(capsys):
+    from scripts.calidad import comprobar
+    caso = {"type": "sintético", "hashed_secret": "h" * 30, "secret_value": "x" * 30}
+    base = [("ejemplo", caso["type"], caso["hashed_secret"])]
+    assert comprobar({"ejemplo": [caso]}, base) == 0
+    assert comprobar({"otro": [caso]}, base) == 1
+    salida = capsys.readouterr().err
+    assert "otro" in salida and "x" * 30 not in salida and "h" * 30 not in salida
+    flujo = (Path(__file__).parents[1] / ".github/workflows/pruebas.yml").read_text()
+    assert "python -m scripts.calidad" in flujo and "ruff check" in flujo
