@@ -92,13 +92,15 @@ def test_vencimiento(client, admin, sql):
     h = _sesion(client, n)
     assert client.get("/panel/agenda", headers=h).status_code == 200
     url = f"/admin/negocios/{n['id']}/vence"
-    assert client.put(url, json={"vence_el": "2020-01-01"}, headers=admin).status_code == 200
-    assert sql("SELECT plan FROM negocios WHERE id = %s", (n["id"],), uno=True)["plan"] == "pagado"
+    assert client.put(url, json={"vence_el": "2020-01-01"}, headers=admin).status_code == 409
+    assert client.put(url, json={"vence_el": None}, headers=admin).status_code == 422
+    sql("UPDATE negocios SET vence_el='2020-01-01' WHERE id=%s", (n["id"],))
     assert client.get("/panel/agenda", headers=h).status_code == 200
     assert client.get("/panel/servicios", headers=h).status_code == 402
     assert client.get(f"/publico/{n['slug']}").status_code == 404
-    assert client.put(url, json={"vence_el": None}, headers=admin).status_code == 200
-    assert client.get("/panel/agenda", headers=h).status_code == 200
+    assert client.put(url, json={"vence_el": "2099-01-31"}, headers=admin).status_code == 200
+    assert sql("SELECT plan FROM negocios WHERE id = %s", (n["id"],), uno=True)["plan"] == "cortesia"
+    assert client.get("/panel/servicios", headers=h).status_code == 200
 
 
 def _recuperar(client, n, monkeypatch):

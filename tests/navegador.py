@@ -175,6 +175,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = {"mensaje": "Cuenta activada"}
         elif ruta == "/admin/negocios":
             datos = [{"id": 7, "nombre": "Estudio", "slug": "salon", "activo": True}]
+        elif ruta == "/admin/negocios/7/cobros":
+            datos = []
         elif ruta == "/admin/negocios/7/catalogo":
             datos = {"servicios": [RAIZ], "prestadores": [PERSONA]}
         elif ruta == "/admin/negocios/7/prestadores/4" and r.method == "PUT":

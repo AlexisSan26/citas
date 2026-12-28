@@ -120,7 +120,7 @@ def activar_dueno(request: Request, datos: Activacion):
         huella = sha256(datos.invitacion.encode()).digest()
         error = HTTPException(status_code=410, detail="Invitación vencida o utilizada. Solicita otra al administrador.")
         cursor.execute("""
-            SELECT id FROM usuarios WHERE invitacion_hash=%s AND invitacion_vence_utc > UTC_TIMESTAMP()
+            SELECT id, negocio_id FROM usuarios WHERE invitacion_hash=%s AND invitacion_vence_utc > UTC_TIMESTAMP()
             AND activo=0 AND rol='dueno' FOR UPDATE
         """, (huella,))
         fila = cursor.fetchone()
@@ -133,6 +133,8 @@ def activar_dueno(request: Request, datos: Activacion):
         """, (auth.pwd_context.hash(datos.password), AVISO_VERSION, fila[0], huella))
         if cursor.rowcount != 1:
             raise error
+        cursor.execute("UPDATE negocios SET plan='prueba', vence_el=%s WHERE id=%s AND plan='invitacion'",
+                       (datetime.now(auth.TZ_MX).date() + timedelta(days=14), fila[1]))
         conexion.commit()
         return {"mensaje": "Cuenta activada"}
     except Exception:

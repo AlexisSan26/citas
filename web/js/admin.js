@@ -148,7 +148,7 @@ function pintarNegocios() {
     $("lista").innerHTML = _negocios.map(n => {
         const estado = !n.activo ? '<span class="chip chip-cancelada">Desactivado</span>'
             : n.vencido ? '<span class="chip chip-no_llego">Vencido</span>'
-                : `<span class="chip chip-activa">${n.plan === "prueba" ? "Prueba" : "Activo"}</span>`;
+                : `<span class="chip chip-activa">${({ prueba: "Prueba", invitacion: "Invitación pendiente", cortesia: "Cortesía", pagado: "Cobrado" })[n.plan] || "Activo"}</span>`;
         const vence = n.vence_el ? `Vence el ${n.vence_el.split("-").reverse().join("/")}` : "Sin vencimiento";
         return `<div class="tarjeta">
             <div class="tarjeta-fila">
@@ -158,7 +158,7 @@ function pintarNegocios() {
             <div class="tarjeta-detalle">${vence}</div>
             <div class="acciones">
                 <button class="btn btn-sm btn-dark" data-admin-action="abrir-catalogo" data-id="${n.id}">Servicios y prestadores</button>
-                <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Vencimiento</button>
+                <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Suscripción</button>
                 ${n.invitacion_pendiente
                     ? `<button class="btn btn-sm btn-outline-dark" data-admin-action="renovar-invitacion" data-id="${n.id}">Renovar invitación</button>`
                     : ""}
@@ -212,7 +212,6 @@ async function guardarAlta(evento) {
         whatsapp: $("alta-whatsapp").value || null,
         repetir_whatsapp: $("alta-repetir-whatsapp").value || null,
         email: $("alta-email").value,
-        vence_el: $("alta-vence").value || null,
     };
     try {
         const r = await api("/admin/negocios", "POST", datos);
@@ -261,30 +260,74 @@ function cerrarListo() {
     cerrarModal("modal-listo");
 }
 
-// ───────── Vencimiento ─────────
+// ───────── Suscripciones ─────────
 function abrirVence(id) {
     _actual = _buscar(id);
     document.querySelector("#modal-vence .vence-nombre").textContent = _actual.nombre;
     $("vence-fecha").value = _actual.vence_el || "";
+    $("cobro-nivel").value = _actual.nivel || "barberia";
+    $("cobro-meses").value = "1";
+    $("cobro-ref").value = $("cobro-importe").value = $("cobro-msg").textContent = "";
     abrirModal("modal-vence");
+    cargarRecibos(id);
 }
 
-// Cuenta desde la fecha actual de vencimiento; si ya pasó o no hay, desde hoy.
-function sumarUnMes() {
-    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
-    const base = $("vence-fecha").value > hoy ? $("vence-fecha").value : hoy;
-    const [a, m, d] = base.split("-").map(Number);
-    const ultimoDia = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();   // 31 ene + 1 mes = 28 feb
-    $("vence-fecha").value = new Date(Date.UTC(a, m, Math.min(d, ultimoDia))).toISOString().slice(0, 10);
+async function cargarRecibos(id) {
+    const lista = $("recibos");
+    lista.textContent = "Consultando…";
+    try {
+        const filas = await api(`/admin/negocios/${id}/cobros`);
+        if (_actual?.id !== id) return;
+        lista.innerHTML = filas.map(r => `<p class="mt-2">#${r.recibo} · ${esc(r.referencia)} · $${esc(r.importe)} MXN
+            <br>${esc(r.nivel)} · ${r.desde} a ${r.hasta}<br>Pago ${r.fecha_pago} · Operador ${r.operador_id}</p>`).join("") || "Sin cobros.";
+    } catch (e) {
+        if (_actual?.id === id) lista.textContent = e.message;
+    }
+}
+
+async function registrarCobro(boton) {
+    const negocio = _actual;
+    const ruta = `/admin/negocios/${negocio.id}`;
+    const msg = $("cobro-msg");
+    const datos = { nivel: $("cobro-nivel").value, meses: Number($("cobro-meses").value) };
+    const referencia = $("cobro-ref").value.trim();
+    const importe = Number($("cobro-importe").value);
+    boton.disabled = true;
+    msg.textContent = "";
+    try {
+        const periodo = await api(ruta + "/cotizar-cobro", "POST", datos);
+        if (_actual !== negocio || !$("modal-vence").classList.contains("abierto")) return;
+        if (!referencia || importe !== periodo.importe) {
+            msg.textContent = `Comprueba la referencia y el total de $${periodo.importe} MXN para ${datos.meses} mes(es).`;
+            return;
+        }
+        if (!confirm(`¿Verificaste el pago externo de ${negocio.nombre}?\n${referencia} · $${importe} MXN · ${datos.nivel}\nDel ${periodo.desde} al ${periodo.hasta}`)) return;
+        const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, confirmado: true });
+        if (_actual === negocio) {
+            msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}.`;
+            $("vence-fecha").value = r.hasta;
+            $("cobro-ref").value = $("cobro-importe").value = "";
+            cargarRecibos(negocio.id);
+        }
+        await cargarNegocios();
+    } catch (e) {
+        if (_actual === negocio) {
+            msg.textContent = e.message + " Revisa los recibos antes de volver a registrar.";
+            cargarRecibos(negocio.id);
+        }
+    } finally { boton.disabled = false; }
 }
 
 async function guardarVence() {
+    const vence_el = $("vence-fecha").value;
+    if (!vence_el) { $("cobro-msg").textContent = "Elige el último día de cortesía."; return; }
+    if (!confirm(`¿Dar cortesía a ${_actual.nombre} hasta ${vence_el}, sin registrar un pago?`)) return;
     try {
-        const r = await api(`/admin/negocios/${_actual.id}/vence`, "PUT", { vence_el: $("vence-fecha").value || null });
+        const r = await api(`/admin/negocios/${_actual.id}/vence`, "PUT", { vence_el });
         cerrarModal("modal-vence");
         mostrarToast(r.mensaje);
         await cargarNegocios();
-    } catch (e) { mostrarToast(e.message, true); }
+    } catch (e) { $("cobro-msg").textContent = e.message; }
 }
 
 let altaFactor = null;

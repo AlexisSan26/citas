@@ -8,7 +8,7 @@ document.addEventListener("click", event => {
         case "cerrar-alta": cerrarModal("modal-alta"); break;
         case "copiar-datos": copiarDatos(); break;
         case "cerrar-listo": cerrarListo(); break;
-        case "sumar-mes": sumarUnMes(); break;
+        case "registrar-cobro": registrarCobro(control); break;
         case "guardar-vencimiento": guardarVence(); break;
         case "cerrar-vence": cerrarModal("modal-vence"); break;
         case "abrir-factor": abrirModal("modal-factor"); break;

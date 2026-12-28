@@ -10,6 +10,7 @@ from hashlib import sha256
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 import factor_admin
+import suscripciones as planes
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, pwd_context, limiter
@@ -73,6 +74,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user)):
 
 class AltaManual(NegocioNuevo):
     password: None = None
+    vence_el: None = None
 
 
 @router.post("/negocios")
@@ -95,8 +97,8 @@ def crear_negocio(request: Request, datos: AltaManual, user: TokenData = Depends
                 raise HTTPException(status_code=409, detail="Ese WhatsApp ya tiene un negocio")
 
         cursor.execute(
-            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, publicado) VALUES (%s, %s, %s, %s, %s, 0)",
-            (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.vence_el)
+            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, plan, publicado) VALUES (%s, %s, %s, %s, 'invitacion', 0)",
+            (datos.nombre, datos.slug, datos.tipo, datos.whatsapp)
         )
         id_negocio = cursor.lastrowid
         request.state.negocio_creado = id_negocio
@@ -151,27 +153,70 @@ def cambiar_activo(id_negocio: int, datos: NegocioActivo, user: TokenData = Depe
 
 
 @router.put("/negocios/{id_negocio}/vence")
-def cambiar_vencimiento(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
+def dar_cortesia(id_negocio: int, datos: NegocioVence, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
     conexion = conectar_bd()
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        _existe_negocio(cursor, id_negocio)
-        # Vencimiento y plan son un único cambio lógico: nunca deben quedar desincronizados.
-        cursor.execute(
-            "UPDATE negocios SET vence_el = %s, plan = 'pagado' WHERE id = %s",
-            (datos.vence_el, id_negocio)
-        )
+        negocio = planes.negocio_para_cobro(cursor, id_negocio)
+        hoy = ahora_mx().date()
+        if datos.vence_el < hoy or (negocio["vence_el"] and datos.vence_el < negocio["vence_el"]):
+            raise HTTPException(409, "La cortesía no puede recortar el periodo vigente ni terminar en el pasado.")
+        if negocio["plan"] == "pagado" and negocio["vence_el"] >= hoy:
+            raise HTTPException(409, "Ya hay un periodo pagado vigente.")
+        cursor.execute("UPDATE negocios SET vence_el=%s, plan='cortesia' WHERE id=%s",
+                       (datos.vence_el, id_negocio))
         conexion.commit()
-        return {"mensaje": "Vencimiento actualizado"}
-    except Exception as exc:
-        revertir_transaccion(conexion, "routers/admin.py")
-        if es_error_bloqueo_mysql(exc):
-            raise HTTPException(status_code=503, detail="La base de datos está ocupada. Intenta de nuevo.", headers={"Retry-After": "2"}) from exc
+        return {"mensaje": "Cortesía registrada sin cobro"}
+    except Exception:
+        revertir_transaccion(conexion, "cortesia")
         raise
     finally:
         cerrar_recursos(cursor, conexion)
+
+
+@router.post("/negocios/{id_negocio}/cotizar-cobro")
+def cotizar_cobro(id_negocio: int, datos: planes.Mensualidades, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        negocio = planes.negocio_para_cobro(cursor, id_negocio)
+        return planes.cotizar(cursor, negocio, datos, ahora_mx().date())
+
+
+@router.post("/negocios/{id_negocio}/cobros")
+def cobrar(id_negocio: int, datos: planes.Cobro, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        negocio = planes.negocio_para_cobro(cursor, id_negocio)
+        recibo = planes.registrar_cobro(cursor, negocio, datos, user.id_usuario, ahora_mx().date())
+        conexion.commit()
+        return recibo
+    except IntegrityError as exc:
+        revertir_transaccion(conexion, "cobro")
+        if exc.errno == 1062:
+            raise HTTPException(409, "La referencia o el lugar ya se registró. Consulta los recibos.") from exc
+        raise
+    except Exception:
+        revertir_transaccion(conexion, "cobro")
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
+
+
+@router.get("/negocios/{id_negocio}/cobros")
+def recibos(id_negocio: int, user: TokenData = Depends(get_current_user)):
+    _require_admin(user)
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        cursor.execute("""
+            SELECT id AS recibo, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id
+            FROM cobros WHERE negocio_id=%s ORDER BY id DESC LIMIT 20
+        """, (id_negocio,))
+        return cursor.fetchall()
 
 
 class Preparacion(BaseModel):

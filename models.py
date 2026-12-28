@@ -320,7 +320,7 @@ class NegocioActivo(BaseModel):
 
 
 class NegocioVence(BaseModel):
-    vence_el: date | None = None   # None = sin fecha de vencimiento
+    vence_el: date
 
 
 class PasswordDueno(BaseModel):

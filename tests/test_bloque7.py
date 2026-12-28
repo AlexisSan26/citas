@@ -24,3 +24,32 @@ def test_a03_catalogo_de_ejemplo_requiere_confirmacion(client, monkeypatch, sql,
     assert client.put("/panel/publicar", headers=h, json=revision).status_code == 200
     assert client.get("/publico/borrador").status_code == 200
     assert sql("SELECT publicado_el FROM negocios WHERE slug='borrador'", uno=True)["publicado_el"] == ahora_mx().date()
+
+
+def _cobro(client, h, negocio_id, referencia, nivel="barberia", meses=1, **opciones):
+    datos = dict(nivel=nivel, meses=meses, **opciones)
+    r = client.post(f"/admin/negocios/{negocio_id}/cotizar-cobro", headers=h, json=datos)
+    assert r.status_code == 200, r.text
+    return dict(**datos, **r.json(), referencia=referencia, confirmado=True)
+
+
+def test_a05_cobro_conciliado_y_referencia_unica(client, superadmin, negocio, sql, dueno):
+    from suscripciones import sumar_meses
+    futuro = ahora_mx().date() + timedelta(days=12)
+    id_n = negocio["id"]
+    sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (futuro, id_n))
+    ruta = f"/admin/negocios/{id_n}/cobros"
+    datos = _cobro(client, superadmin, id_n, "  externo-7001  ", meses=3)
+    assert datos["desde"] == (futuro + timedelta(days=1)).isoformat()
+    assert datos["hasta"] == sumar_meses(futuro, 3).isoformat()
+    assert datos["importe"] == 1047
+    assert client.post(ruta, headers=dueno["headers"], json=datos).status_code == 403
+    for cambio in [dict(confirmado=False), dict(importe=1), dict(referencia="  ")]:
+        assert client.post(ruta, headers=superadmin, json={**datos, **cambio}).status_code in (409, 422)
+    assert client.post(ruta, headers=superadmin, json=datos).status_code == 200
+    assert client.post(ruta, headers=superadmin, json=datos).status_code == 409
+    recibos = client.get(ruta, headers=superadmin).json()
+    assert len(recibos) == 1 and recibos[0]["referencia"] == "EXTERNO-7001"
+    assert recibos[0]["operador_id"] and recibos[0]["recibo"]
+    assert sql("SELECT vence_el FROM negocios WHERE id=%s", (id_n,), uno=True)["vence_el"] == sumar_meses(futuro, 3)
+    assert client.get(ruta, headers=dueno["headers"]).status_code == 403
