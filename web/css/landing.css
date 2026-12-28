@@ -65,7 +65,7 @@
         .tel-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
         .tel-horas span { border: 2px solid var(--linea); border-radius: 10px; text-align: center; padding: .4rem 0; font-size: .8rem; font-weight: 600; }
         .tel-horas .sel { background: var(--azul); border-color: var(--azul); color: #fff; }
-        .tel-horas .no { opacity: .35; text-decoration: line-through; }
+        .tel-horas .no { color: var(--suave); text-decoration: line-through; }
         .tel-boton { margin-top: .8rem; background: var(--tinta); color: #fff; border-radius: 12px; text-align: center; padding: .65rem; font-weight: 700; font-size: .9rem; }
 
         /* Secciones */

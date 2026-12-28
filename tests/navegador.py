@@ -39,6 +39,23 @@ def cabeceras_csp():
                                   if l.strip().startswith("Content-Security-Policy"))}
 
 
+def verificar_contraste(texto):
+    relacion = texto.evaluate(r"""el => {
+        const luminancia = color => {
+            const rgb = color.match(/\d+/g).slice(0, 3).map(n => n / 255)
+                .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+            return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+        };
+        let fondo = el;
+        while (getComputedStyle(fondo).backgroundColor === "rgba(0, 0, 0, 0)") fondo = fondo.parentElement;
+        const a = luminancia(getComputedStyle(el).color);
+        const b = luminancia(getComputedStyle(fondo).backgroundColor);
+        return (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
+    }""")
+    expect(texto).to_have_css("opacity", "1")
+    assert relacion >= 4.5, relacion
+
+
 def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx = browser.new_context(viewport=viewport, is_mobile=tactil, has_touch=tactil,
                               service_workers="block", reduced_motion="reduce", locale="es-MX",
@@ -398,6 +415,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         expect(page.locator(f"#modal-{tipo}")).to_be_hidden()
         assert estado[tipo] == [0]
 
+    for tema in ("light", "dark"):
+        expect(page.locator("body")).to_have_attribute("data-theme", tema)
+        for selector in ("#pantalla-recordatorios > .text-muted", "#pantalla-apariencia .ap-vista > .text-muted"):
+            verificar_contraste(page.locator(selector))
+        page.evaluate("alternarTemaPanel()")
     page.evaluate('irA("apariencia")')
     guardar = page.locator("#btn-guardar-apariencia")
     expect(guardar).to_be_enabled()
@@ -639,6 +661,7 @@ def probar_portada(browser):
 
     page.route("**/*", atender)
     page.goto(SITIO + "/index.html")
+    verificar_contraste(page.locator(".tel-horas .no").first)
     for ancho in (320, 360, 390, 1440):
         page.set_viewport_size({"width": ancho, "height": 800})
         for escala in (100, 150, 200):

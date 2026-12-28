@@ -41,7 +41,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 6 | M10 | Corregido | Hoy +29 cliente y +60 dueño inclusive, inicios cada 30 min y al terminar una cita en :15 o :45 si cabe. Límites y reprogramación en test_citas_publico.py. |
 | 6 | M27 | Corregido | Calendario por teclado y primeras acciones visibles en 320, 360, 390 y 1440 px, con uno y cinco profesionales, nombres largos y día vacío en navegador.py. |
 | 6 | M06 | Corregido | Formularios con errores asociados, Tab, Mayús+Tab, Escape, retorno del foco y texto al 200 % en navegador.py. Pendiente validar con lector real. |
-| 6 | B05 | Pendiente | — |
+| 6 | B05 | Corregido | Contraste calculado de Recordatorios y Apariencia en claro y oscuro y horas de la portada en navegador.py. |
 | 6 | B06 | Pendiente | — |
 | 6 | B07 | Pendiente | — |
 | 7 | A03 | Pendiente | — |

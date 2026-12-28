@@ -275,6 +275,7 @@ body{background:var(--fondo);color:var(--tinta);font-family:Inter,ui-sans-serif,
 .tarjeta:hover{border-color:#b9cbea;box-shadow:0 10px 28px rgba(24,48,82,.09)}
 .tarjeta-titulo{font-weight:700;letter-spacing:-.015em}
 .tarjeta-detalle,.text-muted{color:var(--texto-secundario)!important}
+body:not([data-theme="dark"]) :is(#pantalla-recordatorios, #pantalla-apariencia .ap-vista) > .text-muted { color: #586980 !important; }
 .vacio{background:var(--superficie);border:1px dashed #cbd7e6;border-radius:var(--radio-panel);color:var(--texto-secundario)}
 .btn{border-radius:9px;font-weight:650;letter-spacing:-.01em}
 .btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(37,99,235,.2);outline-offset:2px}
