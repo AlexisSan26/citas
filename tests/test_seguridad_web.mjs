@@ -75,7 +75,8 @@ test("el registro envía el estado de aceptación como booleano", async () => {
         API_URL: "https://api.example", FormData: class extends Map { constructor() { super(); } },
         originalFetch: async (_url, opciones) => { cuerpo = JSON.parse(opciones.body); return { ok: false, json: () => ({}) }; }
     };
-    vm.runInNewContext(script("registro"), contexto);
+    Object.assign(contexto, { AbortController, setTimeout, clearTimeout });
+    vm.runInNewContext(script("peticion") + "\n" + script("registro"), contexto);
     contexto.mostrarRegistro("credencial");
     assert.match(formulario.innerHTML, /name="acepta_privacidad" required/);
     for (const checked of [true, false]) {

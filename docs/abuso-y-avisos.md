@@ -23,3 +23,9 @@ Los avisos de citas mantienen el transporte actual. No hay cola persistente, rei
 ## M12 · Riesgo aceptado
 
 Por decisión del responsable, la notificación de cita conserva día, hora, servicio y extras. Según los ajustes del dispositivo, alguien con acceso a la pantalla bloqueada podría ver el detalle. No se cambia el contenido ni el service worker. El anuncio se limita a barberías. Antes de ofrecerlo a otras actividades revisar la sensibilidad de los servicios y el aviso de privacidad.
+
+## M07 · Errores y reintentos
+
+Las consultas JSON de acceso, panel y reservas tienen 20 segundos para recibir y leer la respuesta. Un 401 en login indica credenciales incorrectas. Un 402 muestra el motivo del plan, un 429 indica el límite y un error de servidor se distingue de falta de conexión o demora. Si hay Retry-After se respeta en la página abierta para el mismo método y ruta, por cuenta en el login. No recargar para eludir la espera.
+
+Reintentar el arranque vuelve a leer los datos. El cliente no repite por su cuenta cambios con resultado desconocido. Antes de volver a guardar uno, revisar el estado de la agenda. La recuperación de reservas públicas conserva A11. Solo tras un 404 de consultar-intento y dentro de la vigencia se permite reenviar la misma solicitud con el mismo intento, con una verificación nueva cuando corresponda.

@@ -11,18 +11,16 @@ async function entrarConGoogle(respuesta) {
     const msg = document.getElementById("google-msg");
     msg.textContent = "";
     try {
-        const res = await originalFetch(`${API_URL}/auth/google`, {
+        const { res, datos } = await peticionJSON("/auth/google", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ credential: respuesta.credential })
-        });
-        if (res.status === 429) { msg.textContent = "Demasiados intentos. Espera un minuto."; return; }
+        }, originalFetch);
         if (res.status === 404) { mostrarRegistro(respuesta.credential); return; }
         if (!res.ok) { msg.textContent = "No se pudo entrar con Google."; return; }
-        const datos = await res.json();
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await iniciarPanel();
     } catch (e) {
-        msg.textContent = "No se pudo conectar con el servidor.";
+        msg.textContent = e.message;
     }
 }

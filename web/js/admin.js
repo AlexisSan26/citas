@@ -73,13 +73,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         opciones.headers["Content-Type"] = "application/json";
         opciones.body = JSON.stringify(cuerpo);
     }
-    let res;
-    try {
-        res = await fetch(`${API_URL}${ruta}`, opciones);
-    } catch (e) {
-        throw new Error("Sin conexión con el servidor");
-    }
-    const datos = await res.json().catch(() => ({}));
+    const { res, datos } = await peticionJSON(ruta, opciones, fetch, ruta === "/login" ? cuerpo.email : "");
     if (res.status === 401 && ruta !== "/login") {
         if (token === tokenAdmin) cerrarSesion(false);
         throw new Error(datos.detail || "Sesión expirada");
@@ -88,7 +82,6 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
     }
     if (!res.ok) {
-        if (res.status === 429) throw new Error(`Demasiados intentos. Vuelve a intentarlo en ${Number(res.headers?.get("Retry-After")) || 60} s.`);
         const detalle = Array.isArray(datos.detail)
             ? datos.detail.map(d => d.msg.replace(/^Value error, /, "")).join(". ")
             : datos.detail;

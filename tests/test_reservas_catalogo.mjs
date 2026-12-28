@@ -29,7 +29,8 @@ function interfaz(nombres) {
         abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
         _hora12Cita: h => h,
     });
-    for (const nombre of nombres) {
+    Object.assign(contexto, {AbortController, setTimeout, clearTimeout});
+    for (const nombre of ["peticion", ...nombres]) {
         vm.runInContext(readFileSync(`web/js/${nombre}.js`, "utf8"), contexto);
     }
     return { contexto, elemento, controles, listeners, correr: codigo => vm.runInContext(codigo, contexto) };

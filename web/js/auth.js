@@ -195,17 +195,16 @@ async function iniciarSesion(evento) {
     const password = document.getElementById("login-pass").value;
     const msg = document.getElementById("login-msg");
     const boton = document.getElementById("btn-login");
+    if (boton.disabled) return;
     msg.textContent = "";
     boton.disabled = true;
     try {
-        const res = await originalFetch(`${API_URL}/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
+        const { res, datos } = await peticionJSON("/login", {
+            method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, password })
-        });
-        if (res.status === 429) { msg.textContent = `Demasiados intentos. Vuelve a intentarlo en ${Number(res.headers?.get("Retry-After")) || 60} s.`; return; }
-        if (!res.ok) { msg.textContent = "Correo o contraseña incorrectos."; return; }
-        const datos = await res.json();
+        }, originalFetch, email);
+        if (res.status === 401) { msg.textContent = "Correo o contraseña incorrectos."; return; }
+        if (!res.ok) { msg.textContent = "No se pudo iniciar sesión. Revisa los datos e intenta de nuevo."; return; }
         if (datos.rol !== "dueno") {
             msg.textContent = "Esta sección es solo para el dueño del negocio.";
             return;
@@ -214,7 +213,7 @@ async function iniciarSesion(evento) {
         localStorage.setItem(TOKEN_KEY, datos.access_token);
         await iniciarPanel();
     } catch (e) {
-        msg.textContent = "No se pudo conectar con el servidor.";
+        msg.textContent = e.message;
     } finally {
         boton.disabled = false;
     }
@@ -263,10 +262,7 @@ async function iniciarPanel() {
 // Si el panel no pudo arrancar por la red, el servidor dormido o la suscripción, no se manda al login:
 // se explica el motivo y se deja reintentar.
 function mostrarErrorArranque(e) {
-    let mensaje = e.message;   // 402 (suscripción vencida) y otros errores del servidor ya traen su texto
-    if (!e.status) mensaje = "No hay conexión con el servidor. Revisa tu internet; si el servidor estaba dormido, tarda cerca de un minuto en despertar.";
-    else if ([502, 503, 504].includes(e.status)) mensaje = "El servidor está despertando. Espera unos segundos y reintenta.";
-    document.getElementById("error-msg").textContent = mensaje;
+    document.getElementById("error-msg").textContent = e.message;
     document.getElementById("pantalla-error").classList.remove("oculto");
 }
 

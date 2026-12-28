@@ -149,7 +149,7 @@ async function _tramitarReserva(intento, nuevo = false) {
             try {
                 cita = await enviarReserva(intento.solicitud);
             } catch (e) {
-                if (e.codigo === "VERIFICACION" || !_resultadoIncierto(e)) throw e;
+                if (e.segundos || e.codigo === "VERIFICACION" || !_resultadoIncierto(e)) throw e;
             }
         }
         // Una consulta como máximo por acción, incluso si se pierde el reenvío.
@@ -159,12 +159,12 @@ async function _tramitarReserva(intento, nuevo = false) {
         _guardarIntento(null);
     } catch (e) {
         if (e.codigo === "VERIFICACION") {
-            error.textContent = "No pudimos verificar la reserva. Reintenta la verificación.";
+            error.textContent = e.segundos ? e.message : "No pudimos verificar la reserva. Reintenta la verificación.";
             _avisoIntento(error.textContent, true);
             return;
         }
         if (_resultadoIncierto(e) || e.status === 429) {
-            error.textContent = e.status === 429 ? e.message : _avisoPendiente;
+            error.textContent = e.status === 429 ? e.message : (e.segundos || e.demora ? e.message + " " : "") + _avisoPendiente;
             _avisoIntento(error.textContent, true);
             return;
         }

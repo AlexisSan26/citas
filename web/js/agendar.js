@@ -248,7 +248,7 @@ async function guardarCita() {
         }
     } catch (e) {
         if (!mismaSesion()) return;
-        mostrarToast(`Error al guardar la cita de ${cliente}. ${e.message}`, true);
+        mostrarToast(`${e.incierto ? "No se confirmó el cambio en" : "Error al guardar"} la cita de ${cliente}. ${e.message}`, true);
         cargarAgenda();
         if (!mismaVentana()) return;
         if (peticion === _horasCitaReq && !cita && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {

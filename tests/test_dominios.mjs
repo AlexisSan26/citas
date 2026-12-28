@@ -150,6 +150,8 @@ test("A12: navegador, vista social e iconos usan la misma API sintética", async
     const window = { location, addEventListener() {} };
     const sandbox = vm.createContext({ location, window, URL, fetch: pedir, document: {addEventListener() {}} });
     vm.runInContext(script, sandbox);
+    Object.assign(sandbox, {AbortController, setTimeout, clearTimeout});
+    vm.runInContext(readFileSync("web/js/peticion.js", "utf8"), sandbox);
     vm.runInContext(readFileSync("web/js/cita.js", "utf8"), sandbox);
     await sandbox.apiPublica("/publico/salon");
     assert.equal(new URL(sandbox.urlDeNegocio("salon")).origin, origen);
@@ -158,6 +160,8 @@ test("A12: navegador, vista social e iconos usan la misma API sintética", async
         const panel = vm.createContext({ location, window: { location, fetch: pedir, addEventListener() {} },
             URL, fetch: pedir, document: { addEventListener() {} }, localStorage: { getItem: () => null } });
         vm.runInContext(script, panel);
+        Object.assign(panel, {AbortController, setTimeout, clearTimeout});
+        vm.runInContext(readFileSync("web/js/peticion.js", "utf8"), panel);
         vm.runInContext(readFileSync("web/js/" + archivo + ".js", "utf8"), panel);
         panel.fetch = panel.window.fetch;
         await panel.api("/" + archivo);

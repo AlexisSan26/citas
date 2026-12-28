@@ -32,7 +32,7 @@ def pagina(request, client):
                                    content=peticion.post_data_buffer)
         return route.fulfill(status=respuesta.status_code, body=respuesta.content,
                              headers={k: v for k, v in respuesta.headers.items()
-                                      if k.startswith("access-control-") or k == "content-type"})
+                                      if k.startswith("access-control-") or k in ("content-type", "x-volumen-reservas", "retry-after", "x-codigo-reserva")})
 
     with sync_playwright() as p:
         navegador = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
@@ -326,3 +326,33 @@ def test_a14_prueba_efimera(pagina, negocio, fecha_futura, monkeypatch):
     campo("#verificacion button").click()
     expect(campo("#listo-resumen")).to_contain_text("Ana")
     assert pagina.evaluate("!JSON.stringify(sessionStorage).includes('efimera')")
+
+
+def test_m07_reintentar_lectura_de_agenda_con_aviso(pagina, client, negocio, dueno, fecha_futura, monkeypatch):
+    from test_bloque5 import reserva
+    monkeypatch.setenv("RESERVAS_UMBRAL", "1")
+    assert client.post(f"/publico/{negocio['slug']}/agendar", json=reserva(negocio, fecha_futura)).status_code == 200
+    _sesion(pagina, "citas_token", dueno)
+    lecturas = []
+
+    def interrumpir(route):
+        if route.request.method == "GET":
+            lecturas.append(route.request.url)
+            if len(lecturas) == 1:
+                return route.fulfill(status=503, json={}, headers={
+                    "Access-Control-Allow-Origin": SITIO, "Access-Control-Expose-Headers": "Retry-After",
+                    "Retry-After": "2"})
+        return route.fallback()
+
+    pagina.route("**/yo", interrumpir)
+    pagina.clock.install()
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#error-msg")).to_contain_text("2 segundos")
+    reintentar = pagina.locator('[data-panel-click="reintentar"]')
+    reintentar.click()
+    expect(reintentar).to_be_visible()
+    assert len(lecturas) == 1
+    pagina.clock.fast_forward(2100)
+    reintentar.click()
+    expect(pagina.locator("#agenda-volumen")).to_contain_text("Volumen inusual")
+    assert len(lecturas) == 2

@@ -35,7 +35,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 5 | M08 | Corregido según decisión | Doble captura, destino visible y corrección probada con aislamiento y revocación. Verificación por código en bloque 9. |
 | 5 | M11 | Corregido | Pruebas de registro fallido, aislamiento del dispositivo, aceptación y caducidad. Entrega física pendiente. |
 | 5 | M12 | Riesgo aceptado | Se conserva el detalle en pantalla bloqueada. Anuncio y metadatos solo para barberías, con prueba en test_bloque5.py. |
-| 5 | M07 | Pendiente | — |
+| 5 | M07 | Corregido | Plazo de lectura, 401, 402, 429, 5xx y Retry-After. Pruebas de red y arranque en test_errores_acceso.mjs y navegador_api.py. |
 | 6 | M04 | Pendiente | — |
 | 6 | M05 | Pendiente | — |
 | 6 | M10 | Pendiente | — |
@@ -98,3 +98,9 @@ Para probar, abrir la misma cita en el panel y en el enlace privado. Moverla en 
 Ver [acceso, DNS, activación y orden de despliegue](acceso.md). Con 020 verificada y respaldo, aplicar 021, 022 y 023 antes de fusionar. Los ensayos se limitan a MySQL desechable. Probar el correo, los dos factores y los respaldos con cuentas controladas. La verificación de TLS por dominio, Google real, Resend y el proxy requiere un entorno autorizado.
 
 Para el bloque 9 quedan la comprobación de la cadena de proxies, los destinatarios y retención de alertas, la custodia de claves y el procedimiento de identidad si se pierde también el buzón o todos los respaldos.
+
+## Antes de integrar el bloque 5
+
+No hay migraciones nuevas. Se reutiliza la 023. Ver [operación y pruebas](abuso-y-avisos.md). Coordinar las dos versiones del alta por el nuevo campo de confirmación de WhatsApp y recargar formularios anteriores. Publicar el cliente y la API antes de configurar Turnstile. Mantener las claves fuera del repositorio.
+
+Para el bloque 9 quedan las claves del widget, revisión de privacidad del proveedor, verificación de titularidad por código, prueba real en dispositivos y decisiones de automatización. Se acepta M12 con el detalle actual en la pantalla bloqueada.

@@ -1,7 +1,7 @@
 // Delegación de eventos para la página pública de citas.
 // Las acciones están declaradas explícitamente: no se evalúan cadenas recibidas del DOM.
 const ACCIONES_CITA = {
-    "reintentar": () => window.location.reload(),
+    "reintentar": () => _token ? iniciarMiCita(_token) : cargarAgendaPublica(_slug),
     "mis-citas": () => abrirMisCitas(),
     "confirmar": () => confirmar(),
     "recuperar-reserva": () => _negocio ? confirmar() : cargarAgendaPublica(_slug),

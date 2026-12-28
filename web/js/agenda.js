@@ -301,7 +301,7 @@ async function cambiarEstadoCita(id, estado) {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
     } catch (e) {
         if (!mismaSesion()) return;
-        mostrarToast(`Error al actualizar la cita de ${cliente}. ${e.message}`, true);
+        mostrarToast(`${e.incierto ? "No se confirmó el cambio en" : "Error al actualizar"} la cita de ${cliente}. ${e.message}`, true);
         cargarAgenda();
         return;
     }

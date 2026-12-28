@@ -26,22 +26,20 @@ function mostrarRegistro(credential) {
         msg.textContent = "";
         boton.disabled = true;
         try {
-            const res = await originalFetch(`${API_URL}/auth/google/registro`, {
+            const { res, datos } = await peticionJSON("/auth/google/registro", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ credential, ...Object.fromEntries(new FormData(f)),
                     aviso_version: "2026-12-24", acepta_privacidad: f.elements.acepta_privacidad.checked })
-            });
-            const datos = await res.json();
+            }, originalFetch);
             if (!res.ok) {
-                msg.textContent = res.status === 429 ? "Demasiados intentos. Prueba mañana."
-                    : typeof datos.detail === "string" ? datos.detail : "Revisa los datos.";
+                msg.textContent = typeof datos.detail === "string" ? datos.detail : "Revisa los datos.";
                 return;
             }
             localStorage.setItem(TOKEN_KEY, datos.access_token);
             location.reload();
         } catch (err) {
-            msg.textContent = "No se pudo conectar con el servidor.";
+            msg.textContent = err.message;
         } finally {
             boton.disabled = false;
         }
