@@ -84,3 +84,31 @@ def test_direcciones_reservadas_coinciden_en_api_pages_y_reservas():
     for slug in "cuenta vendor icons www agenda citas caja paginas mail app".split():
         with pytest.raises(ValueError, match="reservada"):
             NegocioNuevo._validar_slug(slug.upper())
+
+
+def test_b03_contrato_de_direcciones_y_limites(client):
+    import json
+    from pathlib import Path
+    from disponibilidad import DIAS_CLIENTE, DIAS_PANEL
+    from models import CotizarServicio, NegocioNuevo
+    from routers.registro import AVISO_VERSION
+    from pydantic import ValidationError
+
+    raiz = Path(__file__).resolve().parents[1]
+    casos = json.loads((raiz / "tests/fixtures/direcciones.json").read_text(encoding="utf8"))
+    for slug, esperado in casos.items():
+        try:
+            valor = NegocioNuevo(nombre="Prueba", slug=slug, email="alta@example.org", password="Ejemplo de prueba 12").slug
+        except ValidationError as exc:
+            assert all(e["loc"] == ("slug",) for e in exc.errors())
+            valor = None
+        assert valor == esperado, slug
+
+    js = raiz / "web/js"
+    cita = (js / "cita.js").read_text(encoding="utf8")
+    panel = (js / "agendar.js").read_text(encoding="utf8")
+    extras = CotizarServicio.model_json_schema()["properties"]["extras_ids"]["maxItems"]
+    assert f"MAX_EXTRAS_PUBLICOS = {extras};" in cita and f"MAX_EXTRAS_CITA = {extras};" in panel
+    assert f"max_dias_adelante ?? {DIAS_CLIENTE}" in cita
+    assert f"_ensayoCita ? {DIAS_CLIENTE} : sesionCachePanel.maxDiasAdelante ?? {DIAS_PANEL}" in panel
+    assert f'aviso_version: "{AVISO_VERSION}"' in (js / "registro.js").read_text(encoding="utf8")

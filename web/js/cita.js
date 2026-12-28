@@ -260,7 +260,10 @@ function _leerUrl() {
         const ruta = window.location.origin + window.location.pathname + (consulta ? "?" + consulta : "");
         window.history.replaceState(null, "", ruta + "#t=" + token);
     }
-    return { token, slug: slug ? slug.toLowerCase().replace(/[^a-z0-9-]/g, "") : null };
+    slug = slug?.toLowerCase();
+    const valido = slug && slug.length >= 2 && slug.length <= 60 &&
+        /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && !SLUGS_RESERVADOS.includes(slug);
+    return { token, slug: valido ? slug : null };
 }
 
 async function iniciarPagina() {

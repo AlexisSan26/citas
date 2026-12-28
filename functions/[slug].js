@@ -87,6 +87,9 @@ export async function onRequest(context) {
     if (slug.includes(".") || RESERVADOS.includes(slug)) {
         return protegerRespuestaHtml(await context.next(), ["panel", "admin", "cita"].includes(ruta));
     }
+    if (slug.length < 2 || slug.length > 60 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+        return new Response("No encontrado", { status: 404 });
+    }
     if (enAgenda && url.searchParams.has("t")) {
         return Response.redirect(citas + url.pathname + url.search, 302);
     }

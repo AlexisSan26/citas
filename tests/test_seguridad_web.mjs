@@ -141,3 +141,18 @@ test("M07: el alta no acepta ni copia la contraseña inicial", () => {
     assert.doesNotMatch(alta, /alta-password|datos.password/);
     assert.match(script("admin"), /activar\.html#invitacion=/);
 });
+
+test("B03 · Las direcciones inválidas no se convierten en el nombre de otro negocio", async () => {
+    const casos = JSON.parse(readFileSync("tests/fixtures/direcciones.json", "utf8"));
+    const { onRequest, RESERVADOS } = await import("../functions/[slug].js");
+    for (const [entrada, esperado] of Object.entries(casos)) {
+        const url = "https://citas.sancodex.com/" + entrada;
+        assert.equal(pagina(url)._leerUrl().slug, esperado, entrada);
+        assert.equal(pagina("http://localhost/cita.html?n=" + entrada)._leerUrl().slug, esperado, entrada);
+        const ctx = { request: new Request(url), params: { slug: entrada }, next: () => new Response("archivo"),
+            env: { ASSETS: { fetch: async () => new Response("reservas") } } };
+        const r = await onRequest(ctx);
+        if (esperado) assert.equal(await r.text(), "reservas");
+        else if (!RESERVADOS.includes(entrada.toLowerCase()) && !entrada.includes(".")) assert.equal(r.status, 404);
+    }
+});

@@ -55,7 +55,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 8 | M30 | Corregido | Reproducción con MySQL TLS, variable de sesión y candado en test_pool.py. Sin modificar el conector. |
 | 8 | M09 | Corregido | Migración 028, 12 zonas, medianoche, avisos, cambios estacionales y confirmaciones en test_zonas.py, test_recordatorios_web.mjs y navegador_api.py. |
 | 8 | B02 | Corregido | Meta robots y cabeceras de Pages Functions en test_dominios.mjs. Portada, enlace, QR y vista social disponibles. |
-| 8 | B03 | Pendiente | — |
+| 8 | B03 | Corregido | Mismos casos para formulario API, Pages y navegador en direcciones.json. Límites de fechas y extras y versión del aviso en test_registro.py. |
 | 8 | B10 | Pendiente | — |
 | 8 | B11 | Pendiente | — |
 | 9 | A08 | Pendiente | — |
