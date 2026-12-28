@@ -28,7 +28,10 @@ function esc(texto) {
 }
 const $ = id => document.getElementById(id);
 const _dinero = n => Number(n).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const hoyMX = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });   // AAAA-MM-DD
+function zonaPublica() {
+    return zonaReloj(_negocio?.zona_horaria || _cita?.zona_horaria);
+}
+const hoyMX = () => new Date().toLocaleDateString("en-CA", { timeZone: zonaPublica() });   // AAAA-MM-DD
 
 function sumarDias(fechaISO, n) {
     const d = new Date(fechaISO + "T12:00:00Z");
@@ -312,6 +315,7 @@ async function cargarAgendaPublica(slug) {
         $("btn-recuperar").disabled = false;
     }
     aplicarApariencia(_negocio);
+    $("zona-negocio").textContent = "Horarios del negocio · " + ZONAS_MX[_negocio.zona_horaria || CENTRO_MX];
     _pintarServicios();
     mostrarVista("vista-agendar", false);
     actualizarBotonMisCitas();

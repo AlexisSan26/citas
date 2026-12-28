@@ -25,13 +25,13 @@ function _quitarMiCita(slug, token) {
 }
 
 // La fecha se compara en la zona del negocio; se conserva toda la fecha de hoy.
-function _hoyCitasMX() {
-    return new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+function _hoyCitasMX(zona) {
+    return new Date().toLocaleDateString("en-CA", { timeZone: zona ? zonaReloj(zona) : "America/Mexico_City" });
 }
 
 function _mostrarHastaFinDeDia(cita) {
     return typeof cita.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cita.fecha)
-        && cita.fecha >= _hoyCitasMX();
+        && cita.fecha >= _hoyCitasMX(cita.zona_horaria);
 }
 
 function _estadoVisibleCita(estado) {

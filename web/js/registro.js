@@ -11,6 +11,8 @@ function mostrarRegistro(credential) {
         <input id="registro-nombre" aria-describedby="registro-msg" name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
         <label class="form-label small" for="registro-tipo">Giro del negocio</label>
         <select id="registro-tipo" aria-describedby="registro-msg" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
+        <label class="form-label small" for="registro-zona">Zona horaria del negocio</label>
+        <select id="registro-zona" name="zona_horaria" aria-describedby="registro-msg" class="form-select mb-2" required></select>
         <label class="form-label small" for="registro-whatsapp">WhatsApp del negocio (10 dígitos)</label>
         <input id="registro-whatsapp" aria-describedby="registro-msg" name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
         <label class="form-label small" for="registro-repetir_whatsapp">Repite el WhatsApp</label>
@@ -51,6 +53,7 @@ function mostrarRegistro(credential) {
     });
     f.querySelector("[data-accion='cancelar-registro']").addEventListener("click", () => location.reload());
     login.classList.add("d-none");
+    llenarZonas(f.elements.zona_horaria);
     login.after(f);
     f.querySelector("h4").tabIndex = -1;
     f.querySelector("h4").focus();

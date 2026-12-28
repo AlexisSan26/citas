@@ -35,6 +35,7 @@ document.addEventListener("click", event => {
         case "agenda-mes-anterior": moverMesAgenda(-1); break;
         case "agenda-mes-siguiente": moverMesAgenda(1); break;
         case "ensayar": abrirNuevaCita({ ensayo: true }); break;
+        case "cambiar-zona": cambiarZona(control); break;
         case "publicar": publicarAgenda(control); break;
         case "nueva-cita": abrirNuevaCita(); break;
         case "recordatorios-hoy": cargarRecordatorios(0); break;

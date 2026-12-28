@@ -71,6 +71,7 @@ test("el registro envía el estado de aceptación como booleano", async () => {
     const formulario = { slug: control, querySelector: () => control, elements: { acepta_privacidad: { checked: true } },
         addEventListener: (evento, fn) => { if (evento === "submit") enviar = fn; } };
     const contexto = {
+        llenarZonas() {},
         document: { createElement: () => formulario, querySelector: () => ({ ...control, after() {} }) },
         API_URL: "https://api.example", FormData: class extends Map { constructor() { super(); } },
         originalFetch: async (_url, opciones) => { cuerpo = JSON.parse(opciones.body); return { ok: false, json: () => ({}) }; }

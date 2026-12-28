@@ -4,13 +4,14 @@ from urllib.parse import urlparse
 from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
 
-from disponibilidad import TZ_MX
+from zonas import CENTRO, Zona
 
 Rol = Literal["admin", "dueno", "prestador"]
 
 
 # ─── Modelos de Auth ──────────────────────────────────────────────────────────
 class TokenData(BaseModel):
+    zona_horaria: Zona = CENTRO
     desde_admin: bool = Field(False, exclude=True)
     id_negocio: int | None = None  # None = administrador (Alexis), no pertenece a un negocio
     id_usuario: int
@@ -173,21 +174,11 @@ class CambioHorario(BaseModel):
 
 
 class BloqueoNuevo(BaseModel):
-    """Sin zona se usa la hora local (UTC−06). Con zona se convierte al mismo horario."""
+    """El endpoint convierte las fechas con offset al horario del negocio."""
     prestador_id: int = Field(gt=0)
     inicio: datetime
     fin: datetime
     motivo: str | None = Field(default=None, max_length=120)
-
-    @field_validator("inicio", "fin")
-    @classmethod
-    def hora_local(cls, valor: datetime) -> datetime:
-        if valor.tzinfo is None:
-            return valor
-        try:
-            return valor.astimezone(TZ_MX).replace(tzinfo=None)
-        except OverflowError as exc:
-            raise ValueError("Fecha fuera de rango") from exc
 
 
 class TelefonoBloqueado(BaseModel):

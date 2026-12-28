@@ -32,7 +32,7 @@ async function iniciarMiCita(token) {
 }
 
 function _yaEmpezo(c) {   // la hora de la cita ya pasó (hora de México)
-    const ahora = new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" });   // AAAA-MM-DD HH:MM:SS
+    const ahora = new Date().toLocaleString("sv-SE", { timeZone: zonaReloj(c.zona_horaria) });   // AAAA-MM-DD HH:MM:SS
     return `${c.fecha} ${c.hora_inicio}` <= ahora.slice(0, 16);
 }
 

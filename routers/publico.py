@@ -31,6 +31,7 @@ from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, du
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
 from disponibilidad import horas_libres, ahora_mx, DIAS_CLIENTE
 import push
+from zonas import local, revisar, instante, CENTRO
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -45,10 +46,11 @@ LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para ag
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _negocio_activo(cursor, slug: str) -> dict:
+def _negocio_activo(cursor, slug: str, bloquear=False) -> dict:
     """Negocio activo y con la mensualidad al día; si no, 404 (el público no ve el motivo)."""
     cursor.execute(
-        "SELECT id, nombre, whatsapp, vence_el FROM negocios WHERE slug = %s AND activo = 1 AND publicado = 1",
+        "SELECT id, nombre, whatsapp, vence_el, zona_horaria FROM negocios "
+        "WHERE slug = %s AND activo = 1 AND publicado = 1" + (" FOR SHARE" if bloquear else ""),
         (slug,)
     )
     negocio = cursor.fetchone()
@@ -63,7 +65,7 @@ def _cita_por_token(cursor, token: str, bloquear: bool = False) -> dict:
         SELECT c.id, c.negocio_id, c.prestador_id, c.servicio_id, c.cliente_nombre, c.cliente_telefono,
                c.fecha, c.hora_inicio, c.hora_fin, c.estado,
                (SELECT COUNT(*) FROM movimientos_cita m WHERE m.negocio_id=c.negocio_id AND m.cita_id=c.id) AS version,
-               n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el,
+               n.nombre AS negocio, n.slug, n.whatsapp, n.activo AS negocio_activo, n.vence_el, n.zona_horaria,
                COALESCE(c.prestador_nombre, p.nombre) AS prestador,
                COALESCE(c.servicio_nombre, s.nombre) AS servicio, COALESCE(c.precio, s.precio) AS precio
         FROM citas c
@@ -110,9 +112,9 @@ def _bloqueada_para_mover(cursor, cita):
                                or _telefono_bloqueado_en_negocio(cursor, cita["negocio_id"], telefono))
 
 
-def _validar_limite_cliente(cursor, id_negocio: int, telefono: str):
+def _validar_limite_cliente(cursor, id_negocio: int, telefono: str, zona=CENTRO):
     """Solo cuentan las citas activas que todavía no empiezan."""
-    ahora = ahora_mx()
+    ahora = local(ahora_mx(), zona)
     fecha = ahora.date()
     cursor.execute("""
         SELECT COUNT(*) AS total FROM citas
@@ -151,6 +153,8 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
     """La referencia del profesional es la misma del catálogo público."""
     return {
         "token": token,
+        "zona_horaria": cita["zona_horaria"],
+        "revisar_zona": revisar(cita, cita["zona_horaria"]),
         "version": cita["version"],
         "estado": cita['estado'],
         "negocio": cita['negocio'],
@@ -172,7 +176,7 @@ def _respuesta_cita(cita: dict, token: str) -> dict:
 def _validar_cita_modificable(cita: dict, *, cancelar: bool = False):
     if cita['estado'] != 'activa':
         raise HTTPException(status_code=409, detail="Esta cita ya no está activa")
-    if ya_empezo(cita):
+    if ya_empezo(cita, cita["zona_horaria"]):
         raise HTTPException(status_code=409, detail="Esta cita ya pasó y no se puede modificar")
     if not cita['negocio_activo'] or (not cancelar and cita['vence_el'] is not None and cita['vence_el'] < ahora_mx().date()):
         raise HTTPException(status_code=404, detail="Negocio no encontrado")
@@ -249,6 +253,7 @@ def info_negocio(request: Request, slug: str):
 
         return {
             **info,
+            "zona_horaria": negocio["zona_horaria"],
             "max_dias_adelante": DIAS_CLIENTE,
             "turnstile_site_key": proteccion_reservas.clave_publica(),
             "slug": slug,
@@ -368,7 +373,7 @@ def ver_horas_libres(request: Request, slug: str, prestador_id: int, fecha: date
             paquete = detalle_paquete(cursor, negocio["id"], prestador_id, servicio_id)
         duracion = paquete["duracion_min"]
         ocupadas = []
-        horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas)
+        horas = horas_libres(cursor, prestador_id, fecha, duracion, ocupadas=ocupadas, zona=negocio["zona_horaria"])
         return {
             "fecha": fecha.isoformat(),
             "duracion_min": duracion,
@@ -449,7 +454,7 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
         # ve las citas que otra reserva acaba de confirmar.
         conexion.start_transaction(isolation_level="READ COMMITTED")
 
-        negocio = _negocio_activo(cursor, slug)
+        negocio = _negocio_activo(cursor, slug, bloquear=True)
         if datos.intento_id:
             intento = _huella(datos.intento_id)
             solicitud = _huella(datos.model_dump_json(exclude={"intento_id", "turnstile"}))
@@ -473,8 +478,8 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
             previa = _resultado_intento(cursor, negocio["id"], intento, solicitud)
             if previa:
                 return previa
-        _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono)
-        if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion):
+        _validar_limite_cliente(cursor, negocio['id'], datos.cliente_telefono, negocio["zona_horaria"])
+        if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion, zona=negocio["zona_horaria"]):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
 
         inicio, fin = intervalo_cita(datos.hora, duracion)
@@ -504,7 +509,7 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
         cursor.execute("""
             INSERT INTO primeras_reservas (negocio_id, fecha) VALUES (%s,%s)
             ON DUPLICATE KEY UPDATE fecha=fecha
-        """, (negocio["id"], ahora_mx().date()))
+        """, (negocio["id"], local(ahora_mx(), negocio["zona_horaria"]).date()))
         cita = _cita_por_token(cursor, token)
         conexion.commit()
         background_tasks.add_task(push.avisar_nueva_cita, negocio['id'], cita)  # aviso al celular del dueño
@@ -548,7 +553,7 @@ def ver_cita(request: Request, token: str = TokenCita):
         ahora = ahora_mx()
         fin = datetime.combine(cita["fecha"], datetime.min.time()) + cita["hora_fin"]
         if (cita["estado"] != "activa" or not cita["negocio_activo"]
-                or ahora >= fin + timedelta(hours=24)):
+                or instante(ahora, CENTRO) >= instante(fin, cita["zona_horaria"]) + timedelta(hours=24)):
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         respuesta = _respuesta_cita(cita, token)
         respuesta["permite_reprogramar"] = ((cita["vence_el"] is None or cita["vence_el"] >= ahora.date())
@@ -574,7 +579,7 @@ def horas_libres_de_mi_cita(request: Request, fecha: date, token: str = TokenCit
         duracion = duracion_cita(cita)
         ocupadas = []
         horas = horas_libres(cursor, cita['prestador_id'], fecha, duracion, excluir_cita_id=cita['id'],
-                             ocupadas=ocupadas)
+                             ocupadas=ocupadas, zona=cita["zona_horaria"])
         return {
             "fecha": fecha.isoformat(),
             "duracion_min": duracion,
@@ -634,6 +639,8 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         cita = _cita_por_token(cursor, token)
         validar_prestador_historico(cursor, cita['negocio_id'], cita['prestador_id'], bloquear=True)
         cita = _cita_por_token(cursor, token, bloquear=True)
+        cursor.execute("SELECT zona_horaria FROM negocios WHERE id=%s FOR SHARE", (cita["negocio_id"],))
+        cita["zona_horaria"] = cursor.fetchone()["zona_horaria"]
         _validar_cita_modificable(cita)
         if _bloqueada_para_mover(cursor, cita):
             raise HTTPException(403, "Para cambiar la hora, comunícate con el negocio.")
@@ -646,7 +653,7 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         antes = (cita['fecha'], cita['hora_inicio'])  # para el aviso al dueño
 
         libres = horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
-                              excluir_cita_id=cita['id'])
+                              excluir_cita_id=cita['id'], zona=cita["zona_horaria"])
         if datos.hora not in libres:
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
 

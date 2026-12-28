@@ -17,7 +17,7 @@ def test_a03_catalogo_de_ejemplo_requiere_confirmacion(client, monkeypatch, sql,
     assert client.get(f"/publico/{negocio['slug']}").status_code == 200
     assert not client.get("/yo", headers=h).json()["publicado"]
     assert client.get("/publico/borrador").status_code == 404
-    revision = dict(precios=True, equipo=True, horarios=True, contacto=True)
+    revision = dict(zona_horaria="America/Mexico_City", precios=True, equipo=True, horarios=True, contacto=True)
     for clave in revision:
         assert client.put("/panel/publicar", headers=h, json={**revision, clave: False}).status_code == 422
     assert client.get("/publico/borrador").status_code == 404

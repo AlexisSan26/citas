@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from cotizaciones import CotizacionInvalida, leer_cotizacion
 from disponibilidad import ahora_mx
+from zonas import CENTRO, local
 
 NO_DISPONIBLE = "Esa hora ya no está disponible. Elige otra."
 
@@ -38,8 +39,8 @@ def registrar_movimiento(cursor, negocio_id, cita_id, cita, datos, origen):
     """, (negocio_id, cita_id, cita["fecha"], cita["hora_inicio"], datos.fecha, datos.hora, origen))
 
 
-def ya_empezo(cita: dict) -> bool:
-    return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= ahora_mx()
+def ya_empezo(cita: dict, zona: str = CENTRO) -> bool:
+    return datetime.combine(cita['fecha'], datetime.min.time()) + cita['hora_inicio'] <= local(ahora_mx(), zona)
 
 
 def _servicio_disponible(cursor, id_negocio: int, prestador_id: int, servicio_id: int,

@@ -214,6 +214,7 @@ async function cambiarActivo(id) {
 function abrirAlta() {
     document.querySelector("#modal-alta form").reset();
     $("alta-msg").textContent = "";
+    llenarZonas($("alta-zona"));
     _slugEditado = false;
     verSlug();
     abrirModal("modal-alta");
@@ -239,6 +240,7 @@ async function guardarAlta(evento) {
         nombre: $("alta-nombre").value,
         slug: $("alta-slug").value,
         tipo: $("alta-tipo").value,
+        zona_horaria: $("alta-zona").value,
         whatsapp: $("alta-whatsapp").value || null,
         repetir_whatsapp: $("alta-repetir-whatsapp").value || null,
         email: $("alta-email").value,

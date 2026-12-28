@@ -18,6 +18,7 @@ from models import validar_endpoint_push
 from pywebpush import webpush, WebPushException
 from database import conectar_bd, cerrar_recursos
 from disponibilidad import ahora_mx
+from zonas import CENTRO, local
 
 logger = logging.getLogger(__name__)
 
@@ -45,8 +46,8 @@ def _hora12(td) -> str:
     return f"{(h % 12) or 12}:{m:02d} {'am' if h < 12 else 'pm'}"
 
 
-def _cuando(fecha, hora_inicio) -> str:
-    hoy = ahora_mx().date()
+def _cuando(fecha, hora_inicio, zona=CENTRO) -> str:
+    hoy = local(ahora_mx(), zona).date()
     if fecha == hoy:
         dia = "hoy"
     elif (fecha - hoy).days == 1:
@@ -69,7 +70,7 @@ def avisar_nueva_cita(negocio_id: int, cita: dict):
     avisar_negocio(
         negocio_id,
         titulo="Nueva cita",
-        cuerpo=f"{_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}",
+        cuerpo=f"{_cuando(cita['fecha'], cita['hora_inicio'], cita.get('zona_horaria', CENTRO))} · {_detalle(cita)}",
         url=f"/{cita['slug']}",
     )
 
@@ -79,7 +80,7 @@ def avisar_cita_cancelada(negocio_id: int, cita: dict):
     avisar_negocio(
         negocio_id,
         titulo="Cita cancelada",
-        cuerpo=f"Era {_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}",
+        cuerpo=f"Era {_cuando(cita['fecha'], cita['hora_inicio'], cita.get('zona_horaria', CENTRO))} · {_detalle(cita)}",
         url=f"/{cita['slug']}",
     )
 
@@ -89,8 +90,8 @@ def avisar_cita_reprogramada(negocio_id: int, cita: dict, antes: tuple):
     avisar_negocio(
         negocio_id,
         titulo="Cita reprogramada",
-        cuerpo=(f"De {_cuando(*antes)} "
-                f"a {_cuando(cita['fecha'], cita['hora_inicio'])} · {_detalle(cita)}"),
+        cuerpo=(f"De {_cuando(*antes, cita.get('zona_horaria', CENTRO))} "
+                f"a {_cuando(cita['fecha'], cita['hora_inicio'], cita.get('zona_horaria', CENTRO))} · {_detalle(cita)}"),
         url=f"/{cita['slug']}",
     )
 

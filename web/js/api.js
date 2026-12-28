@@ -39,6 +39,9 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         opciones.body = JSON.stringify(cuerpo);
     }
     const { res, datos } = await peticionJSON(ruta, opciones);
+    if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_ZONA") {
+        throw Object.assign(new Error("Confirma el cambio de zona."), { cambioZona: datos.detail });
+    }
     if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_RETIRO" && metodo === "PUT") {
         return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
     }

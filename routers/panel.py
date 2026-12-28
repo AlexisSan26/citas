@@ -9,11 +9,11 @@ import secrets
 import io
 import hashlib
 from urllib.parse import quote
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, Request, Response, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, con_plan_vencido, limiter
@@ -23,6 +23,8 @@ from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, S
 from helpers import _require_dueno
 import push
 import proteccion_reservas
+from zoneinfo import ZoneInfo
+from zonas import CENTRO, Zona, instante, local, revisar
 from suscripciones import verificar_alta
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN, DIAS_PANEL, DIAS_CLIENTE, ANTELACION_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
@@ -36,7 +38,46 @@ router = APIRouter(prefix="/panel", dependencies=[Depends(_require_dueno)])
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
+class CambioZona(BaseModel):
+    zona_horaria: Zona
+    confirmar: str | None = Field(default=None, max_length=64)
+
+
+@router.put("/zona")
+def cambiar_zona(datos: CambioZona, user: TokenData = Depends(get_current_user)):
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        cursor.execute("SELECT zona_horaria FROM negocios WHERE id=%s FOR UPDATE", (user.id_negocio,))
+        previa = cursor.fetchone()["zona_horaria"]
+        nueva = datos.zona_horaria
+        if nueva == previa:
+            return {"zona_horaria": previa}
+        ahora = ahora_mx()
+        cursor.execute("""
+            SELECT id, fecha, hora_inicio, hora_fin FROM citas
+            WHERE negocio_id=%s AND estado='activa' AND TIMESTAMP(fecha,hora_fin)>%s
+            ORDER BY fecha, hora_inicio, id
+        """, (user.id_negocio, min(local(ahora, previa), local(ahora, nueva))))
+        citas = cursor.fetchall()
+        firma = hashlib.sha256(json.dumps([user.id_negocio, previa, nueva, citas], default=str).encode()).hexdigest()
+        if citas and datos.confirmar != firma:
+            raise HTTPException(409, detail={
+                "codigo": "CONFIRMAR_ZONA", "confirmar": firma, "cantidad": len(citas),
+                "revisar": [f"{c['fecha']} {hhmm(c['hora_inicio'])}" for c in citas if revisar(c, nueva)],
+            })
+        cursor.execute("UPDATE negocios SET zona_horaria=%s WHERE id=%s", (nueva, user.id_negocio))
+        conexion.commit()
+        return {"zona_horaria": nueva}
+
+
+def comprobar_zona(cursor, user):
+    cursor.execute("SELECT zona_horaria FROM negocios WHERE id=%s FOR SHARE", (user.id_negocio,))
+    if cursor.fetchone()["zona_horaria"] != user.zona_horaria:
+        raise HTTPException(409, "Cambió la zona del negocio. Recarga la agenda.")
+
+
 class RevisionPublicacion(BaseModel):
+    zona_horaria: Zona
     precios: Literal[True]
     equipo: Literal[True]
     horarios: Literal[True]
@@ -50,9 +91,11 @@ def publicar(datos: RevisionPublicacion, user: TokenData = Depends(get_current_u
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction()
-        cursor.execute("SELECT publicado, whatsapp FROM negocios WHERE id=%s FOR UPDATE", (user.id_negocio,))
+        cursor.execute("SELECT publicado, whatsapp, zona_horaria FROM negocios WHERE id=%s FOR UPDATE", (user.id_negocio,))
         negocio = cursor.fetchone()
         if not negocio["publicado"]:
+            if datos.zona_horaria != negocio["zona_horaria"]:
+                raise HTTPException(409, "Confirma de nuevo la zona horaria actual del negocio.")
             if not negocio["whatsapp"]:
                 raise HTTPException(409, "Configura el WhatsApp en Apariencia antes de publicar.")
             cursor.execute("""
@@ -68,7 +111,7 @@ def publicar(datos: RevisionPublicacion, user: TokenData = Depends(get_current_u
             if not equipo or not all(p["horario"] and p["servicio"] for p in equipo):
                 raise HTTPException(409, "Asigna al menos un servicio activo y un horario a cada profesional activo.")
             cursor.execute("UPDATE negocios SET publicado=1, publicado_el=%s WHERE id=%s",
-                           (ahora_mx().date(), user.id_negocio))
+                           (local(ahora_mx(), user.zona_horaria).date(), user.id_negocio))
         conexion.commit()
         return {"publicado": True}
     except Exception:
@@ -143,7 +186,7 @@ def _avisar_retiro(cursor, user, datos, *, servicio=None, prestador=None):
                COALESCE(c.servicio_nombre, s.nombre) AS servicio
         FROM citas c JOIN servicios s ON s.negocio_id = c.negocio_id AND s.id = c.servicio_id
         WHERE c.negocio_id = %s AND c.estado = 'activa' AND TIMESTAMP(c.fecha,c.hora_inicio) > %s
-    """ + filtro + " ORDER BY c.fecha, c.hora_inicio, c.id", (user.id_negocio, ahora_mx(), *params))
+    """ + filtro + " ORDER BY c.fecha, c.hora_inicio, c.id", (user.id_negocio, local(ahora_mx(), user.zona_horaria), *params))
     filas = cursor.fetchall()
     if prestador is not None:
         ids = set(datos.servicio_ids)
@@ -243,9 +286,9 @@ SQL_CITAS = """
     WHERE c.negocio_id = %s
 """
 
-def _citas_pendientes(cursor, id_negocio: int, prestador_id: int) -> list[dict]:
+def _citas_pendientes(cursor, id_negocio: int, prestador_id: int, zona=CENTRO) -> list[dict]:
     """Citas activas de un prestador que todavía no empiezan (cursor dictionary=True)."""
-    ahora = ahora_mx()
+    ahora = local(ahora_mx(), zona)
     cursor.execute(SQL_CITAS + " AND c.prestador_id = %s AND c.estado = 'activa' AND c.fecha >= %s "
                    "AND TIMESTAMP(c.fecha, c.hora_inicio) > %s ORDER BY c.fecha, c.hora_inicio",
                    (id_negocio, prestador_id, ahora.date(), ahora))
@@ -258,7 +301,7 @@ def agenda(response: Response, fecha: date | None = None, dias: int = Query(defa
            prestador_id: int | None = None, user: TokenData = Depends(get_current_user)):
     """Citas de `fecha` (hoy si no viene) y los `dias` siguientes, de todos los estados."""
     _require_dueno(user)
-    desde = fecha or ahora_mx().date()
+    desde = fecha or local(ahora_mx(), user.zona_horaria).date()
     conexion = conectar_bd()
     cursor = None
     try:
@@ -273,7 +316,13 @@ def agenda(response: Response, fecha: date | None = None, dias: int = Query(defa
             params.append(prestador_id)
         cursor.execute(sql + " ORDER BY c.fecha, c.hora_inicio, p.nombre", params)
         citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
-        return [_fila_cita(c) for c in citas]
+        resultado = []
+        for c in citas:
+            revision = revisar(c, user.zona_horaria)
+            inicio = datetime.combine(c["fecha"], datetime.min.time()) + c["hora_inicio"]
+            resultado.append({**_fila_cita(c), "revisar_zona": revision,
+                              "inicio_utc": None if revision else instante(inicio, user.zona_horaria).timestamp()})
+        return resultado
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -293,7 +342,7 @@ def renovar_enlace(id_cita: int, correccion: CorreccionTelefono | None = None, u
         cita = cursor.fetchone()
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
-        if cita["estado"] != "activa" or ya_empezo(cita):
+        if cita["estado"] != "activa" or ya_empezo(cita, user.zona_horaria):
             raise HTTPException(status_code=409, detail="Solo puedes renovar el enlace de una cita próxima")
         if correccion:
             if correccion.token_actual != cita["token"]:
@@ -331,7 +380,7 @@ def cambiar_estado_cita(id_cita: int, datos: EstadoCita, user: TokenData = Depen
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita['estado'] == 'cancelada':
             raise HTTPException(status_code=409, detail="La cita ya estaba cancelada")
-        if datos.estado in ('completada', 'no_llego') and not ya_empezo(cita):
+        if datos.estado in ('completada', 'no_llego') and not ya_empezo(cita, user.zona_horaria):
             raise HTTPException(status_code=409, detail="La cita aún no empieza; no se puede marcar así")
         if datos.estado == 'cancelada' and cita['estado'] != 'activa':
             raise HTTPException(status_code=409, detail="Solo se puede cancelar una cita activa")
@@ -387,7 +436,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
                 raise HTTPException(status_code=422, detail="La cita no corresponde a esta selección")
             if cita["estado"] != "activa":
                 raise HTTPException(status_code=409, detail="Solo se puede mover una cita activa")
-            if cita["fecha"] < ahora_mx().date():
+            if cita["fecha"] < local(ahora_mx(), user.zona_horaria).date():
                 raise HTTPException(409, "Cierra la cita anterior y crea una nueva.")
             # Una cita histórica del servicio padre sigue siendo movible aunque
             # después se hayan agregado variantes al catálogo.
@@ -402,7 +451,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
             duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
                                       antelacion_min=ANTELACION_MIN if ensayo else ANTELACION_PANEL,
-                                      max_dias=DIAS_CLIENTE if ensayo else DIAS_PANEL)}
+                                      max_dias=DIAS_CLIENTE if ensayo else DIAS_PANEL, zona=user.zona_horaria)}
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -438,6 +487,7 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
+        comprobar_zona(cursor, user)
         if datos.cotizacion_token:
             paquete = paquete_con_cotizacion(cursor, user.id_negocio, datos.prestador_id,
                                               datos.servicio_id, datos.cotizacion_token, bloquear=True)
@@ -446,7 +496,7 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
                                       datos.servicio_id, bloquear=True)
         duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
-                                          antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL):
+                                          antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL, zona=user.zona_horaria):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
@@ -496,6 +546,7 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
     try:
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction(isolation_level="READ COMMITTED")
+        comprobar_zona(cursor, user)
         sql = ("SELECT prestador_id, servicio_id, estado, fecha, hora_inicio, hora_fin, "
                "(SELECT COUNT(*) FROM movimientos_cita m WHERE m.negocio_id=c.negocio_id AND m.cita_id=c.id) AS version FROM citas c "
                "WHERE id = %s AND negocio_id = %s")
@@ -517,13 +568,13 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if datos.fecha == cita["fecha"] and datos.hora == hhmm(cita["hora_inicio"]):
             conexion.rollback()
             return {"mensaje": "Cita sin cambios", "sin_cambios": True}
-        hoy = ahora_mx().date()
+        hoy = local(ahora_mx(), user.zona_horaria).date()
         if cita["fecha"] < hoy:
             raise HTTPException(409, "Cierra la cita anterior y crea una nueva.")
         if cita["fecha"] == hoy and not datos.confirmar_hoy:
             raise HTTPException(409, "Confirma el cambio de la cita de hoy.")
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
-                                          excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL):
+                                          excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL, zona=user.zona_horaria):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
         registrar_movimiento(cursor, user.id_negocio, id_cita, cita, datos, "panel")
@@ -558,7 +609,7 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
     """Citas activas del día con el enlace de WhatsApp y el mensaje ya escrito.
     El dueño toca el botón, se abre WhatsApp y después marca «enviado»."""
     _require_dueno(user)
-    ahora = ahora_mx()
+    ahora = local(ahora_mx(), user.zona_horaria)
     dia = fecha or ahora.date()
     if dia < ahora.date():
         return []
@@ -616,7 +667,7 @@ def marcar_recordatorio(id_cita: int, seleccion: ConfirmarRecordatorio | None = 
         cita = cursor.fetchone()
         if not cita:
             raise HTTPException(status_code=404, detail="Cita no encontrada")
-        if cita["estado"] != "activa" or not cita["cliente_telefono"] or ya_empezo(cita):
+        if cita["estado"] != "activa" or not cita["cliente_telefono"] or ya_empezo(cita, user.zona_horaria):
             raise HTTPException(status_code=409, detail="La cita ya no está disponible para recordar")
         if seleccion and seleccion.token_actual is not None and seleccion.token_actual != cita["token"]:
             raise HTTPException(409, "Cambió el contacto o el enlace. Revisa el recordatorio.")
@@ -976,7 +1027,7 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         _guardar_servicios_prestador(cursor, user.id_negocio, prestador_id, ids)
         # Al desactivar no se cancela nada: se avisa qué citas quedan para que el dueño decida
         afectadas = [] if datos.activo else [_fila_cita(c) for c in
-                                             _citas_pendientes(cursor, user.id_negocio, prestador_id)]
+                                             _citas_pendientes(cursor, user.id_negocio, prestador_id, user.zona_horaria)]
         conexion.commit()
         return {"mensaje": "Prestador actualizado", "citas_en_conflicto": afectadas}
     except HTTPException:
@@ -1054,7 +1105,7 @@ def guardar_horarios(prestador_id: int, cambio: CambioHorario, user: TokenData =
                            "VALUES (%s, %s, %s, %s)", (prestador_id, r.dia_semana, r.hora_inicio, r.hora_fin))
         # Citas que ya no caben completas en ningún turno de su día
         afectadas = []
-        for c in _citas_pendientes(cursor, user.id_negocio, prestador_id):
+        for c in _citas_pendientes(cursor, user.id_negocio, prestador_id, user.zona_horaria):
             ini, fin = (int(c[k].total_seconds() // 60) for k in ("hora_inicio", "hora_fin"))
             if not any(a <= ini and fin <= b for a, b in por_dia.get(c['fecha'].weekday(), [])):
                 afectadas.append(_fila_cita(c))
@@ -1092,7 +1143,7 @@ def listar_bloqueos(user: TokenData = Depends(get_current_user)):
             FROM bloqueos b JOIN prestadores p ON p.id = b.prestador_id
             WHERE p.negocio_id = %s AND b.fin > %s
             ORDER BY b.inicio
-        """, (user.id_negocio, ahora_mx()))
+        """, (user.id_negocio, local(ahora_mx(), user.zona_horaria)))
         return [{**b, "inicio": b['inicio'].isoformat(timespec="minutes"),
                  "fin": b['fin'].isoformat(timespec="minutes")} for b in cursor.fetchall()]
     finally:
@@ -1104,7 +1155,13 @@ def crear_bloqueo(datos: BloqueoNuevo, user: TokenData = Depends(get_current_use
     """Crea el bloqueo y avisa qué citas activas quedan dentro (no las cancela solo:
     el dueño decide si las mueve o avisa al cliente)."""
     _require_dueno(user)
-    inicio, fin = datos.inicio, datos.fin
+    def convertir(valor):
+        return valor.astimezone(ZoneInfo(user.zona_horaria)).replace(tzinfo=None) if valor.tzinfo else valor
+
+    try:
+        inicio, fin = convertir(datos.inicio), convertir(datos.fin)
+    except OverflowError as exc:
+        raise HTTPException(422, "Fecha fuera de rango") from exc
     if fin <= inicio:
         raise HTTPException(status_code=400, detail="El fin del bloqueo debe ser después del inicio")
     conexion = conectar_bd()

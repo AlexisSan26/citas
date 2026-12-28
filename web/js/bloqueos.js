@@ -13,7 +13,7 @@ function limpiarBloqueosPanel() {
 }
 
 function _ahoraMX() {   // "AAAA-MM-DDTHH:MM" en hora de México
-    return new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16).replace(" ", "T");
+    return new Date().toLocaleString("sv-SE", { timeZone: zonaPanel() }).slice(0, 16).replace(" ", "T");
 }
 
 let _bloqTipo = "horas";   // "horas" | "dia" | "varios"

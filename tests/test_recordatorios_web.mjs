@@ -43,6 +43,9 @@ test("la agenda avisa solo de la cita activa más próxima en los siguientes 15 
         {id: 3, estado: "cancelada", hora_inicio: "13:03"},
         {id: 4, estado: "activa", hora_inicio: "13:12"},
     ];
+    const salto = {estado: "activa", hora_inicio: "03:00", inicio_utc: Date.now() / 1000 + 600};
+    assert.equal(fn([salto], hoy, hoy, "01:50"), salto);
+    assert.equal(fn([{...salto, revisar_zona: true}], hoy, hoy, "01:50"), null);
     assert.equal(fn(citas, hoy, hoy, "13:00").id, 4);
     assert.equal(fn([citas[0]], hoy, hoy, "13:00").id, 1);
     assert.equal(fn(citas, hoy, hoy, "12:44"), null);

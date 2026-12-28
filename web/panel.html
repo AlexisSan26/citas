@@ -149,6 +149,7 @@
             <select id="agenda-prestador" aria-label="Filtrar citas por persona" class="form-select" data-panel-change="cargar-agenda">
                 <option value="">Todo el equipo</option>
             </select>
+            <small id="zona-agenda"></small>
             <a class="agenda-enlace-horas" href="#agenda-disponibles">Horarios libres <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
         </div>
         <div class="agenda-disposicion">
@@ -294,6 +295,10 @@
             <button type="button" role="tab" data-seccion="imagenes" aria-selected="false" data-panel-click="apariencia-imagenes"><i class="bi bi-images" aria-hidden="true"></i> Imágenes</button>
         </div>
         <div class="card p-3 ap-seccion" id="ap-sec-datos">
+            <label class="form-label small mb-1" for="ap-zona">Zona horaria del negocio</label>
+            <select id="ap-zona" class="form-select mb-2"></select>
+            <button type="button" class="btn btn-outline-dark mb-2" data-panel-click="cambiar-zona">Cambiar zona horaria</button>
+            <div id="ap-zona-msg" role="status" class="small mb-2">Las citas conservan su hora. Suscripción en hora del centro.</div>
             <label class="form-label small mb-1" for="ap-nombre">Nombre del negocio</label>
             <input type="text" id="ap-nombre" class="form-control mb-2" maxlength="120">
             <label class="form-label small mb-1" for="ap-whatsapp">WhatsApp (10 dígitos)</label>
@@ -485,16 +490,17 @@
 
 <!-- ───────── Scripts (se agregan uno por uno en los siguientes pasos) ───────── -->
 <script src="/entorno.js"></script>
+<script src="js/zonas.js?v=028"></script>
 <script src="/js/peticion.js"></script>
-<script src="js/api.js"></script>
-<script src="js/cache-panel.js"></script>
+<script src="js/api.js?v=028"></script>
+<script src="js/cache-panel.js?v=028"></script>
 <script src="js/sesion.js"></script>
-<script src="js/auth.js"></script>
+<script src="js/auth.js?v=028"></script>
 <script src="js/google.js"></script>
-<script src="js/registro.js"></script>
+<script src="js/registro.js?v=028"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="js/calendario-panel.js"></script>
-<script src="js/agenda.js"></script>
+<script src="js/calendario-panel.js?v=028"></script>
+<script src="js/agenda.js?v=028"></script>
 <script src="js/agendar.js"></script>
 <script src="js/hora.js"></script>
 <script src="js/avisar-cliente.js"></script>
@@ -502,16 +508,16 @@
 <script src="js/servicios.js"></script>
 <script src="js/prestadores.js"></script>
 <script src="js/horarios.js"></script>
-<script src="js/bloqueos.js"></script>
+<script src="js/bloqueos.js?v=028"></script>
 <script src="js/telefonos.js"></script>
 <script src="vendor/coloris-0.25.0/coloris.min.js"></script>
-<script src="js/apariencia.js"></script>
+<script src="js/apariencia.js?v=028"></script>
 <script src="vendor/qrcodejs-1.0.0/qrcode.min.js"></script>
 <script src="js/enlace.js"></script>
 <script src="js/registrar-sw.js"></script>
 <script src="js/notificaciones.js"></script>
 <script src="js/google-init.js"></script>
-<script src="js/panel-eventos.js"></script>
+<script src="js/panel-eventos.js?v=028"></script>
 <script src="js/viewport-movil.js"></script>
 </body>
 </html>

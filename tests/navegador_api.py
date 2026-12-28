@@ -464,3 +464,25 @@ def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
     expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
     revisar("panel")
     assert not nuevas, json.dumps(nuevas)
+
+
+def test_m09_telefono_y_negocio_en_dias_distintos(pagina, negocio, dueno, sql):
+    from zonas import ZONAS
+    from datetime import datetime, timezone
+    pagina.clock.set_fixed_time(datetime(2030, 1, 5, 6, 30, tzinfo=timezone.utc))
+    sql("UPDATE negocios SET zona_horaria='America/Tijuana' WHERE id=%s", (negocio["id"],))
+    pagina.goto(SITIO + "/cita.html?n=" + negocio["slug"])
+    expect(pagina.locator("#zona-negocio")).to_contain_text("Baja California")
+    assert pagina.evaluate("hoyMX()") == "2030-01-04"
+    for nombre in ZONAS:
+        assert pagina.evaluate("s => new Intl.DateTimeFormat('es', {timeZone: zonaReloj(s)}).format(new Date())", nombre)
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#agenda-fecha")).to_have_value("2030-01-04")
+    expect(pagina.locator("#zona-agenda")).to_have_text("Hora · Tijuana")
+    pagina.evaluate("irA('apariencia')")
+    pagina.locator("#ap-zona").select_option("America/Cancun")
+    pagina.locator('[data-panel-click="cambiar-zona"]').click()
+    expect(pagina.locator("#ap-zona-msg")).to_contain_text("Zona guardada")
+    pagina.evaluate("irA('agenda')")
+    expect(pagina.locator("#agenda-fecha")).to_have_value("2030-01-05")

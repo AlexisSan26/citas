@@ -9,6 +9,8 @@ function htmlResumen(c) {
         ["Servicio", c.servicio],
         ...(c.extras || []).map(e => [`Extra: ${e.nombre}`, _dinero(e.precio)]),
         ["Con", c.prestador],
+        ...(c.zona_horaria ? [["Zona", ZONAS_MX[c.zona_horaria]]] : []),
+        ...(c.revisar_zona ? [["Aviso", "Confirma la hora con el negocio por el cambio de horario."]] : []),
         ["Día", _mayuscula(fechaLarga(c.fecha))],
         ["Hora", c.hora_fin ? `${hora12(c.hora_inicio)} – ${hora12(c.hora_fin)}` : hora12(c.hora_inicio)],
         ...(c.duracion_min ? [["Duración", `${c.duracion_min} minutos`]] : []),
@@ -25,6 +27,7 @@ function prepararDatos() {
     const extras = _sel.extrasCotizados ?? (raiz?.extras || []).filter(e => _sel.extrasIds.includes(e.id));
     const prestador = _negocio.prestadores.find(p => p.id === _sel.prestador);
     $("resumen").innerHTML = htmlResumen({
+        zona_horaria: _negocio.zona_horaria,
         servicio: _sel.servicioCotizado ?? servicio.nombre, extras,
         prestador: _sel.prestadorCotizado ?? prestador.nombre, fecha: _sel.fecha,
         hora_inicio: _sel.hora, precio: _sel.precioTotal ?? servicio.precio,

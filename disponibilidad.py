@@ -1,11 +1,13 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+from zonas import CENTRO, local, instante, intervalo_valido
 
 PASO_MIN = 30             # cada cuántos minutos puede empezar una cita
 ANTELACION_MIN = 30       # no se puede agendar con menos de 30 min de anticipación
-# Último día incluido para reservar y mover, contado a partir de hoy en México.
+# Último día incluido para reservar y mover, contado a partir de hoy en el negocio.
 DIAS_CLIENTE = 29
 DIAS_PANEL = 60
-TZ_MX = timezone(timedelta(hours=-6))
+TZ_MX = ZoneInfo(CENTRO)
 
 
 def ahora_mx() -> datetime:
@@ -16,14 +18,14 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
                  excluir_cita_id: int | None = None,
                  antelacion_min: int = ANTELACION_MIN,
                  ocupadas: list[str] | None = None, *,
-                 max_dias: int = DIAS_CLIENTE) -> list[str]:
+                 max_dias: int = DIAS_CLIENTE, zona: str = CENTRO) -> list[str]:
     """Horas de inicio disponibles ('HH:MM') para un prestador en una fecha.
 
     horario del día - bloqueos - citas activas. El cursor debe ser dictionary=True.
     excluir_cita_id: al reprogramar, la cita que se mueve no se cuenta como ocupada.
     """
     ahora = ahora_mx()
-    hoy = ahora.date()
+    hoy = local(ahora, zona).date()
     if fecha < hoy or fecha > hoy + timedelta(days=max_dias):
         return []
 
@@ -63,7 +65,7 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
     # El panel conserva el margen para anotar el turno que acaba de empezar.
     if antelacion_min < 0:
         ahora = ahora.replace(second=0, microsecond=0)
-    minimo = ahora + timedelta(minutes=antelacion_min) - inicio_dia if fecha == hoy else timedelta()
+    minimo = instante(ahora, CENTRO) + timedelta(minutes=antelacion_min)
     duracion = timedelta(minutes=duracion_min)
     paso = timedelta(minutes=PASO_MIN)
     minuto = timedelta(minutes=1)
@@ -77,7 +79,8 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
             t += paso
         for t in sorted(inicios):
             fin = t + duracion
-            if t >= minimo:
+            if (intervalo_valido(inicio_dia + t, inicio_dia + fin, zona)
+                    and instante(inicio_dia + t, zona) >= minimo):
                 minutos = t // minuto
                 hora = f"{minutos // 60:02d}:{minutos % 60:02d}"
                 if all(fin <= o_ini or t >= o_fin for o_ini, o_fin in ocupado):

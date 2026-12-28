@@ -54,6 +54,8 @@ function _pintarFormularioAp(a) {
 }
 
 async function abrirApariencia() {
+    llenarZonas(document.getElementById("ap-zona"), sesionCachePanel.zona);
+    document.getElementById("ap-zona-msg").textContent = "Las citas conservan su hora. Suscripción en hora del centro.";
     const sesion = sesionCachePanel;
     const req = ++_apReq;
     const vigente = () => cachePanelVigente(sesion) && req === _apReq && document.body.dataset.pantalla === "apariencia";
@@ -383,5 +385,42 @@ async function quitarImagen(tipo) {
         if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
         campo.disabled = quitar.disabled = false;
+    }
+}
+
+
+async function cambiarZona(boton) {
+    const sesion = sesionCachePanel;
+    const selector = document.getElementById("ap-zona");
+    const zona = selector.value;
+    const msg = document.getElementById("ap-zona-msg");
+    if (!zona || zona === sesion.zona) {
+        msg.textContent = "Elige una zona diferente.";
+        return;
+    }
+    boton.disabled = selector.disabled = true;
+    const guardar = confirmar => api("/panel/zona", "PUT", { zona_horaria: zona, confirmar });
+    try {
+        try {
+            await guardar();
+        } catch (e) {
+            const aviso = e.cambioZona;
+            if (!aviso) throw e;
+            if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "apariencia") return;
+            const revision = aviso.revisar.length ? "\nRevisa estas horas por el cambio estacional · " + aviso.revisar.join(", ") : "";
+            if (!confirm(`Hay ${aviso.cantidad} citas pendientes. Conservarán su fecha y hora local. Avisa a tus clientes.${revision}\n¿Cambiar a ${ZONAS_MX[zona]}?`)) return;
+            await guardar(aviso.confirmar);
+        }
+        if (!cachePanelVigente(sesion)) return;
+        sesion.zona = zona;
+        sesion.datos.delete("/yo");
+        document.getElementById("onboarding-lista").replaceChildren();
+        pintarFichaPanel(fichaPanel());
+        msg.textContent = "Zona guardada. Se conservaron todas las horas.";
+        if (document.body.dataset.pantalla === "agenda") abrirAgenda();
+    } catch (e) {
+        if (cachePanelVigente(sesion)) msg.textContent = e.message;
+    } finally {
+        boton.disabled = selector.disabled = false;
     }
 }

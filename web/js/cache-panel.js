@@ -103,6 +103,7 @@ function leerCachePanel(ruta, { forzar = false } = {}) {
         if (ruta === "/yo") {
             sesion.planVencido = datos.plan_vencido === true;
             sesion.suscripcion = datos.suscripcion;
+            sesion.zona = datos.zona_horaria || "America/Mexico_City";
             sesion.borrador = datos.publicado === false;
             sesion.maxDiasAdelante = datos.max_dias_adelante;
             guardarFichaPanel(sesion, datos);

@@ -11,12 +11,12 @@ function panel(archivos = ["calendario-panel"]) {
     };
     const contexto = vm.createContext({
         document: {getElementById: elemento, addEventListener() {}},
-        URLSearchParams, navigator: {}, setInterval() {}, setTimeout() {},
+        URLSearchParams, sesionCachePanel: {}, navigator: {}, setInterval() {}, setTimeout() {},
         hoyMX: () => "2032-02-10", fechaLarga: fecha => fecha,
         sumarDias: (fecha, n) => new Date(Date.parse(fecha) + n * 864e5).toISOString().slice(0, 10),
         esc: String, _hora12Cita: hora => hora,
     });
-    for (const nombre of archivos) vm.runInContext(readFileSync(`web/js/${nombre}.js`, "utf8"), contexto);
+    for (const nombre of ["zonas", ...archivos]) vm.runInContext(readFileSync(`web/js/${nombre}.js`, "utf8"), contexto);
     return { contexto, elemento };
 }
 

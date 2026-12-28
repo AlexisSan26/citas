@@ -618,6 +618,7 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
 #agenda-disponibles { scroll-margin-top: 70px; }
 .agenda-enlace-horas { display: none; }
 @media (max-width: 767.98px) {
+    #zona-agenda { flex: 1 1 6rem; font-size: .8rem; }
     .agenda-enlace-horas { display: inline-flex; align-items: center; gap: .4rem; font-weight: 650; }
     #barra-inferior button span { font-size: .8rem; }
 }

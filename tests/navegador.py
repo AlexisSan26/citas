@@ -661,6 +661,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(vista).to_have_text("citas.sancodex.com/" + "b" * 60)
     assert vista.evaluate("el => el.scrollWidth <= el.clientWidth")
     page.locator("#alta-slug").fill("estudio-prueba")
+    page.locator("#alta-zona").select_option("America/Mexico_City")
     page.locator("#alta-email").fill("estudio@example.org")
     page.locator("#btn-alta").click()
     expect(page.locator("#modal-listo")).to_be_visible()

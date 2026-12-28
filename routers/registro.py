@@ -8,6 +8,7 @@ from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
+from zonas import Zona
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import NegocioNuevo, PasswordNueva
 
@@ -20,6 +21,7 @@ SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
 
 
 class Registro(BaseModel):
+    zona_horaria: Zona
     credential: str = Field(min_length=20, max_length=4096)
     acepta_privacidad: bool = Field(strict=True)
     aviso_version: str = Field(max_length=32)
@@ -74,8 +76,8 @@ def registrar(request: Request, datos: Registro):
             return cursor.lastrowid
 
         vence = datetime.now(auth.TZ_MX).date() + timedelta(days=14)
-        negocio = insertar("INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, plan, publicado) "
-                           "VALUES (%s, %s, %s, %s, %s, 'prueba', 0)", (n.nombre, n.slug, n.tipo, n.whatsapp, vence))
+        negocio = insertar("INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, plan, publicado, zona_horaria) "
+                           "VALUES (%s, %s, %s, %s, %s, 'prueba', 0, %s)", (n.nombre, n.slug, n.tipo, n.whatsapp, vence, datos.zona_horaria))
         usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol, "
                            "aviso_version, aviso_aceptado_utc) VALUES (%s, %s, %s, %s, 'dueno', %s, UTC_TIMESTAMP())",
                            (negocio, email, auth.pwd_context.hash(n.password), info["sub"], AVISO_VERSION))

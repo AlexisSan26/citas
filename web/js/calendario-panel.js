@@ -7,7 +7,7 @@ let _lecturaHoras = null;
 
 function horaLecturaAgenda(fecha) {
     return fecha.toLocaleTimeString("en-GB", {
-        timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,
+        timeZone: zonaPanel(), hour: "2-digit", minute: "2-digit", hour12: false,
     });
 }
 

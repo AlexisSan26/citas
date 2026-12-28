@@ -4,7 +4,8 @@ los activa o desactiva, cambia su vencimiento y gestiona invitaciones.
 También captura los servicios, prestadores y horarios de cada negocio.
 """
 import logging
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Literal
 import secrets
 from hashlib import sha256
@@ -21,15 +22,18 @@ from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, Passwo
 from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
+from zonas import Zona
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(_require_admin)])
 logger = logging.getLogger(__name__)
 
 
 def _existe_negocio(cursor, id_negocio: int):
-    cursor.execute("SELECT id FROM negocios WHERE id = %s", (id_negocio,))
-    if not cursor.fetchone():
+    cursor.execute("SELECT id, zona_horaria FROM negocios WHERE id = %s", (id_negocio,))
+    fila = cursor.fetchone()
+    if not fila:
         raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    return fila["zona_horaria"]
 
 
 def _actualizar_negocio(id_negocio: int, columna: str, valor):
@@ -87,11 +91,11 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
         cursor.execute("""
             SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el, n.plan,
                    n.publicado, n.publicado_el, r.fecha AS primera_reserva_publica,
-                   DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(n.creado_en)-21600, '1970-01-01')) AS alta,
+                   n.zona_horaria, UNIX_TIMESTAMP(n.creado_en) AS alta,
                    (SELECT MIN(fecha_pago) FROM cobros WHERE negocio_id=n.id) AS primer_pago,
                    (SELECT COUNT(*) FROM prestadores WHERE negocio_id=n.id AND activo=1) AS profesionales,
                    (SELECT COUNT(*) FROM citas WHERE negocio_id=n.id) AS citas,
-                   (SELECT DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(MAX(creada_en))-21600, '1970-01-01'))
+                   (SELECT UNIX_TIMESTAMP(MAX(creada_en))
                     FROM citas WHERE negocio_id=n.id) AS ultima_cita_creada,
                    COALESCE((SELECT nivel FROM cobros WHERE negocio_id=n.id AND aplica_el<=%s
                              ORDER BY id DESC LIMIT 1),'barberia') AS nivel,
@@ -109,6 +113,9 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
         """, [hoy, *args, tamano, (pagina - 1) * tamano])
         filas = cursor.fetchall()
         for n in filas:
+            for campo in ("alta", "ultima_cita_creada"):
+                if n[campo] is not None:
+                    n[campo] = datetime.fromtimestamp(int(n[campo]), ZoneInfo(n["zona_horaria"])).date()
             n["activo"] = bool(n["activo"])
             n["vencido"] = n["vence_el"] is not None and n["vence_el"] < hoy
             n["cupo"] = planes.CUPOS[n["nivel"]]
@@ -127,6 +134,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
 
 
 class AltaManual(NegocioNuevo):
+    zona_horaria: Zona
     password: None = None
     vence_el: None = None
 
@@ -151,8 +159,8 @@ def crear_negocio(request: Request, datos: AltaManual, user: TokenData = Depends
                 raise HTTPException(status_code=409, detail="Ese WhatsApp ya tiene un negocio")
 
         cursor.execute(
-            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, plan, publicado) VALUES (%s, %s, %s, %s, 'invitacion', 0)",
-            (datos.nombre, datos.slug, datos.tipo, datos.whatsapp)
+            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, plan, publicado, zona_horaria) VALUES (%s, %s, %s, %s, 'invitacion', 0, %s)",
+            (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.zona_horaria)
         )
         id_negocio = cursor.lastrowid
         request.state.negocio_creado = id_negocio
@@ -314,10 +322,10 @@ def _como_dueno(id_negocio: int, user: TokenData) -> TokenData:
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        _existe_negocio(cursor, id_negocio)
+        zona = _existe_negocio(cursor, id_negocio)
     finally:
         cerrar_recursos(cursor, conexion)
-    return TokenData(desde_admin=True, id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
+    return TokenData(zona_horaria=zona, desde_admin=True, id_negocio=id_negocio, id_usuario=user.id_usuario, rol="dueno",
                      token_version=user.token_version)
 
 

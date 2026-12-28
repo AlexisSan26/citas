@@ -12,7 +12,7 @@ def admin(client, crear_usuario):
 
 def _alta(**cambios):
     i = next(_n)
-    datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
+    datos = {"zona_horaria": "America/Mexico_City", "nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
              "email": f"Lola{i}@Test.local", "vence_el": None}
     datos.update(cambios)
     datos.setdefault("repetir_whatsapp", datos["whatsapp"])

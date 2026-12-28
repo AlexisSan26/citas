@@ -53,7 +53,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 8 | M28 | Corregido | Ruff, detect-secrets y axe-core sobre tres flujos a 360 y 1440 px. test_ci.py y navegador_api.py. |
 | 8 | M15 | Corregido | carga_panel.py con 20, 100 y 500 paneles, test_calendario_panel.mjs. Cuota real pendiente de infraestructura. |
 | 8 | M30 | Corregido | Reproducción con MySQL TLS, variable de sesión y candado en test_pool.py. Sin modificar el conector. |
-| 8 | M09 | Pendiente | — |
+| 8 | M09 | Corregido | Migración 028, 12 zonas, medianoche, avisos, cambios estacionales y confirmaciones en test_zonas.py, test_recordatorios_web.mjs y navegador_api.py. |
 | 8 | B02 | Pendiente | — |
 | 8 | B03 | Pendiente | — |
 | 8 | B10 | Pendiente | — |

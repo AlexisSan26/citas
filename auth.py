@@ -18,7 +18,8 @@ from limites import VentanasMySQL, huella, espera_login, fallo_login, limpiar_lo
 from slowapi.util import get_remote_address
 
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from disponibilidad import DIAS_PANEL
+from disponibilidad import DIAS_PANEL, TZ_MX
+from zonas import CENTRO
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -33,7 +34,6 @@ SECRET_KEY = _clave_jwt()
 ALGORITHM = "HS256"
 ADMIN_MINUTOS = 30
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 días
-TZ_MX = timezone(timedelta(hours=-6))
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "795426240727-k4olrnvm3rht9effjr0ohtd6jkbfj091.apps.googleusercontent.com")
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -92,7 +92,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
         cursor.execute("""
             SELECT u.id, u.negocio_id, u.rol, u.token_version,
                    EXISTS (SELECT 1 FROM factor_admin f WHERE f.usuario_id=u.id) AS factor,
-                   n.activo AS negocio_activo, n.vence_el
+                   n.activo AS negocio_activo, n.vence_el, n.zona_horaria
             FROM usuarios u
             LEFT JOIN negocios n ON n.id = u.negocio_id
             WHERE u.id = %s AND u.activo = 1
@@ -132,7 +132,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
                 )
 
         # El rol viene de la base de datos, no del token
-        return TokenData(id_negocio=id_negocio, id_usuario=id_usuario, rol=u['rol'],
+        return TokenData(zona_horaria=u.get("zona_horaria") or CENTRO, id_negocio=id_negocio, id_usuario=id_usuario, rol=u['rol'],
                          token_version=token_version, plan_vencido=vencido, sesion=sesion, expira=payload["exp"])
     finally:
         cerrar_recursos(cursor, conexion)
@@ -315,6 +315,7 @@ def register_yo_route(app):
                 "slug": fila["slug"] if fila else None,
                 "logo_url": fila["logo_url"] if fila else None,
                 "rol": user.rol,
+                "zona_horaria": user.zona_horaria,
                 "plan_vencido": user.plan_vencido,
                 "suscripcion": suscripciones.ficha(cursor, user.id_negocio, datetime.now(TZ_MX).date())
                 if user.rol == "dueno" and user.id_negocio else None,

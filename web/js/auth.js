@@ -3,8 +3,8 @@ function esc(texto) {
     return String(texto ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function hoyMX() {
-    return new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });  // AAAA-MM-DD
+function hoyMX(zona = zonaPanel()) {
+    return new Date().toLocaleDateString("en-CA", { timeZone: zona });  // AAAA-MM-DD
 }
 
 function sumarDias(fechaISO, n) {
@@ -261,7 +261,7 @@ function pintarSuscripcion(plan) {
         const estado = plan.dias < 0 ? "Venció" : plan.dias === 0 ? "Vence hoy" : "Vence";
         const fecha = plan.vence_el ? estado + " el " + plan.vence_el.split("-").reverse().join("/") + ". " : "";
         const cambios = plan.cambios.map(c => c.nivel + " desde el " + c.fecha.split("-").reverse().join("/") + ". ").join("");
-        caja.textContent = tipo + " " + plan.nivel + " · Cupo de " + plan.cupo + ". " + fecha + cambios +
+        caja.textContent = tipo + " " + plan.nivel + " · Cupo de " + plan.cupo + ". " + fecha + "Hora del centro. " + cambios +
             "Renovar " + plan.renovar + " por $" + plan.mensualidad + " MXN al mes. ";
         const enlace = document.createElement("a");
         enlace.href = "https://wa.me/527718889377?text=" + encodeURIComponent("Hola, quiero renovar Agenda Ya.");
@@ -275,6 +275,14 @@ function pintarSuscripcion(plan) {
 
 function pintarFichaPanel(yo) {
     pintarSuscripcion(yo && sesionCachePanel?.suscripcion);
+    const zona = yo && sesionCachePanel?.zona;
+    const etiqueta = document.getElementById("zona-agenda");
+    const abreviada = {
+        "America/Tijuana": "Tijuana", "America/Matamoros": "Matamoros",
+        "America/Ciudad_Juarez": "Juárez", "America/Ojinaga": "Ojinaga",
+    };
+    etiqueta.title = zona ? ZONAS_MX[zona] : "";
+    etiqueta.textContent = zona ? "Hora · " + (abreviada[zona] || etiqueta.title.split(" · ")[0]) : "";
     document.body.classList.toggle("plan-vencido", !!yo && sesionCachePanel?.planVencido === true);
     document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
     document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";

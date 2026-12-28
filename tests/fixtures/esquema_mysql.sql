@@ -346,3 +346,6 @@ CREATE TABLE primeras_reservas (
     fecha DATE NOT NULL,
     CONSTRAINT fk_primera_reserva FOREIGN KEY (negocio_id) REFERENCES negocios(id)
 ) ENGINE=InnoDB;
+-- Conservar fechas y horas locales. Las suscripciones siguen el calendario del centro.
+ALTER TABLE negocios
+    ADD COLUMN zona_horaria VARCHAR(64) NOT NULL DEFAULT 'America/Mexico_City';

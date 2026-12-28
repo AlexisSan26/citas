@@ -58,6 +58,7 @@ function cargarOnboarding() {
         ["equipo", "Equipo y asignaciones", "prestadores"],
         ["horarios", "Horarios de atención", "horarios"],
         ["contacto", "WhatsApp del negocio", "apariencia"],
+        ["zona_horaria", "Zona horaria · " + ZONAS_MX[sesionCachePanel.zona], "apariencia"],
     ];
     document.getElementById("onboarding-lista").innerHTML = pasos.map(([clave, texto, destino]) =>
         `<div class="onboarding-tarea">
@@ -72,13 +73,13 @@ async function publicarAgenda(boton) {
     const campos = [...document.querySelectorAll("#onboarding-lista input")];
     const falta = campos.find(c => !c.checked);
     if (falta) {
-        mensaje.textContent = "Revisa y confirma los cuatro puntos antes de publicar.";
+        mensaje.textContent = "Confirma los cuatro puntos y la zona horaria para publicar.";
         falta.focus();
         return;
     }
     boton.disabled = true;
     try {
-        await api("/panel/publicar", "PUT", Object.fromEntries(campos.map(c => [c.name, c.checked])));
+        await api("/panel/publicar", "PUT", Object.fromEntries(campos.map(c => [c.name, c.name === "zona_horaria" ? sesion.zona : c.checked])));
         if (!cachePanelVigente(sesion)) return;
         sesion.borrador = false;
         pintarFichaPanel(fichaPanel());
@@ -153,7 +154,11 @@ function proximaCitaPorAvisar(citas, fecha, hoy, horaActual) {
     };
     const ahora = minutos(horaActual);
     return citas.filter(c => {
-        if (c.estado !== "activa") return false;
+        if (c.estado !== "activa" || c.revisar_zona) return false;
+        if (c.inicio_utc) {
+            const segundos = c.inicio_utc - Date.now() / 1000;
+            return segundos > 0 && segundos <= 900;
+        }
         const faltan = minutos(c.hora_inicio) - ahora;
         return faltan > 0 && faltan <= 15;
     }).sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))[0] ?? null;
@@ -169,7 +174,7 @@ function mostrarAvisoProximaCita(fecha, citas) {
     }
     const aviso = document.getElementById("agenda-aviso-proxima");
     const hora = new Date().toLocaleTimeString("en-GB", {
-        timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,
+        timeZone: zonaPanel(), hour: "2-digit", minute: "2-digit", hour12: false,
     });
     const cita = proximaCitaPorAvisar(citas, fecha, hoyMX(), hora);
     const texto = cita ? `Próxima en 15 minutos o menos: ${cita.cliente_nombre} · ${_hora12Cita(cita.hora_inicio)}` : "";
@@ -188,7 +193,7 @@ function _citaYaTermino(c, fecha, ahora) {
 }
 
 function _htmlAgenda(fecha, citas, planVencido = false) {
-    const ahora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false });
+    const ahora = new Date().toLocaleTimeString("en-GB", { timeZone: zonaPanel(), hour: "2-digit", minute: "2-digit", hour12: false });
     const porHora = [...citas].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
     const abiertas = porHora.filter(c => c.estado === "activa");
     const proximas = abiertas.filter(c => !_citaYaEmpezo(c, fecha, ahora));
@@ -243,6 +248,7 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
         <div data-cita-id="${c.id}" class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
             <div class="tarjeta-fila">
                 <div>
+                    ${c.revisar_zona && c.estado === "activa" ? '<strong>Revisa la hora con el cliente por el cambio de horario.</strong>' : ""}
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)} · ${dinero(c.precio)}</div>
@@ -432,7 +438,7 @@ function registrarLecturaAgenda() {
 // Conserva las citas visibles y advierte si fallan dos lecturas seguidas.
 async function actualizarAgenda() {
     if (!_sePuedeActualizar()) return;
-    if (sesionCachePanel.suscripcion && sesionCachePanel.suscripcion.hoy !== hoyMX()) {
+    if (sesionCachePanel.suscripcion && sesionCachePanel.suscripcion.hoy !== hoyMX(CENTRO_MX)) {
         const anterior = sesionCachePanel;
         try {
             const yo = await leerCachePanel("/yo", { forzar: true });
