@@ -6,3 +6,9 @@
   Content-Security-Policy: base-uri 'none'; object-src 'none'; frame-ancestors 'self'
   Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://accounts.google.com https://challenges.cloudflare.com; connect-src 'self' https://agenda-ya-api-epsh.onrender.com https://accounts.google.com; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://accounts.google.com; style-src-attr 'unsafe-inline'; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https://agenda-ya-api-epsh.onrender.com blob: data:; frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; report-to csp
   Strict-Transport-Security: max-age=300
+
+/js/admin.js
+  Cache-Control: no-cache
+
+/js/admin-eventos.js
+  Cache-Control: no-cache
