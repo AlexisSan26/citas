@@ -283,6 +283,27 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     estado["fallo_agenda"] = False
     page.evaluate("actualizarAgenda()")
     expect(aviso).to_be_hidden()
+    # Al regresar se actualiza incluso con Más abierto, sin perder el foco.
+    mas = page.locator('[data-panel-action="agenda-ver-mas"]').first
+    mas.click()
+    cancelar = page.locator('[data-panel-action="agenda-cancelar"]').first
+    cancelar.focus()
+    cita["cliente_nombre"] = "Ana María"
+    page.clock.set_fixed_time(datetime(2032, 2, 11, 6, 1, tzinfo=timezone.utc))
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator("#agenda-lista")).to_contain_text("Ana María")
+    expect(mas).to_have_attribute("aria-expanded", "true")
+    expect(cancelar).to_be_focused()
+    expect(page.locator("#agenda-lectura")).to_contain_text("00:01")
+    expect(page.locator("#agenda-fecha")).to_have_value(cita["fecha"])
+    cita["cliente_nombre"] = "Ana"
+    page.locator('[data-panel-click="hoy-agenda"]').click()
+    expect(page.locator("#agenda-fecha")).to_have_value("2032-02-11")
+    page.clock.set_fixed_time(datetime(2032, 2, 12, 6, 1, tzinfo=timezone.utc))
+    page.evaluate("actualizarAgenda()")
+    expect(page.locator("#agenda-fecha")).to_have_value("2032-02-12")
+    page.clock.set_fixed_time(datetime(2032, 2, 10, 15, tzinfo=timezone.utc))
+    page.evaluate("actualizarAgenda()")
     # La navegación usa los mismos cargadores que el menú. Los guardados se disparan con los botones.
     page.evaluate('irA("enlace")')
     expect(page.locator("#enlace-url")).to_have_value(SITIO + "/cita.html?n=salon")

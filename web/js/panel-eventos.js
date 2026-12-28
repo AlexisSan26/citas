@@ -163,7 +163,10 @@ document.addEventListener("change", event => {
     const control = event.target.closest("[data-panel-change]");
     if (!control) return;
     switch (control.dataset.panelChange) {
-        case "cargar-agenda": cargarAgenda({ sincronizarPersona: control.id === "agenda-prestador" }); break;
+        case "cargar-agenda":
+            if (control.id === "agenda-fecha") sesionCachePanel.fechaManual = !!control.value;
+            cargarAgenda({ sincronizarPersona: control.id === "agenda-prestador" });
+            break;
         case "agenda-elegir-servicio-libre": elegirServicioLibreAgenda(); break;
         case "agenda-cargar-horas": cargarHorasLibresAgenda(); break;
         case "cargar-horarios": cargarHorarios(); break;

@@ -105,15 +105,23 @@ async function cargarHorasLibresAgenda({ silencioso = false } = {}) {
         estado.textContent = (horas.length
             ? `${horas.length} ${horas.length === 1 ? "hora disponible" : "horas disponibles"}`
             : "Sin horarios libres") + " · Consulta de las " + _lecturaHoras.hora;
-        lista.innerHTML = horas.map(h => `<button type="button" class="agenda-hora-libre"
+        const foco = document.activeElement?.closest("#agenda-horas-libres") && document.activeElement.dataset.hora;
+        const contenido = horas.map(h => `<button type="button" class="agenda-hora-libre"
             data-panel-action="agenda-reservar-hora" data-hora="${esc(h)}">${esc(_hora12Cita(h))}</button>`).join("");
+        if (lista.innerHTML !== contenido) {
+            lista.innerHTML = contenido;
+            if (foco) (lista.querySelector(`[data-hora="${foco}"]`) ||
+                document.getElementById("agenda-persona-libre")).focus({ preventScroll: true });
+        }
     } catch (e) {
         if (peticion !== _horasLibresReq) return;
+        const conFoco = lista.contains(document.activeElement);
         lista.replaceChildren();
         if (_lecturaHoras) _lecturaHoras.horas = [];
         estado.textContent = "No se pudieron actualizar los horarios. " +
             (_lecturaHoras ? "Última consulta a las " + _lecturaHoras.hora + "." : e.message);
         reintentar.hidden = false;
+        if (conFoco) reintentar.focus({ preventScroll: true });
     }
 }
 

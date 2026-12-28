@@ -18,8 +18,8 @@ function _fechaAgenda() {
 
 async function abrirAgenda() {
     const campo = document.getElementById("agenda-fecha");
-    if (!campo.value) campo.value = hoyMX();
     const sesion = sesionCachePanel;
+    if (!sesion.fechaManual || !campo.value) campo.value = hoyMX();
     if (sesion.planVencido) document.getElementById("agenda-prestador").value = "";
     limpiarHorasAgenda();
     cargarAgenda({ actualizarHoras: false });
@@ -91,6 +91,7 @@ function htmlTiraDias(desde, cuantos, elegido) {
 }
 
 function irADiaAgenda(fecha) {
+    sesionCachePanel.fechaManual = true;
     document.getElementById("agenda-fecha").value = fecha;
     cargarAgenda();
     document.querySelector(`#agenda-dias [aria-pressed="true"]`)?.focus();
@@ -110,6 +111,7 @@ async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false
     const sesion = sesionCachePanel;
     const peticion = ++_agendaReq;
     _ultimaLectura = null;
+    document.getElementById("agenda-lectura").textContent = "";
     _fallosAgenda = 0;
     document.getElementById("agenda-desactualizada").hidden = true;
     mostrarAvisoProximaCita(fecha, []);
@@ -223,7 +225,7 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
                 ${tel ? `<button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-bloquear" data-id="${c.id}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Bloquear número</button>` : ""}
             </div>`;
         return `
-        <div class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
+        <div data-cita-id="${c.id}" class="tarjeta ${c.estado === "cancelada" ? "inactiva" : ""}">
             <div class="tarjeta-fila">
                 <div>
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)} – ${_hora12Cita(c.hora_fin)}</div>
@@ -278,13 +280,15 @@ async function descargarAgendaDia() {
 }
 
 function moverDiaAgenda(dias) {
+    sesionCachePanel.fechaManual = true;
     document.getElementById("agenda-fecha").value = sumarDias(_fechaAgenda(), dias);
     cargarAgenda();
 }
 
 function hoyAgenda() {
+    sesionCachePanel.fechaManual = false;
     document.getElementById("agenda-fecha").value = hoyMX();
-    cargarAgenda();
+    return cargarAgenda();
 }
 
 const MENSAJE_ESTADO = {
@@ -373,13 +377,39 @@ function _sePuedeActualizar() {
     return !document.hidden
         && document.body.dataset.pantalla === "agenda"
         && document.getElementById("pantalla-login").classList.contains("oculto")
-        && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"))   // no mover nada bajo una ventana
-        && !document.querySelector("#agenda-lista .acciones-mas:not(.oculto), #agenda-lista details[open]")
-        && !document.activeElement?.closest("#agenda-lista, #agenda-horas-libres");   // ni cerrar un «Más» abierto
+        && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"));   // no mover nada bajo una ventana
+}
+
+function repintarAgenda(lista, contenido) {
+    const foco = document.activeElement;
+    const id = foco.closest("[data-cita-id]")?.dataset.citaId;
+    const historial = lista.querySelector("details[open]");
+    const abiertos = [...lista.querySelectorAll('[aria-expanded="true"]')].map(b => b.closest("[data-cita-id]").dataset.citaId);
+    lista.innerHTML = contenido;
+    const tarjeta = id => lista.querySelector(`[data-cita-id="${id}"]`);
+    const detalles = lista.querySelector("details");
+    if (historial && detalles) detalles.open = true;
+    for (const cita of abiertos) {
+        const boton = tarjeta(cita)?.querySelector('[data-panel-action="agenda-ver-mas"]');
+        if (boton) verMasCita(boton);
+    }
+    const fecha = document.getElementById("agenda-fecha");
+    if (id) {
+        const actual = tarjeta(id);
+        const botones = actual?.querySelectorAll("[data-panel-action]") || [];
+        const destino = foco.dataset.panelAction
+            ? [...botones].find(b => b.dataset.panelAction === foco.dataset.panelAction)
+            : actual?.querySelector(foco.matches("a[href^='tel:']") ? "a[href^='tel:']" : ".acciones a");
+        const visible = destino?.getClientRects().length ? destino : actual?.querySelector(".acciones button");
+        (visible?.getClientRects().length ? visible : fecha).focus({ preventScroll: true });
+    } else if (foco.tagName === "SUMMARY" && foco.closest(".agenda-historial")) {
+        (detalles?.querySelector("summary") || fecha).focus({ preventScroll: true });
+    }
 }
 
 function registrarLecturaAgenda() {
     _ultimaLectura = new Date();
+    document.getElementById("agenda-lectura").textContent = "Citas actualizadas a las " + horaLecturaAgenda(_ultimaLectura);
     _fallosAgenda = 0;
     document.getElementById("agenda-desactualizada").hidden = true;
 }
@@ -387,6 +417,7 @@ function registrarLecturaAgenda() {
 // Conserva las citas visibles y advierte si fallan dos lecturas seguidas.
 async function actualizarAgenda() {
     if (!_sePuedeActualizar()) return;
+    if (!sesionCachePanel.fechaManual && _fechaAgenda() !== hoyMX()) return hoyAgenda();
     const lista = document.getElementById("agenda-lista");
     const fecha = _fechaAgenda();
     const prestador = document.getElementById("agenda-prestador").value;
@@ -404,7 +435,7 @@ async function actualizarAgenda() {
         mostrarAvisoProximaCita(fecha, citas);
         if (contenido !== _contenidoAgenda || !lista.querySelector(".agenda-resumen")) {
             _contenidoAgenda = contenido;
-            lista.innerHTML = contenido;
+            repintarAgenda(lista, contenido);
         }
         registrarLecturaAgenda();
     } catch (e) {
@@ -441,6 +472,7 @@ function mostrarAfectadas(citas, explicacion) {
 
 function verCitaAfectada(fecha) {
     cerrarModal("modal-afectadas");
+    sesionCachePanel.fechaManual = true;
     document.getElementById("agenda-fecha").value = fecha;
     document.getElementById("agenda-prestador").value = "";
     irA("agenda");

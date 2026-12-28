@@ -27,7 +27,7 @@ function interfaz(nombres) {
         esc: s => String(s).replaceAll("<", "&lt;"), dinero: v => "$" + v,
         capturarContextoModal: () => ({ mismaSesion: () => true, mismaVentana: () => true }),
         abrirModal() {}, cerrarModal() {}, mostrarToast() {}, cargarAgenda() {},
-        _hora12Cita: h => h,
+        _hora12Cita: h => h, sesionCachePanel: {}, hoyMX: () => "2030-02-03",
     });
     Object.assign(contexto, {AbortController, setTimeout, clearTimeout});
     for (const nombre of ["peticion", ...nombres]) {

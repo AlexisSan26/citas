@@ -37,7 +37,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 5 | M12 | Riesgo aceptado | Se conserva el detalle en pantalla bloqueada. Anuncio y metadatos solo para barberías, con prueba en test_bloque5.py. |
 | 5 | M07 | Corregido | Plazo de lectura, 401, 402, 429, 5xx y Retry-After. Pruebas de red y arranque en test_errores_acceso.mjs y navegador_api.py. |
 | 6 | M04 | Corregido | Horarios con hora de consulta y reintento independiente. Fallo y recuperación en navegador.py. |
-| 6 | M05 | Pendiente | — |
+| 6 | M05 | Corregido | Medianoche de México, fecha manual, última lectura y menú Más con foco durante el refresco en navegador.py. |
 | 6 | M10 | Pendiente | — |
 | 6 | M27 | Pendiente | — |
 | 6 | M06 | Pendiente | — |

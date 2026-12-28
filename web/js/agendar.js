@@ -270,6 +270,7 @@ async function guardarCita() {
     const original = mismaVentana();
     if (original) {
         cerrarModal("modal-cita");
+        if (fecha !== _campo("agenda-fecha").value) sesionCachePanel.fechaManual = fecha !== hoyMX();
         _campo("agenda-fecha").value = fecha;
     }
     cargarAgenda();
