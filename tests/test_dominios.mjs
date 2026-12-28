@@ -183,7 +183,7 @@ test("A12: navegador, vista social e iconos usan la misma API sintética", async
     }
     for (const pagina of ["cita", "panel", "admin", "cuenta/activar"]) {
         const html = readFileSync("web/" + pagina + ".html", "utf8");
-        assert.match(html, /src="\/entorno\.js"[\s\S]*src="\/?js\/(api|admin|cita)\.js"/);
+        assert.match(html, /src="\/entorno\.js"[\s\S]*src="\/?js\/(api|admin|cita)\.js(?:\?[^"]+)?"/);
     }
     const local = readFileSync("web/entorno.js", "utf8") + "\nAPI_URL";
     assert.equal(vm.runInNewContext(local, { location: new URL("http://localhost:5500") }), "http://127.0.0.1:8000");
