@@ -13,3 +13,9 @@ La API verifica la respuesta en [Siteverify](https://developers.cloudflare.com/t
 Durante el alta de Google y el alta asistida, capturar dos veces el WhatsApp comercial. También se pide repetirlo al cambiarlo en Apariencia. La coincidencia reduce errores de captura y no acredita titularidad. En una reserva sospechosa, verificar el destino por un canal independiente antes de mandar información de la cita. Si hay duda, no enviar el enlace ni cancelar de forma automática.
 
 Para corregir una cita próxima, abrir Más y Corregir WhatsApp. Confirmar el número con el cliente. Guardar invalida el enlace anterior, genera otro y deja pendiente el recordatorio. Se debe volver a abrir cualquier borrador de WhatsApp. La aplicación no puede revocar mensajes o datos ya compartidos. Para el bloque 9 quedan la elección y el costo de un proveedor de verificación por código, los criterios de riesgo y el procedimiento ante pérdida del número.
+
+## M11 · Estado de avisos
+
+En Recordatorios, abrir WhatsApp no marca nada. La marca manual indica lo que reportó el operador, sin acuse del cliente. En Más → Cuenta, comprobar si el dispositivo está sincronizado antes de pulsar Probar en este dispositivo. Una aceptación del proveedor tampoco garantiza que el sistema operativo lo muestre. Comprobar el aviso en la pantalla del teléfono. Si falla el registro, revisar la conexión y pulsar Volver a sincronizar avisos. Los rechazos de prueba registran el negocio y estado, sin claves ni URL privadas.
+
+Los avisos de citas mantienen el transporte actual. No hay cola persistente, reintentos de entrega ni automatización de WhatsApp. Para el bloque 9 quedan el presupuesto y proveedor si se ofrece automatización.

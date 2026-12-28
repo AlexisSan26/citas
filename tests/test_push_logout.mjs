@@ -62,3 +62,23 @@ test("no intenta acceder a la suscripción si el navegador no soporta push", asy
     await caso.ejecutar();
     assert.deepEqual(caso.eventos, []);
 });
+
+test("M11: la suscripción local no basta para mostrar avisos sincronizados", async () => {
+    const nodos = {};
+    const campo = id => nodos[id] ??= { dataset: {}, querySelector: () => campo("etiqueta") };
+    const sub = {endpoint: "https://push.example/dispositivo", toJSON: () => ({})};
+    const contexto = { document: { getElementById: campo }, window: { PushManager: {}, Notification: {} },
+        Notification: {permission: "granted"}, navigator: {serviceWorker: {
+            getRegistration: async () => ({pushManager: {getSubscription: async () => sub}}) }},
+        sesionCachePanel: {}, cachePanelVigente: () => true, mostrarToast() {},
+        api: async () => {throw Error("Sin red");} };
+    vm.runInNewContext(archivo, contexto);
+    await contexto.sincronizarAvisos();
+    assert.equal(campo("menu-avisos").dataset.activos, "");
+    assert.match(campo("estado-avisos").textContent, /pendiente/);
+    assert.ok(campo("probar-avisos").hidden);
+    contexto.api = async () => ({configurado:true});
+    await contexto.sincronizarAvisos();
+    assert.equal(campo("menu-avisos").dataset.activos, "1");
+    assert.equal(campo("probar-avisos").hidden, false);
+});

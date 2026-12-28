@@ -17,6 +17,7 @@ document.addEventListener("click", event => {
         case "ir-apariencia": irA("apariencia"); break;
         case "ir-enlace": irA("enlace"); break;
         case "alternar-tema": alternarTemaPanel(); break;
+        case "probar-avisos": probarAvisos(); break;
         case "alternar-avisos": alternarAvisos(); break;
         case "abrir-password": abrirCambiarPassword(); break;
         case "nueva-cita-nav":

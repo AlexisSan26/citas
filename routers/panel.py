@@ -4,17 +4,18 @@ nunca ve ni toca datos de otro negocio, aunque adivine ids.
 """
 import os
 import logging
+import json
 import secrets
 import io
 import hashlib
 from urllib.parse import quote
 from datetime import date, timedelta
 from typing import Literal
-from fastapi import APIRouter, Response, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Request, Response, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
-from auth import get_current_user, con_plan_vencido
+from auth import get_current_user, con_plan_vencido, limiter
 from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, CambioHorario, BloqueoNuevo, Apariencia, CitaPanel,
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
@@ -548,8 +549,12 @@ def recordatorios(fecha: date | None = None, user: TokenData = Depends(get_curre
         cerrar_recursos(cursor, conexion)
 
 
+class ConfirmarRecordatorio(Reprogramacion):
+    token_actual: str | None = None
+
+
 @router.put("/recordatorios/{id_cita}/enviado")
-def marcar_recordatorio(id_cita: int, seleccion: Reprogramacion | None = None,
+def marcar_recordatorio(id_cita: int, seleccion: ConfirmarRecordatorio | None = None,
                          user: TokenData = Depends(get_current_user)):
     """Registra la confirmación manual para el horario que mostró el panel."""
     _require_dueno(user)
@@ -559,7 +564,7 @@ def marcar_recordatorio(id_cita: int, seleccion: Reprogramacion | None = None,
         cursor = conexion.cursor(dictionary=True)
         conexion.start_transaction()
         cursor.execute(
-            "SELECT fecha, hora_inicio, estado, cliente_telefono FROM citas "
+            "SELECT fecha, hora_inicio, estado, cliente_telefono, token FROM citas "
             "WHERE id = %s AND negocio_id = %s FOR UPDATE", (id_cita, user.id_negocio)
         )
         cita = cursor.fetchone()
@@ -567,13 +572,15 @@ def marcar_recordatorio(id_cita: int, seleccion: Reprogramacion | None = None,
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita["estado"] != "activa" or not cita["cliente_telefono"] or ya_empezo(cita):
             raise HTTPException(status_code=409, detail="La cita ya no está disponible para recordar")
+        if seleccion and seleccion.token_actual is not None and seleccion.token_actual != cita["token"]:
+            raise HTTPException(409, "Cambió el contacto o el enlace. Revisa el recordatorio.")
         if seleccion and (seleccion.fecha != cita["fecha"] or seleccion.hora != hhmm(cita["hora_inicio"])):
             raise HTTPException(status_code=409, detail="La cita cambió de horario. Revisa el nuevo recordatorio.")
 
         cursor.execute("UPDATE citas SET recordatorio_enviado = 1 WHERE id = %s AND negocio_id = %s",
                        (id_cita, user.id_negocio))
         conexion.commit()
-        return {"mensaje": "Recordatorio marcado como enviado"}
+        return {"mensaje": "Envío marcado manualmente. Entrega sin confirmar."}
     except Exception:
         revertir_transaccion(conexion, "routers/panel.py")
         raise
@@ -1395,9 +1402,40 @@ def suscribir_push(datos: SuscripcionPush, user: TokenData = Depends(get_current
                 (datos.keys.p256dh, datos.keys.auth, datos.endpoint, user.id_negocio, user.id_usuario)
             )
         conexion.commit()
-        return {"mensaje": "Avisos activados"}
+        return {"mensaje": "Dispositivo registrado", "configurado": push._configurado()}
     finally:
         cerrar_recursos(cursor, conexion)
+
+
+@router.post("/push/probar")
+@limiter.limit("3/minute")
+def probar_push(request: Request, datos: EndpointPush, user: TokenData = Depends(get_current_user)):
+    _require_dueno(user)
+    with conectar_bd() as db, db.cursor(dictionary=True) as cur:
+        cur.execute("SELECT id, endpoint, p256dh, auth FROM push_suscripciones "
+                    "WHERE negocio_id=%s AND usuario_id=%s AND endpoint=%s",
+                    (user.id_negocio, user.id_usuario, datos.endpoint))
+        sub = cur.fetchone()
+    if not sub or sub["endpoint"] != datos.endpoint:
+        raise HTTPException(404, "Sincroniza este dispositivo antes de probar.")
+    if not push._configurado():
+        raise HTTPException(503, "El servidor no tiene configurados los avisos.")
+    try:
+        res = push.webpush(
+            subscription_info={"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}},
+            data=json.dumps({"titulo": "Agenda Ya", "cuerpo": "Aviso de prueba en este dispositivo."}),
+            requests_session=push._TransportePush(), vapid_private_key=os.getenv("VAPID_PRIVATE_KEY"),
+            vapid_claims={"sub": push._asunto()}, ttl=60, timeout=8)
+        estado = res.status_code
+    except Exception as exc:
+        estado = getattr(getattr(exc, "response", None), "status_code", None)
+    if estado is None or not 200 <= estado < 300:
+        logger.warning("Prueba push fallida negocio=%s estado=%s", user.id_negocio, estado)
+        if estado in (404, 410):
+            push._borrar_suscripciones([sub["id"]])
+            raise HTTPException(410, "Suscripción vencida. Vuelve a activar los avisos.")
+        raise HTTPException(502, "No pudimos confirmar la prueba de avisos.")
+    return {"mensaje": "El proveedor aceptó la prueba. Comprueba si llegó a este dispositivo."}
 
 
 @router.post("/push/desuscribir")

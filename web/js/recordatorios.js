@@ -36,7 +36,7 @@ async function cargarRecordatorios(offset, silencioso = false) {
 function _htmlRecordatorios(fecha, citas) {
     const pendientes = citas.filter(c => !c.recordatorio_enviado).length;
     const cabecera = `<div class="text-muted mb-2">${esc(fechaLarga(fecha).replace(/^./, l => l.toUpperCase()))} · ${
-        citas.length ? `${pendientes} por enviar de ${citas.length}` : "sin citas"}</div>`;
+        citas.length ? `${pendientes} sin marcar de ${citas.length}` : "sin citas"}</div>`;
     if (!citas.length) return cabecera + '<div class="vacio">No hay citas activas para recordar</div>';
 
     return cabecera + citas.map(c => `
@@ -48,7 +48,7 @@ function _htmlRecordatorios(fecha, citas) {
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)}</div>
                     <div class="tarjeta-detalle">Destino +52 ${esc(c.cliente_telefono)}</div>
                 </div>
-                ${c.recordatorio_enviado ? '<span class="chip chip-completada"><i class="bi bi-check2-circle" aria-hidden="true"></i> Enviado</span>' : ""}
+                ${c.recordatorio_enviado ? '<span class="chip chip-completada"><i class="bi bi-check2-circle" aria-hidden="true"></i> Marcado manualmente</span>' : ""}
             </div>
             <div class="acciones">
                 <a class="btn ${c.recordatorio_enviado ? "btn-outline-success" : "btn-success"}"
@@ -66,8 +66,8 @@ async function marcarEnviado(id, boton) {
     if (!cita || cita.recordatorio_enviado || boton.disabled) return;
     boton.disabled = true;
     try {
-        await api(`/panel/recordatorios/${id}/enviado`, "PUT", { fecha: _recFecha, hora: cita.hora_inicio });
-        mostrarToast("Recordatorio marcado como enviado");
+        await api(`/panel/recordatorios/${id}/enviado`, "PUT", { fecha: _recFecha, hora: cita.hora_inicio, ...(cita.token ? { token_actual: cita.token } : {}) });
+        mostrarToast("Marcado manualmente. Entrega sin confirmar.");
         await cargarRecordatorios(_recOffset, true);
     } catch (e) {
         mostrarToast(e.message, true);

@@ -83,6 +83,8 @@
         <details class="menu-seccion">
             <summary><i class="bi bi-person-circle" aria-hidden="true"></i>Cuenta<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
             <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
+            <div id="estado-avisos" class="small px-3" role="status"></div>
+            <button class="menu-item" id="probar-avisos" data-panel-click="probar-avisos" hidden>Probar en este dispositivo</button>
             <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
             <button class="menu-item" data-panel-click="abrir-password"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
             <button class="menu-item text-danger mt-auto" data-panel-click="cerrar-sesion"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
@@ -169,7 +171,7 @@
             <button id="rec-btn-hoy" class="btn btn-dark" data-panel-click="recordatorios-hoy">Hoy</button>
             <button id="rec-btn-manana" class="btn btn-outline-dark" data-panel-click="recordatorios-manana">Mañana</button>
         </div>
-        <p class="small text-muted">Envía el mensaje desde WhatsApp. Después, marca el recordatorio como enviado.</p>
+        <p class="small text-muted">Revisa el número y envía el mensaje en WhatsApp. La marca es manual y no confirma la entrega.</p>
         <div id="rec-lista"></div>
     </section>
 

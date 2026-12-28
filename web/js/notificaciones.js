@@ -16,15 +16,37 @@ async function _suscripcionActual() {
     return reg ? reg.pushManager.getSubscription() : null;
 }
 
-async function actualizarBotonAvisos() {
+let revisionAvisos = 0;
+
+function estadoAvisos(local, sincronizado, texto) {
     const boton = document.getElementById("menu-avisos");
-    if (!boton) return;
-    let activos = false;
-    try { activos = _avisosSoportados() && Notification.permission === "granted" && !!(await _suscripcionActual()); } catch (e) {}
-    boton.innerHTML = activos
-        ? '<i class="bi bi-bell-slash" aria-hidden="true"></i><span>Desactivar avisos de citas</span>'
-        : '<i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span>';
-    boton.dataset.activos = activos ? "1" : "";
+    boton.dataset.activos = sincronizado ? "1" : "";
+    boton.querySelector("span").textContent = sincronizado ? "Desactivar avisos de citas"
+        : local ? "Volver a sincronizar avisos" : "Activar avisos de citas";
+    document.getElementById("estado-avisos").textContent = texto;
+    document.getElementById("probar-avisos").hidden = !sincronizado;
+}
+
+async function probarAvisos() {
+    const boton = document.getElementById("probar-avisos");
+    if (boton.disabled) return;
+    boton.disabled = true;
+    const sesion = sesionCachePanel;
+    try {
+        const sub = await _suscripcionActual();
+        if (!cachePanelVigente(sesion)) return;
+        if (!sub) return estadoAvisos(false, false, "Sin suscripción en este dispositivo.");
+        const r = await api("/panel/push/probar", "POST", { endpoint: sub.endpoint });
+        if (cachePanelVigente(sesion)) document.getElementById("estado-avisos").textContent = r.mensaje;
+    } catch (e) {
+        if (!cachePanelVigente(sesion)) return;
+        if (e.status === 410 || e.status === 404) {
+            estadoAvisos(true, false, e.message);
+            if (e.status === 410) await (await _suscripcionActual())?.unsubscribe().catch(() => {});
+        } else document.getElementById("estado-avisos").textContent = e.message;
+    } finally {
+        boton.disabled = false;
+    }
 }
 
 async function alternarAvisos() {
@@ -36,32 +58,57 @@ async function alternarAvisos() {
         return;
     }
     const boton = document.getElementById("menu-avisos");
+    if (boton.disabled) return;
+    const sesion = sesionCachePanel;
+    const revision = ++revisionAvisos;
+    boton.disabled = true;
     try {
-        if (boton.dataset.activos) { await _desactivarAvisos(); mostrarToast("Avisos desactivados"); }
-        else { await _activarAvisos(); mostrarToast("Listo: te avisaremos cuando agenden una cita"); }
+        if (boton.dataset.activos) {
+            const sub = await _suscripcionActual();
+            if (!cachePanelVigente(sesion)) return;
+            if (sub) {
+                await api("/panel/push/desuscribir", "POST", { endpoint: sub.endpoint });
+                if (!await sub.unsubscribe()) throw new Error("No se confirmó la baja local.");
+            }
+            if (cachePanelVigente(sesion)) {
+                estadoAvisos(false, false, "Avisos desactivados.");
+                mostrarToast("Avisos desactivados");
+            }
+        } else {
+            if ((await Notification.requestPermission()) !== "granted") {
+                throw new Error("Los avisos están bloqueados en el navegador.");
+            }
+            if (!cachePanelVigente(sesion)) return;
+            const { clave } = await api("/panel/push/clave");
+            const reg = await navigator.serviceWorker.ready;
+            const sub = await reg.pushManager.getSubscription() ||
+                await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _llaveAUint8(clave) });
+            if (cachePanelVigente(sesion) && await registrarAvisos(sub, sesion, revision)) mostrarToast("Dispositivo sincronizado. Puedes probarlo en el menú.");
+        }
     } catch (e) {
-        mostrarToast(e.message || "No se pudieron activar los avisos", true);
+        if (cachePanelVigente(sesion)) {
+            estadoAvisos(false, false, "Sin sincronización confirmada.");
+            mostrarToast(e.message, true);
+        }
+    } finally {
+        boton.disabled = false;
     }
-    await actualizarBotonAvisos();
 }
 
-async function _activarAvisos() {
-    // El permiso se pide aquí, justo después de tocar el botón (si no, el navegador lo bloquea).
-    if ((await Notification.requestPermission()) !== "granted") {
-        throw new Error("Los avisos están bloqueados. Actívalos en los ajustes del navegador para este sitio.");
+async function registrarAvisos(sub, sesion, revision) {
+    const vigente = () => revision === revisionAvisos && cachePanelVigente(sesion);
+    estadoAvisos(true, false, "Suscripción local. Sincronizando…");
+    try {
+        const r = await api("/panel/push/suscribir", "POST", sub.toJSON());
+        if (!vigente()) return;
+        if (!r.configurado) throw new Error();
+        estadoAvisos(true, true, "Dispositivo sincronizado. Entrega sin comprobar.");
+        return true;
+    } catch {
+        if (!vigente()) return;
+        estadoAvisos(true, false, "Suscripción local. Sincronización pendiente.");
+        mostrarToast("No se confirmaron los avisos. Revisa el menú.", true);
     }
-    const { clave } = await api("/panel/push/clave");
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _llaveAUint8(clave) });
-    await api("/panel/push/suscribir", "POST", sub.toJSON());
-}
-
-async function _desactivarAvisos() {
-    const sub = await _suscripcionActual();
-    if (!sub) return;
-    await api("/panel/push/desuscribir", "POST", { endpoint: sub.endpoint });
-    await sub.unsubscribe();
 }
 
 // Al cerrar sesión: este dispositivo deja de recibir los avisos del negocio.
@@ -94,16 +141,16 @@ async function quitarAvisosDeEsteDispositivo(token) {
         });
     } catch (e) {}
 }
-// Al entrar al panel (y al cambiar la contraseña): si el permiso ya estaba dado y el navegador tiene
-// suscripción, se registra de nuevo en el servidor. No pide permiso ni muestra nada.
-// Si el dueño tocó «Desactivar avisos», la suscripción del navegador ya no existe y aquí no se hace nada.
+// Al entrar al panel se comprueba también el registro remoto.
 async function sincronizarAvisos() {
+    const sesion = sesionCachePanel;
+    const revision = ++revisionAvisos;
+    estadoAvisos(false, false, "");
+    if (!_avisosSoportados() || Notification.permission !== "granted") return;
     try {
-        if (!_avisosSoportados() || Notification.permission !== "granted") return;
         const sub = await _suscripcionActual();
-        if (sub) await api("/panel/push/suscribir", "POST", sub.toJSON());
-    } catch (e) {}
-    await actualizarBotonAvisos();
+        if (sub && revision === revisionAvisos && cachePanelVigente(sesion)) await registrarAvisos(sub, sesion, revision);
+    } catch {
+        if (revision === revisionAvisos && cachePanelVigente(sesion)) estadoAvisos(false, false, "Sin sincronización confirmada.");
+    }
 }
-
-actualizarBotonAvisos();

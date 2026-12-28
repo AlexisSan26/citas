@@ -26,6 +26,7 @@ test("abrir WhatsApp es independiente de confirmar el envío", async () => {
     assert.doesNotMatch(enlace, /recordatorio-marcar-enviado/);
     assert.match(lista.innerHTML, /<button [^>]*recordatorio-marcar-enviado/);
     assert.equal(llamadas.length, 1);
+    assert.match(contexto._htmlRecordatorios("2031-04-03", [{...cita, recordatorio_enviado:true}]), /Marcado manualmente/);
     await contexto.marcarEnviado(9, boton);
     assert.deepEqual(llamadas[1].slice(0, 2), ["/panel/recordatorios/9/enviado", "PUT"]);
     assert.deepEqual({...llamadas[1][2]}, {fecha: "2031-04-03", hora: "14:30"});

@@ -281,3 +281,24 @@ def test_detalle_push_con_veinte_extras_largos(app):
     cita["extras"] = [{"nombre": "💈" * 100}] * 20
     texto = _detalle(cita)
     assert len(texto.encode("utf-8")) <= 3000 and texto.endswith("…")
+
+
+def test_m11_prueba_solo_para_dispositivo_propio(client, dueno, crear_usuario, crear_negocio, push_activo, monkeypatch, caplog):
+    import push
+    from types import SimpleNamespace
+    def probar(u):
+        return client.post("/panel/push/probar", json={"endpoint": ENDPOINT}, headers=u["headers"])
+    assert _suscribir(client, dueno["headers"]).json()["configurado"]
+    assert probar(crear_usuario(crear_negocio()["id"])).status_code == 404
+    assert not push_activo
+    def enviar(**kwargs):
+        push_activo.append(kwargs)
+        return SimpleNamespace(status_code=201)
+    monkeypatch.setattr(push, "webpush", enviar)
+    assert "aceptó" in probar(dueno).json()["mensaje"]
+    assert len(push_activo) == 1 and push_activo[0]["subscription_info"]["endpoint"] == ENDPOINT
+    assert json.loads(push_activo[0]["data"])["titulo"] == "Agenda Ya"
+    monkeypatch.setattr(push, "webpush", lambda **kw: SimpleNamespace(status_code=410))
+    assert probar(dueno).status_code == 410
+    assert probar(dueno).status_code == 404
+    assert "Prueba push fallida" in caplog.text and ENDPOINT not in caplog.text
