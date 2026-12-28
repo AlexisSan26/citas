@@ -298,3 +298,30 @@ def test_login_libera_mysql_antes_de_verificar_password(client, monkeypatch):
 
     monkeypatch.setattr(auth.pwd_context, "verify", verificar)
     assert client.post("/login", json={"email": "ausente@example.org", "password": "prueba123"}).status_code == 401
+
+
+def test_m30_reset_fallido_no_hereda_sesion(app, monkeypatch, caplog):
+    import database
+    from mysql.connector.connection_cext import CMySQLConnection
+    from mysql.connector.pooling import MySQLConnectionPool
+
+    pool = MySQLConnectionPool(pool_name="fallo", pool_size=1,
+                               pool_reset_session=database.db_pool.reset_session, **database.db_config)
+    monkeypatch.setattr(database, "db_pool", pool)
+
+    def fallo(self):
+        raise RuntimeError("reset simulado")
+
+    for _ in range(2):
+        with monkeypatch.context() as simular:
+            conexion = database.conectar_bd()
+            with conexion.cursor() as cursor:
+                cursor.execute("SELECT @prueba_aislamiento, GET_LOCK('prueba_aislamiento',0)")
+                assert cursor.fetchone() == (None, 1)
+                cursor.execute("SET @prueba_aislamiento=42")
+            simular.setattr(CMySQLConnection, "reset_session", fallo)
+            database.cerrar_recursos(None, conexion)
+    with database.conectar_bd() as otra, otra.cursor() as cursor:
+        cursor.execute("SELECT @prueba_aislamiento, IS_FREE_LOCK('prueba_aislamiento')")
+        assert cursor.fetchone() == (None, 1)
+    assert "fallos_consecutivos=2" in caplog.text

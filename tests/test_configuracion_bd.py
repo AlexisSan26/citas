@@ -14,7 +14,7 @@ def test_pool_usa_el_tamano_configurado(monkeypatch, valor, esperado):
         monkeypatch.setenv("DB_POOL_SIZE", valor)
     runpy.run_module("database")
     assert pool.call_args.kwargs["pool_size"] == esperado
-    assert pool.call_args.kwargs["pool_reset_session"] is True
+    assert pool.call_args.kwargs["pool_reset_session"] is False  # Prestamo limpia antes de devolver al pool.
 
 
 @pytest.mark.parametrize("valor", ["0", "33", "abc", "1.5", ""])

@@ -1,3 +1,4 @@
+from threading import Lock
 import os
 import time
 import logging
@@ -45,7 +46,7 @@ def _tamano_pool() -> int:
 db_pool = mysql.connector.pooling.MySQLConnectionPool(
     pool_name="citaspool_saas",
     pool_size=_tamano_pool(),
-    pool_reset_session=True,
+    pool_reset_session=False,
     connection_timeout=10,
     **db_config
 )
@@ -53,6 +54,59 @@ db_pool = mysql.connector.pooling.MySQLConnectionPool(
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 ESPERA_POOL_SEG = 8   # cuánto espera una petición por una conexión libre antes de rendirse
+
+
+# El conector devuelve la conexión en finally aunque falle reset_session.
+# Hacer el reset explícito mientras el préstamo sigue siendo exclusivo.
+_fallos = 0
+_candado = Lock()
+
+
+def _resultado_limpieza(correcta):
+    global _fallos
+    with _candado:
+        _fallos = 0 if correcta else _fallos + 1
+        if _fallos >= 2:
+            logging.getLogger("database").critical("Limpieza MySQL fallos_consecutivos=%d", _fallos)
+
+
+class Prestamo:
+    def __init__(self, conexion):
+        self.conexion = conexion
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def __getattr__(self, nombre):
+        return getattr(self.conexion, nombre)
+
+    def close(self):
+        conexion, self.conexion = self.conexion, None
+        if conexion is None:
+            return
+        correcta = False
+        try:
+            try:
+                conexion.reset_session()
+                correcta = True
+            except Exception:
+                logging.getLogger("database").error("Falló el reset MySQL. Se retira la sesión.")
+                try:
+                    conexion.disconnect()
+                except Exception:
+                    # No poner en circulación un canal cuyo cierre no se confirmó.
+                    logging.getLogger("database").critical("Falló la desconexión MySQL. Se repone el lugar.")
+                    db_pool.add_connection()
+                    return
+            conexion.close()
+        except Exception:
+            correcta = False
+            logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
+        finally:
+            _resultado_limpieza(correcta)
 
 
 def conectar_bd():
@@ -72,7 +126,7 @@ def conectar_bd():
             continue
         if esperando:
             logging.getLogger("database").info("espera_pool_ms=%.1f agotado=0", (time.monotonic() - inicio) * 1000)
-        return conexion
+        return Prestamo(conexion)
 
 
 def cerrar_recursos(cursor, conexion):
