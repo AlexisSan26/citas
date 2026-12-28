@@ -14,7 +14,6 @@ function urlDeNegocio(slug) {
 const SLUGS_RESERVADOS = ["panel", "negocio", "cita", "index", "admin", "api", "css", "js", "static", "assets", "privacidad",
     "cuenta", "vendor", "icons", "www", "agenda", "citas", "caja", "paginas", "mail", "app"];
 
-const DIAS_A_MOSTRAR = 30;
 let _slug = null;
 let _negocio = null;
 const _sel = { servicio: null, servicioRaiz: null, prestador: null, fecha: null, hora: null,
@@ -490,7 +489,7 @@ function _pintarDias(idTira, funcion) {
     const hoy = hoyMX();
     const trabaja = _diasQueTrabaja(idTira);
     const tira = $(idTira);
-    tira.innerHTML = Array.from({ length: DIAS_A_MOSTRAR }, (_, i) => {
+    tira.innerHTML = Array.from({ length: (_negocio?.max_dias_adelante ?? 29) + 1 }, (_, i) => {
         const f = sumarDias(hoy, i);
         const d = new Date(f + "T12:00:00Z");
         const nombre = d.toLocaleDateString("es-MX", { weekday: "short", timeZone: "UTC" }).replace(".", "");

@@ -17,6 +17,7 @@ from limites import VentanasMySQL, huella, espera_login, fallo_login, limpiar_lo
 from slowapi.util import get_remote_address
 
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
+from disponibilidad import DIAS_PANEL
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
 # ─── SEGURIDAD: JWT y Bcrypt ──────────────────────────────────────────────────
@@ -314,6 +315,7 @@ def register_yo_route(app):
                 "logo_url": fila["logo_url"] if fila else None,
                 "rol": user.rol,
                 "plan_vencido": user.plan_vencido,
+                "max_dias_adelante": DIAS_PANEL,
             }
         finally:
             cerrar_recursos(cursor, conexion)

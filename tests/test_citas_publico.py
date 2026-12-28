@@ -779,3 +779,36 @@ def test_cotizacion_anterior_sigue_vigente_y_se_revalida(client, negocio, fecha_
     assert client.get(ruta, params=params).json()["duracion_min"] == 35
     sql("UPDATE servicio_extras SET precio=15 WHERE id=%s", (extra,))
     assert client.get(ruta, params=params).status_code == 409
+
+
+def test_m10_limites_de_reserva_y_cambio_por_canal(client, negocio, dueno):
+    from disponibilidad import ahora_mx
+    hoy = ahora_mx().date()
+    d29, d30, d60, d61 = [(hoy + timedelta(days=n)).isoformat() for n in (29, 30, 60, 61)]
+    h = dueno["headers"]
+    assert client.get(f"/publico/{negocio['slug']}").json()["max_dias_adelante"] == 29
+    assert client.get("/yo", headers=h).json()["max_dias_adelante"] == 60
+    assert _libres(client, negocio, d29) and not _libres(client, negocio, d30)
+    assert _agendar(client, negocio, d30, "10:00").status_code == 409
+    token = _agendar(client, negocio, d29, "10:00").json()["token"]
+    assert not client.get(f"/cita/{token}/horas_libres", params={"fecha": d30}).json()["horas"]
+    mover = {"version_esperada": 0, "fecha": d30, "hora": "11:00"}
+    assert client.post(f"/cita/{token}/reprogramar", json=mover).status_code == 409
+    datos = {"prestador_id": negocio["luis"], "servicio_id": negocio["corte"], "fecha": d60}
+    assert "10:00" in client.get("/panel/horas_libres", params=datos, headers=h).json()["horas"]
+    datos.update(hora="10:00", cliente_nombre="Cliente de prueba")
+    cita = client.post("/panel/citas", json=datos, headers=h).json()
+    url = f"/panel/citas/{cita['id']}/reprogramar"
+    assert client.put(url, json=dict(mover, fecha=d61), headers=h).status_code == 409
+    assert client.put(url, json=mover, headers=h).status_code == 200
+
+
+@pytest.mark.parametrize("inicio,fin", [("10:00", "10:45"), ("10:30", "11:15")])
+def test_m10_solo_agrega_el_fin_de_cita_si_cabe_el_servicio(client, negocio, fecha_futura, sql, inicio, fin):
+    sql("UPDATE servicios SET duracion_min = 45 WHERE id = %s", (negocio["corte"],))
+    assert _agendar(client, negocio, fecha_futura, inicio).status_code == 200
+    assert _agendar(client, negocio, fecha_futura, "12:00", telefono="2281112234").status_code == 200
+    horas = _libres(client, negocio, fecha_futura)
+    assert [h for h in horas if h.endswith((":15", ":45"))] == [fin, "12:45"]
+    assert "11:15" not in _libres(client, negocio, fecha_futura, servicio=negocio["combo"])
+    assert _agendar(client, negocio, fecha_futura, fin, telefono="2281112235").status_code == 200

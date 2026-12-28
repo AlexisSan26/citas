@@ -36,7 +36,7 @@ function _prepararVentana(titulo, fecha) {
     _campo("cit-titulo").textContent = titulo;
     _campo("cit-datos").classList.toggle("oculto", !!_citaMover);
     _campo("cit-fecha").min = hoyMX();
-    _campo("cit-fecha").max = sumarDias(hoyMX(), 60);
+    _campo("cit-fecha").max = sumarDias(hoyMX(), sesionCachePanel.maxDiasAdelante ?? 60);
     _campo("cit-fecha").value = fecha > hoyMX() ? fecha : hoyMX();
     _campo("cit-msg").textContent = "";
     _campo("cit-hora").value = "";

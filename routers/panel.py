@@ -22,7 +22,7 @@ from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, S
 from helpers import _require_dueno
 import push
 import proteccion_reservas
-from disponibilidad import ahora_mx, horas_libres, PASO_MIN
+from disponibilidad import ahora_mx, horas_libres, PASO_MIN, DIAS_PANEL
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
@@ -356,7 +356,7 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
             paquete = detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
             duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
-                                      antelacion_min=ANTELACION_PANEL)}
+                                      antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL)}
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -400,7 +400,7 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
                                       datos.servicio_id, bloquear=True)
         duracion = paquete["duracion_min"]
         if datos.hora not in horas_libres(cursor, datos.prestador_id, datos.fecha, duracion,
-                                          antelacion_min=ANTELACION_PANEL):
+                                          antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
         cursor.execute("""
@@ -477,7 +477,7 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         if cita["fecha"] == hoy and not datos.confirmar_hoy:
             raise HTTPException(409, "Confirma el cambio de la cita de hoy.")
         if datos.hora not in horas_libres(cursor, cita['prestador_id'], datos.fecha, duracion,
-                                          excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL):
+                                          excluir_cita_id=id_cita, antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
         registrar_movimiento(cursor, user.id_negocio, id_cita, cita, datos, "panel")

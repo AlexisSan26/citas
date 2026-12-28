@@ -102,6 +102,7 @@ function leerCachePanel(ruta, { forzar = false } = {}) {
         if (sesion.datos.get(ruta) !== entrada) return leerCachePanel(ruta);
         if (ruta === "/yo") {
             sesion.planVencido = datos.plan_vencido === true;
+            sesion.maxDiasAdelante = datos.max_dias_adelante;
             guardarFichaPanel(sesion, datos);
             return sesion.ficha;
         }

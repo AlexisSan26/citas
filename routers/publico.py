@@ -28,7 +28,7 @@ from cotizaciones import crear_cotizacion, CotizacionInvalida
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
-from disponibilidad import horas_libres, ahora_mx
+from disponibilidad import horas_libres, ahora_mx, DIAS_CLIENTE
 import push
 
 logger = logging.getLogger(__name__)
@@ -248,6 +248,7 @@ def info_negocio(request: Request, slug: str):
 
         return {
             **info,
+            "max_dias_adelante": DIAS_CLIENTE,
             "turnstile_site_key": proteccion_reservas.clave_publica(),
             "slug": slug,
             "servicios": servicios,

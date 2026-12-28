@@ -38,7 +38,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 5 | M07 | Corregido | Plazo de lectura, 401, 402, 429, 5xx y Retry-After. Pruebas de red y arranque en test_errores_acceso.mjs y navegador_api.py. |
 | 6 | M04 | Corregido | Horarios con hora de consulta y reintento independiente. Fallo y recuperación en navegador.py. |
 | 6 | M05 | Corregido | Medianoche de México, fecha manual, última lectura y menú Más con foco durante el refresco en navegador.py. |
-| 6 | M10 | Pendiente | — |
+| 6 | M10 | Corregido | Hoy +29 cliente y +60 dueño inclusive, inicios cada 30 min y al terminar una cita en :15 o :45 si cabe. Límites y reprogramación en test_citas_publico.py. |
 | 6 | M27 | Pendiente | — |
 | 6 | M06 | Pendiente | — |
 | 6 | B05 | Pendiente | — |

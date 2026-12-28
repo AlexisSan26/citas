@@ -205,6 +205,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.get_by_role("button", name="Corte largo", exact=False).click()
     page.get_by_role("checkbox", name="Agregar Peinado").check()
     page.get_by_role("button", name="Continuar", exact=True).click()
+    expect(page.locator("#tira-dias button")).to_have_count(30)
     page.locator("#tira-dias button").nth(1).click()
     expect(page.locator("#lista-horas .hora.ocupada")).to_be_disabled()
     page.locator("#lista-horas [data-hora='10:30']").click()
@@ -232,6 +233,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
 
     page.locator("#listo-enlace").click()
     page.get_by_role("button", name="Cambiar la hora").click()
+    expect(page.locator("#rep-tira-dias button")).to_have_count(30)
     page.locator("#rep-tira-dias button").nth(2).click()
     page.locator("#rep-lista-horas [data-hora='11:30']").click()
     page.get_by_role("button", name="Confirmar el cambio").click()

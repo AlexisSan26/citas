@@ -2,7 +2,9 @@ from datetime import date, datetime, time, timedelta, timezone
 
 PASO_MIN = 30             # cada cuántos minutos puede empezar una cita
 ANTELACION_MIN = 30       # no se puede agendar con menos de 30 min de anticipación
-MAX_DIAS_ADELANTE = 60    # hasta cuántos días en el futuro se puede agendar
+# Último día incluido para reservar y mover, contado a partir de hoy en México.
+DIAS_CLIENTE = 29
+DIAS_PANEL = 60
 TZ_MX = timezone(timedelta(hours=-6))
 
 
@@ -13,7 +15,8 @@ def ahora_mx() -> datetime:
 def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
                  excluir_cita_id: int | None = None,
                  antelacion_min: int = ANTELACION_MIN,
-                 ocupadas: list[str] | None = None) -> list[str]:
+                 ocupadas: list[str] | None = None, *,
+                 max_dias: int = DIAS_CLIENTE) -> list[str]:
     """Horas de inicio disponibles ('HH:MM') para un prestador en una fecha.
 
     horario del día - bloqueos - citas activas. El cursor debe ser dictionary=True.
@@ -21,7 +24,7 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
     """
     ahora = ahora_mx()
     hoy = ahora.date()
-    if fecha < hoy or fecha > hoy + timedelta(days=MAX_DIAS_ADELANTE):
+    if fecha < hoy or fecha > hoy + timedelta(days=max_dias):
         return []
 
     cursor.execute(
@@ -41,6 +44,10 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
     )
     for c in cursor.fetchall():
         ocupado.append((c['hora_inicio'], c['hora_fin']))
+
+    # Solo los finales de citas activas en :15 o :45, nunca los de bloqueos.
+    cuarto = timedelta(minutes=15)
+    finales = {fin for _, fin in ocupado if fin % timedelta(minutes=30) == cuarto}
 
     inicio_dia = datetime.combine(fecha, time.min)
     fin_dia = inicio_dia + timedelta(days=1)
@@ -64,14 +71,17 @@ def horas_libres(cursor, prestador_id: int, fecha: date, duracion_min: int,
     for ini_rango, fin_rango in rangos:
         # Los inicios enviados por la API tienen precisión de minutos.
         t = -(-ini_rango // minuto) * minuto
+        inicios = {fin for fin in finales if t <= fin and fin + duracion <= fin_rango}
         while t + duracion <= fin_rango:
+            inicios.add(t)
+            t += paso
+        for t in sorted(inicios):
             fin = t + duracion
             if t >= minimo:
                 minutos = t // minuto
                 hora = f"{minutos // 60:02d}:{minutos % 60:02d}"
                 if all(fin <= o_ini or t >= o_fin for o_ini, o_fin in ocupado):
                     libres.append(hora)
-                elif ocupadas is not None:
+                elif ocupadas is not None and t not in finales:
                     ocupadas.append(hora)
-            t += paso
     return libres
