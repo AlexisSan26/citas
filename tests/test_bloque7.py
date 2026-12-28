@@ -98,6 +98,7 @@ def test_a04_fundador_no_se_recicla(client, superadmin, crear_negocio, sql):
             sql("UPDATE prestadores SET activo=0 WHERE negocio_id=%s", (n,))
             if i < 10:
                 assert pagar(n, f"fundador-{i}", fundador=True) == 149
+        assert client.get("/comercial/oferta").json() == {"fundador_disponible": False}
         assert pagar(ids[0], "anualidades", meses=12) == 11*149 + 179
         for i, dias in [(1, 15), (2, 16)]:
             sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy - timedelta(days=dias), ids[i]))
@@ -132,3 +133,22 @@ def test_m16_quince_fechas_y_avisos(client, monkeypatch, superadmin, sql):
         yo = client.get("/yo", headers=manual).json()
         assert yo["suscripcion"]["avisar"] == (dias in [7, 3, 1, 0, -1])
         assert yo["plan_vencido"] == (dias < 0)
+
+
+def test_m17_metricas_minimas(client, negocio, sql, fecha_futura):
+    from test_bloque5 import reserva
+    assert client.get("/comercial/oferta").json() == {"fundador_disponible": True}
+    assert client.post("/comercial/clic/otro").status_code == 422
+    for accion in ["probar", "probar", "demo"]:
+        assert client.post("/comercial/clic/" + accion).status_code == 204
+    assert sql("SELECT * FROM clics_portada ORDER BY total") == [
+        {"accion": "demo", "total": 1}, {"accion": "probar", "total": 2}]
+    url = "/publico/" + negocio["slug"] + "/agendar"
+    consulta = "SELECT * FROM primeras_reservas WHERE negocio_id=%s"
+    assert client.post(url, json={}).status_code == 422
+    assert not sql(consulta, (negocio["id"],))
+    assert client.post(url, json=reserva(negocio, fecha_futura)).status_code == 200
+    assert sql(consulta, (negocio["id"],)) == [{"negocio_id": negocio["id"], "fecha": ahora_mx().date()}]
+    sql("UPDATE primeras_reservas SET fecha='2025-12-01' WHERE negocio_id=%s", (negocio["id"],))
+    assert client.post(url, json=reserva(negocio, fecha_futura, "11:00")).status_code == 200
+    assert str(sql(consulta, (negocio["id"],), uno=True)["fecha"]) == "2025-12-01"

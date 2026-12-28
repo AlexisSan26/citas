@@ -120,3 +120,11 @@ details{border-color:var(--linea)}
 
 /* Separación del encabezado de preguntas frecuentes. */
 .preguntas-titulo { margin-bottom: 1.2rem; }
+
+.tarifas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+.tarifas article, #fundador { padding: 1.25rem; border-radius: 1rem; background: white; border: 1px solid var(--linea); }
+.tarifas h3 { font-size: 1.35rem; color: var(--azul); }
+.tarifas p, #fundador p { margin: .4rem 0 0; }
+.tarifas strong { font-size: 2rem; letter-spacing: -.04em; }
+#fundador { margin-top: 1rem; color: white; background: var(--tinta); }
+#planes a:not(.boton) { color: var(--azul); font-weight: 600; }

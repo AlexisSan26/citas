@@ -394,3 +394,16 @@ def test_m16_renovar_en_panel(pagina, dueno, negocio, sql):
     expect(aviso).to_contain_text("$349 MXN")
     assert aviso.locator("a").get_attribute("href").startswith("https://wa.me/527718889377?")
     expect(pagina.locator("#nav-nueva:visible, .agenda-crear:visible").first).to_be_visible()
+
+
+def test_m17_precios_y_acciones(pagina):
+    pagina.goto(SITIO + "/index.html")
+    expect(pagina.locator("#fundador")).to_be_visible()
+    expect(pagina.locator(".tarifas strong")).to_have_text(["$179", "$249", "$349"])
+    for accion in ("probar", "demo"):
+        boton = pagina.locator(f'.portada [data-clic="{accion}"]')
+        boton.evaluate("a => a.addEventListener('click', e => e.preventDefault())")
+        with pagina.expect_request("**/comercial/clic/" + accion) as clic:
+            boton.click()
+        assert clic.value.method == "POST" and not clic.value.post_data
+        assert not {"cookie", "referer", "authorization"}.intersection(clic.value.headers)

@@ -19,7 +19,7 @@
 <div class="contenedor">
     <header class="barra">
         <a class="marca" href="/">Agenda Ya</a>
-        <a class="boton verde" data-wa href="#" hidden>Pedir informes</a>
+        <a class="boton verde" href="#planes">Ver planes</a>
     </header>
 </div>
 <div class="polo" aria-hidden="true"></div>
@@ -30,8 +30,8 @@
             <h1>Que tus clientes <em>agenden solos</em>. Tú solo atiendes.</h1>
             <p>Agenda en línea para barberías. Tus clientes reservan desde el celular y tú organizas el día desde un solo lugar.</p>
             <div class="acciones">
-                <a class="boton verde" data-wa href="#" hidden>Quiero mi agenda</a>
-                <a class="boton claro" data-ejemplo href="https://citas.sancodex.com/elfilo">Ver un ejemplo</a>
+                <a class="boton verde" data-clic="probar" href="/negocio">Probar 15 días gratis</a>
+                <a class="boton claro" data-clic="demo" href="https://wa.me/527718889377?text=Hola%2C%20quiero%20agendar%20una%20demo%20de%20Agenda%20Ya." target="_blank" rel="noopener noreferrer">Agendar una demo</a>
             </div>
         </div>
 
@@ -51,9 +51,9 @@
     <section>
         <div class="contenedor">
             <h2>Así de fácil</h2>
-            <p class="intro">Tú no tienes que armar nada: te dejamos la agenda lista para usar.</p>
+            <p class="intro">Prepara tu agenda desde el celular y publícala cuando esté lista.</p>
             <div class="pasos">
-                <div class="paso"><h3>Te la dejamos lista</h3><p>Ponemos tus servicios, tus precios, tus horarios y los colores de tu negocio.</p></div>
+                <div class="paso"><h3>Revisas tu agenda</h3><p>Confirma precios, equipo, horarios y contacto. Puedes ensayar una reserva antes de publicar.</p></div>
                 <div class="paso"><h3>Compartes tu enlace</h3><p>Lo pones en tu Instagram y en tu WhatsApp, o imprimes tu código QR para el local.</p></div>
                 <div class="paso"><h3>Tus clientes agendan</h3><p>Eligen servicio, profesional, día y hora. Solo ven los horarios disponibles según tu configuración.</p></div>
             </div>
@@ -75,25 +75,24 @@
         </div>
     </section>
 
-    <section>
+    <section id="planes">
         <div class="contenedor">
-            <div class="oscuro">
-                <h2>Pruébala tú mismo</h2>
-                <p>Entra al ejemplo, elige un servicio y una hora, y mira lo que verían tus clientes.</p>
-                <div class="acciones">
-                    <a class="boton" data-ejemplo href="https://citas.sancodex.com/elfilo">Abrir el ejemplo</a>
-                    <a class="boton verde" data-wa href="#" hidden>Quiero la mía</a>
-                </div>
+            <h2>Planes mensuales</h2>
+            <p class="intro">Prueba Barbería gratis durante 15 días desde el alta. Configuración sin costo. Todos los planes incluyen las mismas funciones.</p>
+            <div class="tarifas">
+                <article><h3>Solo</h3><p><strong>$179</strong> MXN al mes</p>1 profesional activo</article>
+                <article><h3>Equipo</h3><p><strong>$249</strong> MXN al mes</p>Hasta 3 profesionales activos</article>
+                <article><h3>Barbería</h3><p><strong>$349</strong> MXN al mes</p>Hasta 5 profesionales activos</article>
             </div>
-        </div>
-    </section>
-
-    <section>
-        <div class="contenedor">
-            <h2>Precio</h2>
-            <p class="intro">Conoce el costo de configuración inicial y la mensualidad. Escríbenos y te compartimos la información vigente para tu negocio.</p>
+            <div id="fundador" hidden>
+                <strong>Precio fundador: Solo a $149 durante 12 meses para los primeros 10 negocios</strong>
+                <p>Solicítalo antes del primer pago. El plazo comienza con ese pago. Pierdes el descuento si cambias de plan o llevas más de 15 días con el plan vencido.</p>
+            </div>
+            <p>El dueño administra al equipo desde una sola cuenta. ¿Son más de 5 profesionales?
+                <a href="https://wa.me/527718889377" target="_blank" rel="noopener noreferrer">Contáctanos por WhatsApp</a>.</p>
             <div class="acciones">
-                <a class="boton verde" data-wa href="#" hidden>Preguntar el precio</a>
+                <a class="boton verde" data-clic="probar" href="/negocio">Probar gratis</a>
+                <a class="boton claro" data-clic="demo" href="https://wa.me/527718889377?text=Hola%2C%20quiero%20agendar%20una%20demo%20de%20Agenda%20Ya." target="_blank" rel="noopener noreferrer">Agendar una demo</a>
             </div>
         </div>
     </section>
@@ -102,7 +101,7 @@
         <div class="contenedor">
             <h2 class="preguntas-titulo">Preguntas frecuentes</h2>
             <details><summary>¿Mis clientes tienen que instalar algo?</summary><p>No. Abren tu enlace en el navegador del celular y agendan. No necesitan crear cuenta.</p></details>
-            <details><summary>¿Yo tengo que saber de computadoras?</summary><p>No. Nosotros dejamos la agenda configurada, y después tú cambias tus horarios, servicios y precios desde el celular.</p></details>
+            <details><summary>¿Yo tengo que saber de computadoras?</summary><p>Puedes revisar y cambiar tus horarios, servicios y precios desde el celular.</p></details>
             <details><summary>¿Qué pasa si un cliente no puede ir?</summary><p>Cancela o cambia su hora con el enlace de su cita, y esa hora vuelve a quedar libre para otra persona.</p></details>
             <details><summary>¿Se mandan los recordatorios solos?</summary><p>Por ahora tú das el toque: te mostramos la lista del día y, con un botón por cliente, se abre WhatsApp con el mensaje ya escrito.</p></details>
             <details><summary>¿Para qué negocios sirve?</summary><p>Por ahora, Agenda Ya está disponible para barberías.</p></details>
@@ -123,6 +122,7 @@
     </div>
 </footer>
 
+<script src="/entorno.js"></script>
 <script src="js/landing.js"></script>
 </body>
 </html>

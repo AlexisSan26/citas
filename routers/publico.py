@@ -11,6 +11,7 @@ Anti-citas dobles (dos capas):
 """
 import io
 import proteccion_reservas
+from suscripciones import fundador_disponible
 import os
 import hashlib
 import re
@@ -500,6 +501,10 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
             """, (negocio["id"], id_cita, extra["id"], extra["nombre"],
                   extra["precio"], extra["duracion_min"]))
 
+        cursor.execute("""
+            INSERT INTO primeras_reservas (negocio_id, fecha) VALUES (%s,%s)
+            ON DUPLICATE KEY UPDATE fecha=fecha
+        """, (negocio["id"], ahora_mx().date()))
         cita = _cita_por_token(cursor, token)
         conexion.commit()
         background_tasks.add_task(push.avisar_nueva_cita, negocio['id'], cita)  # aviso al celular del dueño
@@ -675,3 +680,20 @@ def reprogramar_cita(request: Request, datos: Reprogramacion, background_tasks: 
         raise HTTPException(status_code=500, detail="Error al reprogramar la cita")
     finally:
         cerrar_recursos(cursor, conexion)
+
+
+@router.get("/comercial/oferta")
+def oferta(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        return {"fundador_disponible": fundador_disponible(cursor)}
+
+
+@router.post("/comercial/clic/{accion}", status_code=204)
+def contar_clic(accion: Literal["probar", "demo"]):
+    with conectar_bd() as conexion, conexion.cursor() as cursor:
+        cursor.execute("""
+            INSERT INTO clics_portada (accion,total) VALUES (%s,1)
+            ON DUPLICATE KEY UPDATE total=total+1
+        """, (accion,))
+        conexion.commit()

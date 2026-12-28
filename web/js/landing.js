@@ -1,15 +1,20 @@
-// Configura los enlaces comerciales de WhatsApp de la portada.
+// Contadores agregados. La navegación nunca espera la respuesta de la API.
 (function () {
-    if (window.location.hostname !== "agenda.sancodex.com") {
-        document.querySelectorAll("[data-ejemplo]").forEach(a => { a.href = "/cita.html?n=elfilo"; });
-    }
-    const WHATSAPP = "522283176091";
-    const MENSAJE = "Hola, quiero informes de Agenda Ya para mi negocio.";
-    if (!/^52\d{10}$/.test(WHATSAPP)) return;
-    document.querySelectorAll("[data-wa]").forEach(function (enlace) {
-        enlace.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(MENSAJE)}`;
-        enlace.target = "_blank";
-        enlace.rel = "noopener";
-        enlace.hidden = false;
+    if (typeof API_URL !== "string") return;
+    const opciones = { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" };
+    document.querySelectorAll("[data-clic]").forEach(enlace => {
+        enlace.addEventListener("click", () => {
+            fetch(API_URL + "/comercial/clic/" + enlace.dataset.clic,
+                { ...opciones, method: "POST", keepalive: true }).catch(() => {});
+        });
     });
+    async function oferta() {
+        const anuncio = document.getElementById("fundador");
+        anuncio.hidden = true;
+        try {
+            const r = await fetch(API_URL + "/comercial/oferta", { ...opciones, cache: "no-store" });
+            if (r.ok) anuncio.hidden = (await r.json()).fundador_disponible !== true;
+        } catch { /* Sin confirmación de disponibilidad se muestran solo los precios regulares. */ }
+    }
+    window.addEventListener("pageshow", oferta);
 })();

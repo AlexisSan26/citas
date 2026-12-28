@@ -48,7 +48,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 7 | A05 | Corregido | 025. Cobros por meses, importes y fechas validados, referencia única y recibos internos en test_bloque7.py y test_admin.py. |
 | 7 | A04 | Corregido | 026. Alta simultánea, reactivación, cambios de nivel y permanencia de lugares de fundador en test_bloque7.py. |
 | 7 | M16 | Corregido | Avisos a 7, 3, 1 y 0 días y al vencer, cupo, precio y WhatsApp en test_bloque7.py y navegador_api.py. |
-| 7 | M17 | Pendiente | — |
+| 7 | M17 | Corregido | 027. Oferta condicionada a lugares, prueba, demo y primera reserva pública en test_bloque7.py y navegador_api.py. |
 | 7 | B01 | Pendiente | — |
 | 8 | M28 | Pendiente | — |
 | 8 | M15 | Pendiente | — |
