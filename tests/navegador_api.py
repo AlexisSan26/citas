@@ -324,7 +324,7 @@ def test_a14_prueba_efimera(pagina, negocio, fecha_futura, monkeypatch):
     campo("#cli-nombre").fill("Ana")
     campo("#cli-telefono").fill("2281112233")
     campo("#btn-confirmar").click()
-    campo("#verificacion button").click()
+    campo("#paso-datos #verificacion-confirmar:has(+ #btn-confirmar) button").click()
     expect(campo("#listo-resumen")).to_contain_text("Ana")
     assert pagina.evaluate("!JSON.stringify(sessionStorage).includes('efimera')")
 
