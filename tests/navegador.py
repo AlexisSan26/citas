@@ -56,6 +56,27 @@ def verificar_contraste(texto):
     assert relacion >= 4.5, relacion
 
 
+def verificar_error_acceso(page):
+    for campo, nombre in (("login-email", "Correo"), ("login-pass", "Contraseña")):
+        expect(page.locator(f'label[for="{campo}"]')).to_be_visible()
+        expect(page.locator("#" + campo)).to_have_accessible_name(nombre)
+        expect(page.locator("#" + campo)).to_have_attribute("aria-describedby", "login-msg")
+    aviso = page.locator("#login-msg")
+    expect(aviso).to_have_role("alert")
+    aviso.evaluate("""el => {
+        window.avisosLogin = [];
+        new MutationObserver(() => {
+            if (el.textContent) window.avisosLogin.push(el.textContent);
+        }).observe(el, {childList: true});
+    }""")
+    page.locator("#login-email").fill("error@example.org")
+    page.locator("#login-pass").fill("prueba-local")
+    page.locator("#btn-login").click()
+    expect(aviso).to_contain_text("incorrect")
+    assert page.evaluate("window.avisosLogin") == [aviso.inner_text()]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx = browser.new_context(viewport=viewport, is_mobile=tactil, has_touch=tactil,
                               service_workers="block", reduced_motion="reduce", locale="es-MX",
@@ -142,6 +163,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             assert carga == {"credential": "identidad-simulada"}
             return route.fulfill(status=404, headers=headers, json={})
         elif ruta == "/login":
+            if carga["email"] == "error@example.org":
+                return route.fulfill(status=401, json={"detail": "Datos incorrectos."}, headers=headers)
             datos = {"rol": "admin", "access_token": "admin-de-prueba"}
         elif ruta == "/admin/negocios" and r.method == "POST":
             assert "password" not in carga
@@ -364,6 +387,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     origen.click()
     ventana = page.get_by_role("dialog", name="Nueva cita")
     expect(ventana).to_be_visible()
+    expect(ventana.get_by_role("heading", level=2, name="Nueva cita")).to_be_visible()
     cerrar = ventana.get_by_role("button", name="Cerrar", exact=True)
     cerrar.focus()
     page.keyboard.press("Tab")
@@ -472,6 +496,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.evaluate('irA("horarios")')
     guardar_horario = page.locator("#btn-guardar-horarios")
     expect(guardar_horario).to_be_enabled()
+    expect(page.locator("#horarios-semana").get_by_role("heading", level=2)).to_have_count(3)
     hora = page.locator('#horarios-semana [type="time"]').first
     hora.fill("10:00")
     estado["horarios"][0]["hora_fin"] = "18:00"
@@ -492,6 +517,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         page.evaluate("cerrarSesion()")
     assert salida.value.headers["authorization"] == "Bearer " + JWT_DUENO
     assert page.evaluate("localStorage.getItem('citas_token')") is None
+    verificar_error_acceso(page)
     page.get_by_role("button", name="Google simulado").click()
     giro = page.get_by_role("combobox", name="Giro del negocio")
     expect(giro).to_be_visible()
@@ -518,6 +544,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.goto(SITIO + "/admin.html")
     expect(page.locator("#pantalla-login")).to_be_visible()
     assert page.evaluate("localStorage.getItem('citas_admin_token')") is None
+    verificar_error_acceso(page)
+    expect(page.locator("#login-codigo")).to_have_attribute("aria-describedby", "login-msg")
+    expect(page.locator("#toast")).to_have_role("status")
+    page.evaluate("mostrarToast('Aviso de prueba')")
+    expect(page.locator("#toast")).to_have_text("Aviso de prueba")
     page.locator("#login-email").fill("admin@example.org")
     page.locator("#login-pass").fill("prueba-local")
     page.locator("#btn-login").click()

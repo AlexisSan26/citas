@@ -25,9 +25,11 @@
                 <div id="google-boton" class="d-flex justify-content-center"></div>
         <div id="google-msg" class="small text-danger text-center mt-2"></div>
         <p class="text-center text-muted small my-3">o con correo y contraseña</p>
-        <input type="email" id="login-email" aria-label="Correo" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
-        <input type="password" id="login-pass" aria-label="Contraseña" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
-        <div id="login-msg" class="small text-danger mb-2"></div>
+        <label for="login-email" class="form-label small">Correo</label>
+        <input type="email" id="login-email" aria-describedby="login-msg" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
+        <label for="login-pass" class="form-label small">Contraseña</label>
+        <input type="password" id="login-pass" aria-describedby="login-msg" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
+        <div id="login-msg" role="alert" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
         <a href="/cuenta/recuperar.html" class="text-center mt-3">¿Olvidaste tu contraseña?</a>
         <a href="/privacidad" class="small text-muted text-center mt-3">Aviso de privacidad</a>
@@ -407,7 +409,7 @@
 
 <div id="modal-cita" class="modal-fondo">
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="cit-titulo" tabindex="-1">
-        <h5 class="fw-bold mb-3" id="cit-titulo">Nueva cita</h5>
+        <h2 class="h5 fw-bold mb-3" id="cit-titulo">Nueva cita</h2>
         <div id="cit-datos">
             <div class="paso-titulo">¿Qué servicio?</div>
             <input type="hidden" id="cit-servicio">

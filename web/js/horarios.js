@@ -168,6 +168,8 @@ function _editorHorario(clave) {
 }
 
 function _pintarHorarios() {
+    // Bajo el h1 del panel o dentro del diálogo h5 del superadmin.
+    const titulo = document.getElementById("modal-horario") ? "h6" : "h2";
     const trabajados = NOMBRES_DIAS.map((_, d) => d).filter(d => _dias[d]);
     const chips = NOMBRES_DIAS.map((nombre, d) => `
         <button type="button" class="hor-chip ${_dias[d] ? "activo" : ""}" aria-pressed="${_dias[d]}"
@@ -180,17 +182,17 @@ function _pintarHorarios() {
 
     document.getElementById("horarios-semana").innerHTML = `
         <div class="card p-3 mb-3">
-            <h6 class="fw-bold">1. ¿Qué días trabaja?</h6>
+            <${titulo} class="h6 fw-bold">1. ¿Qué días trabaja?</${titulo}>
             <p class="small text-muted mb-2">Toca un día para marcarlo o quitarlo.</p>
             <div class="hor-chips">${chips}</div>
         </div>
         ${trabajados.length ? `
         <div class="card p-3 mb-3">
-            <h6 class="fw-bold">2. ¿En qué horario?</h6>
+            <${titulo} class="h6 fw-bold">2. ¿En qué horario?</${titulo}>
             ${_editorHorario("g")}
         </div>
         <div class="card p-3 mb-3">
-            <h6 class="fw-bold">3. ¿Algún día es distinto?</h6>
+            <${titulo} class="h6 fw-bold">3. ¿Algún día es distinto?</${titulo}>
             <p class="small text-muted mb-2">Toca el día que tiene otro horario. Si no hay, déjalo así.</p>
             <div class="hor-chips mb-2">${chipsDistintos}</div>
             ${distintos}

@@ -43,7 +43,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 6 | M06 | Corregido | Formularios con errores asociados, Tab, Mayús+Tab, Escape, retorno del foco y texto al 200 % en navegador.py. Pendiente validar con lector real. |
 | 6 | B05 | Corregido | Contraste calculado de Recordatorios y Apariencia en claro y oscuro y horas de la portada en navegador.py. |
 | 6 | B06 | Corregido | Imagen con alt vacío, QR oculto al lector y enlace accesible. Copia simulada en navegador.py y prueba en test_dominios.mjs. |
-| 6 | B07 | Pendiente | — |
+| 6 | B07 | Corregido | Etiquetas, una actualización por error de login, estado del administrador y jerarquía de títulos en navegador.py. Pendiente escucha con lector real. |
 | 7 | A03 | Pendiente | — |
 | 7 | A05 | Pendiente | — |
 | 7 | A04 | Pendiente | — |
@@ -104,3 +104,9 @@ Para el bloque 9 quedan la comprobación de la cadena de proxies, los destinatar
 No hay migraciones nuevas. Se reutiliza la 023. Ver [operación y pruebas](abuso-y-avisos.md). Coordinar las dos versiones del alta por el nuevo campo de confirmación de WhatsApp y recargar formularios anteriores. Publicar el cliente y la API antes de configurar Turnstile. Mantener las claves fuera del repositorio.
 
 Para el bloque 9 quedan las claves del widget, revisión de privacidad del proveedor, verificación de titularidad por código, prueba real en dispositivos y decisiones de automatización. Se acepta M12 con el detalle actual en la pantalla bloqueada.
+
+## Antes de integrar el bloque 6
+
+No hay migraciones ni variables nuevas. La API publica el último día permitido en cada canal y valida también las escrituras. Si se actualizan por separado, publicar primero la API y luego la web. Las citas existentes fuera del horizonte público se conservan. El límite aplica a la nueva fecha elegida.
+
+Revisar en teléfono la primera tarjeta, el calendario plegable y el retorno al botón de origen al cerrar una ventana. Con TalkBack o VoiceOver, comprobar que cada error de acceso se oye una vez y que el enlace junto al QR puede copiarse. Chromium comprueba las etiquetas, los roles y las actualizaciones del mensaje, sin reproducir la voz de un lector real.

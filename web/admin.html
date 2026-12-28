@@ -17,11 +17,13 @@
     <form class="card shadow-lg login-card" data-admin-submit="login">
         <h3 class="text-center fw-bold mb-1"><i class="bi bi-tools" aria-hidden="true"></i> Superadmin</h3>
         <p class="text-center text-muted mb-4">Agenda Ya</p>
-        <input type="email" id="login-email" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
-        <input type="password" id="login-pass" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
+        <label for="login-email" class="form-label small">Correo</label>
+        <input type="email" id="login-email" aria-describedby="login-msg" class="form-control form-control-lg mb-3" placeholder="Correo" autocomplete="username" required>
+        <label for="login-pass" class="form-label small">Contraseña</label>
+        <input type="password" id="login-pass" aria-describedby="login-msg" class="form-control form-control-lg mb-3" placeholder="Contraseña" autocomplete="current-password" required>
         <label class="small" for="login-codigo">Autenticador o respaldo (si lo activaste)</label>
-        <input id="login-codigo" type="password" class="form-control mb-3" maxlength="32" autocomplete="one-time-code" autocapitalize="none">
-        <div id="login-msg" class="small text-danger mb-2"></div>
+        <input id="login-codigo" aria-describedby="login-msg" type="password" class="form-control mb-3" maxlength="32" autocomplete="one-time-code" autocapitalize="none">
+        <div id="login-msg" role="alert" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-login" class="btn btn-dark btn-lg w-100">Entrar</button>
     </form>
 </div>
@@ -37,7 +39,7 @@
     <div id="lista"></div>
 </main>
 
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 
 <!-- ───────── Alta ───────── -->
 <div id="modal-alta" class="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="modal-alta-titulo">
