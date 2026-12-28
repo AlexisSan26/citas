@@ -382,6 +382,14 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     # La navegación usa los mismos cargadores que el menú. Los guardados se disparan con los botones.
     page.evaluate('irA("enlace")')
     expect(page.locator("#enlace-url")).to_have_value(SITIO + "/cita.html?n=salon")
+    expect(page.locator("#enlace-qr img")).to_have_attribute("alt", "")
+    expect(page.locator("#enlace-qr")).to_have_attribute("aria-hidden", "true")
+    expect(page.get_by_role("textbox", name="Enlace de tu página de citas")).to_have_value(SITIO + "/cita.html?n=salon")
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async texto => { window.textoCopiado = texto; } }
+    })""")
+    page.get_by_role("button", name="Copiar enlace", exact=True).click()
+    assert page.evaluate("window.textoCopiado") == SITIO + "/cita.html?n=salon"
     assert estado["peticiones_yo"] == 1
     assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1'))") == {
         "nombre_negocio": "Estudio Norte", "slug": "salon", "logo_url": None,

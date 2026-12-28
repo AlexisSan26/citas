@@ -89,11 +89,17 @@ test("el panel genera QR y WhatsApp públicos y el admin copia ambos enlaces e i
     const nodos = {};
     const document = { getElementById: id => nodos[id] ??= { dataset: {} } };
     const window = { location: new URL(agenda + "/salon") };
-    const QRCode = function(el, opciones) { el.qr = opciones.text; };
+    const imagen = {};
+    const QRCode = function(el, opciones) {
+        el.qr = opciones.text;
+        el.querySelector = selector => selector === "img" ? imagen : null;
+    };
     QRCode.CorrectLevel = { M: 0 };
     const panel = vm.createContext({ window, document, URL, QRCode });
     for (const js of ["api", "enlace"]) vm.runInContext(readFileSync("web/js/" + js + ".js", "utf8"), panel);
     panel.abrirEnlace({ slug: "salon", nombre_negocio: "Salón" });
+    assert.equal(imagen.alt, "");
+    assert.equal(nodos["enlace-qr"].ariaHidden, "true");
     assert.equal(nodos["enlace-qr"].qr, citas + "/salon");
     assert.ok(new URL(nodos["enlace-wa"].href).searchParams.get("text").endsWith(citas + "/salon"));
 

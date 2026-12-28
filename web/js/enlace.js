@@ -9,6 +9,7 @@ function abrirEnlace(yo = fichaPanel()) {
     const url = _slugEnlace ? urlDeNegocio(_slugEnlace) : "";
     if (campo.value !== url) campo.value = url;
     if (!url) {
+        caja.ariaHidden = null;
         compartir.removeAttribute("href");
         caja.textContent = "";
         delete caja.dataset.url;
@@ -17,11 +18,16 @@ function abrirEnlace(yo = fichaPanel()) {
     compartir.href = `https://wa.me/?text=${encodeURIComponent(`Agenda tu cita en ${yo.nombre_negocio}: ${url}`)}`;
     if (caja.dataset.url === url) return;
     if (typeof QRCode === "undefined") {
+        caja.ariaHidden = null;
         caja.textContent = "No se pudo generar el QR. Revisa tu internet y recarga.";
         return;
     }
     caja.textContent = "";
     new QRCode(caja, { text: url, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M });
+    // La dirección y la acción de copia ya están disponibles en el campo contiguo.
+    const imagen = caja.querySelector("img");
+    if (imagen) imagen.alt = "";
+    caja.ariaHidden = "true";
     caja.dataset.url = url;
 }
 
