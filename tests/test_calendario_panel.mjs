@@ -11,7 +11,7 @@ function panel(archivos = ["calendario-panel"]) {
     };
     const contexto = vm.createContext({
         document: {getElementById: elemento, addEventListener() {}},
-        URLSearchParams, navigator: {}, setInterval() {},
+        URLSearchParams, navigator: {}, setInterval() {}, setTimeout() {},
         hoyMX: () => "2032-02-10", fechaLarga: fecha => fecha,
         sumarDias: (fecha, n) => new Date(Date.parse(fecha) + n * 864e5).toISOString().slice(0, 10),
         esc: String, _hora12Cita: hora => hora,
@@ -68,4 +68,14 @@ test("agenda: muestra próximas antes de pendientes e historial plegado", () => 
     assert.match(ayer, /Pendientes de cierre/);
     assert.match(ayer, /chip-pendiente/);
     assert.doesNotMatch(ayer, /Próxima cita/);
+});
+
+test("M15 distribuye el sondeo entre 5 y 45 segundos por panel", () => {
+    const intervalos = [0, 0.5, 0.99].map(azar => {
+        const entorno = {document: {addEventListener() {}}, navigator: {},
+            Math: {random: () => azar}, setTimeout(fn, ms) { entorno.ms = ms; }};
+        vm.runInNewContext(readFileSync("web/js/agenda.js", "utf8"), entorno);
+        return entorno.ms;
+    });
+    assert.deepEqual(intervalos, [5000, 25000, 44600]);
 });

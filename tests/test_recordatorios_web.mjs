@@ -33,7 +33,7 @@ test("abrir WhatsApp es independiente de confirmar el envío", async () => {
 });
 
 test("la agenda avisa solo de la cita activa más próxima en los siguientes 15 minutos", () => {
-    const contexto = { document: { addEventListener() {} }, navigator: {}, setInterval() {} };
+    const contexto = { document: { addEventListener() {} }, navigator: {}, setInterval() {}, setTimeout() {} };
     cargar("agenda", contexto);
     const fn = contexto.proximaCitaPorAvisar;
     const hoy = "2031-04-03";

@@ -385,7 +385,7 @@ function cancelarCitaPanel(id) {
 }
 
 // ───────── La agenda se actualiza sola ─────────
-// Cada 45 segundos, al volver a la app y al llegar un aviso. Solo con la agenda a la vista.
+// Intervalo distinto por panel para escalonar las lecturas, al volver a la app y al llegar un aviso. Solo con la agenda a la vista.
 const SEGUNDOS_ACTUALIZAR = 45;
 
 function _sePuedeActualizar() {
@@ -470,7 +470,10 @@ async function actualizarAgenda() {
     }
 }
 
-setInterval(actualizarAgenda, SEGUNDOS_ACTUALIZAR * 1000);
+setTimeout(() => {
+    actualizarAgenda();
+    setInterval(actualizarAgenda, SEGUNDOS_ACTUALIZAR * 1000);
+}, (5 + Math.random() * (SEGUNDOS_ACTUALIZAR - 5)) * 1000);
 document.addEventListener("visibilitychange", actualizarAgenda);
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
     if (e.data === "cita-nueva") actualizarAgenda();

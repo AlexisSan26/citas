@@ -277,7 +277,7 @@ test("A01: el resultado y el refresco dependen de la sesión, no de la ventana",
                 const mensajes = [];
                 let recargas = 0;
                 Object.assign(contexto, {
-                    navigator: {}, setInterval() {},
+                    navigator: {}, setInterval() {}, setTimeout() {},
                     sesionCachePanel: { token: "uno" }, cachePanelVigente: s => s === contexto.sesionCachePanel,
                     api: async () => {
                         await espera.promesa;

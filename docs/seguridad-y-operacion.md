@@ -578,3 +578,18 @@ Antes de enviar una reserva, la web guarda en `sessionStorage` la solicitud orig
 Ante un resultado incierto, la web consulta `POST /publico/{slug}/consultar-intento`. Si recibe el comprobante, lo muestra. Solo un 404 de esa consulta permite reenviar una vez la misma solicitud con el mismo `intento_id`. Si también se pierde el reenvío, el siguiente intento empieza por una nueva consulta. Sin conexión se conserva la solicitud para reintentar. Si la hora se ocupó o la cotización venció, se descarta el intento y se puede volver a elegir. El identificador es privado y debe ir en el cuerpo, fuera de URLs y registros.
 
 La migración 020 guarda las huellas del intento, la solicitud y el enlace en la transacción de la cita. El acceso vence a los 30 minutos y se rechaza si se cambia el enlace o la cita deja de estar activa. El registro permanece hasta eliminar la cita para evitar reutilizar un intento vencido. Los clientes antiguos que omitan `intento_id` no tienen recuperación.
+
+### M15 · Sondeo de paneles, diciembre de 2026
+
+La agenda hace una lectura al abrir. Su primer refresco automático se distribuye entre 5 y 45 segundos. Después consulta cada 45 segundos solo si la agenda está visible, sin ventana abierta. Se mantienen los refrescos por aviso o al regresar.
+
+Perfil local reproducible con `python -m pytest -s tests/carga_panel.py`, MySQL 8.4 desechable y TLS. Una ronda por panel con dos lecturas concurrentes de agenda y horas, ocho conexiones, una cuenta sintética y sin red externa. Para repetir el escenario inicial usar una dispersión de 10 segundos en vez de 40. La CPU y el pico de memoria corresponden al proceso Python que incluye el cliente de prueba, no al servidor MySQL. Los tiempos incluyen las dos lecturas.
+
+| Paneles | Dispersión | p95 | Esperas de conexión | Máxima | CPU de un núcleo | Pico RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20 | 10 s | 186 ms | 0 | 0 ms | 10,8 % | 89 MiB |
+| 100 | 10 s | 281 ms | 1 | 75 ms | 45,2 % | 90 MiB |
+| 500 | 10 s | 13 795 ms | 1186 | 2769 ms | 123,9 % | 141 MiB |
+| 500 | 40 s | 246 ms | 7 | 172 ms | 45,6 % | 92 MiB |
+
+Cero respuestas fallidas en esas rondas. El ensayo no mide arranques simultáneos ni la capacidad en producción. Antes de añadir procesos medir el consumo de Caja Rápida y reservar margen operativo. Limitar las conexiones de cada usuario MySQL con el presupuesto real del servidor y mantener procesos por tamaño de pool dentro de ese presupuesto. Pendiente de infraestructura con el responsable en el bloque 9.

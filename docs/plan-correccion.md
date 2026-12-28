@@ -51,7 +51,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 7 | M17 | Corregido | 027. Oferta condicionada a lugares, prueba, demo y primera reserva pública en test_bloque7.py y navegador_api.py. |
 | 7 | B01 | Corregido | Directorio con 500 negocios, filtros y renovación. Pruebas en test_bloque7.py y navegador_api.py. |
 | 8 | M28 | Corregido | Ruff, detect-secrets y axe-core sobre tres flujos a 360 y 1440 px. test_ci.py y navegador_api.py. |
-| 8 | M15 | Pendiente | — |
+| 8 | M15 | Corregido | carga_panel.py con 20, 100 y 500 paneles, test_calendario_panel.mjs. Cuota real pendiente de infraestructura. |
 | 8 | M30 | Pendiente | — |
 | 8 | M09 | Pendiente | — |
 | 8 | B02 | Pendiente | — |
