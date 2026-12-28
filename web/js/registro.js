@@ -10,6 +10,7 @@ function mostrarRegistro(credential) {
         <label class="form-label small" for="registro-tipo">Giro del negocio</label>
         <select id="registro-tipo" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
         <input name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
+        <input name="repetir_whatsapp" type="tel" autocomplete="off" class="form-control mb-2" placeholder="Repite el WhatsApp" required>
         <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted text-break mb-2">citas.sancodex.com/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">

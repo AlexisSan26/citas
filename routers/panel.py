@@ -15,7 +15,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, con_plan_vencido
-from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
+from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, ServicioDatos, ServicioVarianteDatos,
                     ServicioExtraDatos, CotizarServicio, CambioHorario, BloqueoNuevo, Apariencia, CitaPanel,
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
@@ -234,14 +234,14 @@ def agenda(response: Response, fecha: date | None = None, dias: int = Query(defa
 
 
 @router.post("/citas/{id_cita}/renovar-enlace")
-def renovar_enlace(id_cita: int, user: TokenData = Depends(get_current_user)):
+def renovar_enlace(id_cita: int, correccion: CorreccionTelefono | None = None, user: TokenData = Depends(get_current_user)):
     _require_dueno(user)
     conexion = conectar_bd()
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
         cursor.execute("""
-            SELECT c.estado, c.fecha, c.hora_inicio, n.slug
+            SELECT c.estado, c.fecha, c.hora_inicio, c.token, n.slug
             FROM citas c JOIN negocios n ON n.id = c.negocio_id
             WHERE c.id = %s AND c.negocio_id = %s FOR UPDATE OF c
         """, (id_cita, user.id_negocio))
@@ -250,6 +250,11 @@ def renovar_enlace(id_cita: int, user: TokenData = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="Cita no encontrada")
         if cita["estado"] != "activa" or ya_empezo(cita):
             raise HTTPException(status_code=409, detail="Solo puedes renovar el enlace de una cita próxima")
+        if correccion:
+            if correccion.token_actual != cita["token"]:
+                raise HTTPException(409, "El contacto o el enlace cambió. Actualiza la agenda.")
+            cursor.execute("UPDATE citas SET cliente_telefono=%s, recordatorio_enviado=0 "
+                           "WHERE id=%s AND negocio_id=%s", (correccion.telefono, id_cita, user.id_negocio))
         token = secrets.token_hex(16)
         cursor.execute("UPDATE citas SET token=%s WHERE id=%s AND negocio_id=%s",
                        (token, id_cita, user.id_negocio))

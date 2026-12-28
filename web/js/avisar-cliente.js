@@ -40,7 +40,7 @@ function ofrecerAvisoCliente(tipo, cita, nueva = null) {
     }
 
     document.getElementById("avi-titulo").textContent = `¿Avisar a ${cita.cliente_nombre}?`;
-    document.getElementById("avi-texto").textContent = `${texto} Se abrirá WhatsApp con el mensaje ya escrito; tú solo lo envías.`;
+    document.getElementById("avi-texto").textContent = `${texto} Destino +52 ${tel}. Verifica el número antes de enviar por WhatsApp.`;
     document.getElementById("avi-enlace").href = `https://wa.me/52${tel}?text=${encodeURIComponent(mensaje)}`;
     abrirModal("modal-avisar");
 }

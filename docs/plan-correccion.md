@@ -32,7 +32,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 4 | M13 | Corregido | JWT de 30 minutos, prueba de recarga y CSP en Chromium y Functions. |
 | 4 | M32 | Corregido | Bootstrap e iconos con SHA-384, CORS y pruebas en Chromium. HSTS de 300 segundos en HTML y API HTTPS. Verificar TLS real antes de integrar. |
 | 5 | A14 | Corregido | Prueba de Siteverify simulado, aislamiento, ventana móvil, intentos y navegador móvil. Activación pendiente de claves. |
-| 5 | M08 | Pendiente | — |
+| 5 | M08 | Corregido según decisión | Doble captura, destino visible y corrección probada con aislamiento y revocación. Verificación por código en bloque 9. |
 | 5 | M11 | Pendiente | — |
 | 5 | M12 | Pendiente | — |
 | 5 | M07 | Pendiente | — |

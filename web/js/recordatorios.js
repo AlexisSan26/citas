@@ -46,6 +46,7 @@ function _htmlRecordatorios(fecha, citas) {
                     <div class="tarjeta-hora">${_hora12Cita(c.hora_inicio)}</div>
                     <div class="tarjeta-titulo">${esc(c.cliente_nombre)}</div>
                     <div class="tarjeta-detalle">${esc(c.servicio)} · ${esc(c.prestador)}</div>
+                    <div class="tarjeta-detalle">Destino +52 ${esc(c.cliente_telefono)}</div>
                 </div>
                 ${c.recordatorio_enviado ? '<span class="chip chip-completada"><i class="bi bi-check2-circle" aria-hidden="true"></i> Enviado</span>' : ""}
             </div>

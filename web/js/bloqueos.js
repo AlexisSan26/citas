@@ -175,7 +175,7 @@ function _mostrarConflictos(citas, avisoId = "bloq-aviso", motivo = "dentro de e
             <ul class="mb-0 mt-2">${citas.map(c => `
                 <li><span class="text-capitalize">${esc(fechaLarga(c.fecha))}</span> · ${_hora12Cita(c.hora_inicio)} ·
                     ${esc(c.cliente_nombre)}
-                    ${c.cliente_telefono ? `· <a href="https://wa.me/52${esc(c.cliente_telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</li>`).join("")}
+                    ${c.cliente_telefono ? `· <a href="https://wa.me/52${esc(c.cliente_telefono)}" target="_blank" rel="noopener">WhatsApp +52 ${esc(c.cliente_telefono)}</a>` : ""}</li>`).join("")}
             </ul>
         </div>`;
 }

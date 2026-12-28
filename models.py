@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime
 from urllib.parse import urlparse
 from typing import Annotated, Literal
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from disponibilidad import TZ_MX
 
@@ -124,6 +124,11 @@ class CitaPanel(CitaNueva):
     @classmethod
     def _limpiar_telefono(cls, v: str) -> str:
         return CitaNueva._limpiar_telefono(v) if v.strip() else ""
+
+
+class CorreccionTelefono(BaseModel):
+    token_actual: str = Field(pattern=r"^[a-f0-9]{32}$")
+    telefono: str = Field(pattern=r"^[0-9]{10}$")
 
 
 class Reprogramacion(BaseModel):
@@ -267,6 +272,7 @@ class NegocioNuevo(BaseModel):
     slug: str = Field(min_length=2, max_length=60)
     tipo: Literal["barberia", "unas", "otro"] = "barberia"
     whatsapp: str | None = None
+    repetir_whatsapp: str | None = Field(None, max_length=32)
     email: str = Field(min_length=5, max_length=150)
     password: PasswordNueva
     vence_el: date | None = None
@@ -297,7 +303,13 @@ class NegocioNuevo(BaseModel):
             raise ValueError("Escribe un correo válido")
         return v
 
-    @field_validator("whatsapp")
+    @model_validator(mode="after")
+    def confirmar_contacto(self):
+        if self.whatsapp != self.repetir_whatsapp:
+            raise ValueError("Los números de WhatsApp no coinciden")
+        return self
+
+    @field_validator("whatsapp", "repetir_whatsapp")
     @classmethod
     def _limpiar_whatsapp(cls, v: str | None) -> str | None:
         return Apariencia._limpiar_whatsapp(v)

@@ -58,3 +58,26 @@ def test_a14_volumen_por_negocio_sin_cancelar(client, negocio, dueno, fecha_futu
     sql("UPDATE limites_acceso SET vence=vence-601 WHERE LEFT(clave,16)=%s LIMIT 1", (_grupo(negocio["id"]),))
     monkeypatch.setenv("RESERVAS_UMBRAL", "5")
     assert not pico(dueno)
+
+
+def test_m08_confirmacion_comercial_y_correccion_privada(client, negocio, dueno, crear_usuario, crear_negocio, fecha_futura, sql, monkeypatch):
+    from test_registro import _registrar
+    from test_admin import _alta
+    admin = crear_usuario(None, "admin")
+    assert _registrar(client, monkeypatch, "sintetica@gmail.com", repetir_whatsapp="2282222222").status_code == 400
+    assert client.post("/admin/negocios", headers=admin["headers"], json=_alta(repetir_whatsapp="2280000000")).status_code == 422
+    datos = dict(reserva(negocio, fecha_futura), intento_id="f"*64)
+    url = "/publico/" + negocio["slug"]
+    token = client.post(url + "/agendar", json=datos).json()["token"]
+    cita = sql("SELECT id FROM citas WHERE token=%s", (token,), uno=True)["id"]
+    sql("UPDATE citas SET recordatorio_enviado=1 WHERE id=%s", (cita,))
+    def corregir(u):
+        return client.post(f"/panel/citas/{cita}/renovar-enlace", headers=u["headers"],
+                           json={"telefono": "2281110000", "token_actual": token})
+    assert corregir(crear_usuario(crear_negocio()["id"])).status_code == 404
+    nuevo = corregir(dueno).json()["token"]
+    assert nuevo != token and corregir(dueno).status_code == 409
+    assert client.get("/cita/" + token).status_code == 404
+    assert client.post(url + "/consultar-intento", json={"intento_id": datos["intento_id"]}).status_code == 410
+    fila = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()[0]
+    assert not fila["recordatorio_enviado"] and fila["whatsapp_url"].startswith("https://wa.me/522281110000?")

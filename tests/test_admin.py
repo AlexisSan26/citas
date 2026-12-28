@@ -14,7 +14,9 @@ def _alta(**cambios):
     i = next(_n)
     datos = {"nombre": f"Uñas Lola {i}", "slug": f"lola-{i}", "tipo": "unas", "whatsapp": f"228123{i:04d}",
              "email": f"Lola{i}@Test.local", "vence_el": None}
-    return {**datos, **cambios}
+    datos.update(cambios)
+    datos.setdefault("repetir_whatsapp", datos["whatsapp"])
+    return datos
 
 
 def _crear(client, admin, **cambios):

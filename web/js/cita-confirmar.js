@@ -272,6 +272,7 @@ function mostrarListo(cita) {
     const boton = $("btn-whatsapp");
     if (cita.whatsapp_negocio) {
         const texto = `Hola, soy ${cita.cliente_nombre}. Agendé ${cita.servicio} el ${fechaLarga(cita.fecha)} a las ${hora12(cita.hora_inicio)} con ${cita.prestador}.`;
+        boton.textContent = `Avisar al negocio por WhatsApp (+${cita.whatsapp_negocio})`;
         boton.href = `https://wa.me/${cita.whatsapp_negocio}?text=${encodeURIComponent(texto)}`;
         boton.classList.remove("oculto");
     } else {

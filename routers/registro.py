@@ -27,6 +27,7 @@ class Registro(BaseModel):
     slug: str = Field(max_length=60)
     tipo: str = Field(default="barberia", max_length=20)
     whatsapp: str = Field(min_length=10, max_length=20)
+    repetir_whatsapp: str = Field(min_length=10, max_length=20)
     web: str = Field(default="", max_length=200)   # campo trampa: una persona no lo ve
 
 
@@ -52,7 +53,7 @@ def registrar(request: Request, datos: Registro):
         raise HTTPException(status_code=401, detail="Usa una cuenta de Gmail")
     try:
         n = NegocioNuevo(nombre=datos.nombre, slug=datos.slug, tipo=datos.tipo, whatsapp=datos.whatsapp,
-                         email=email, password=secrets.token_urlsafe(32))
+                         email=email, repetir_whatsapp=datos.repetir_whatsapp, password=secrets.token_urlsafe(32))
     except ValidationError as e:
         raise HTTPException(status_code=400, detail=e.errors()[0]["msg"].replace("Value error, ", ""))
 

@@ -217,6 +217,7 @@ async function guardarAlta(evento) {
         slug: $("alta-slug").value,
         tipo: $("alta-tipo").value,
         whatsapp: $("alta-whatsapp").value || null,
+        repetir_whatsapp: $("alta-repetir-whatsapp").value || null,
         email: $("alta-email").value,
         vence_el: $("alta-vence").value || null,
     };

@@ -211,7 +211,8 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
                 <button class="btn btn-outline-secondary btn-sm" aria-expanded="false" data-panel-action="agenda-ver-mas"><i class="bi bi-three-dots" aria-hidden="true"></i> Más</button>
             </div>
             <div class="acciones acciones-mas oculto">
-                ${!enCurso && !pendienteCierre ? `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-renovar-enlace" data-id="${c.id}">Renovar enlace</button>` : ""}
+                ${!enCurso && !pendienteCierre ? `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-renovar-enlace" data-id="${c.id}">Renovar enlace</button>
+                    <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-corregir-telefono" data-id="${c.id}">Corregir WhatsApp</button>` : ""}
                 ${tel ? `<a class="btn btn-outline-dark btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
                 ${enCurso || pendienteCierre ? `
                     ${fecha < hoyMX() ? '<small>Cierra esta cita y crea otra para una nueva fecha.</small>' :
@@ -316,11 +317,27 @@ function verMasCita(boton) {
     boton.innerHTML = abierto ? '<i class="bi bi-chevron-up" aria-hidden="true"></i> Menos' : '<i class="bi bi-three-dots" aria-hidden="true"></i> Más';
 }
 
-async function renovarEnlaceCita(id, boton) {
-    if (boton.disabled || !confirm("El enlace anterior dejará de funcionar. ¿Generar uno nuevo para el cliente?")) return;
+async function renovarEnlaceCita(id, boton, corregir = false) {
+    const sesion = sesionCachePanel;
+    const cita = _citasAgenda.find(c => c.id === id);
+    if (!cita || boton.disabled) return;
+    let datos = null;
+    if (corregir) {
+        const numero = prompt(`WhatsApp de ${cita.cliente_nombre}. Verifica con el cliente y escribe los 10 dígitos correctos.`, cita.cliente_telefono);
+        if (numero === null) return;
+        const telefono = numero.replace(/\D/g, "");
+        if (telefono.length !== 10) return mostrarToast("Escribe los 10 dígitos del WhatsApp.", true);
+        datos = { telefono, token_actual: cita.token };
+    }
+    const cambio = datos ? `Cambiar el WhatsApp de ${cita.cliente_nombre} a +52 ${datos.telefono}. ` : "";
+    if (!confirm(cambio + "El enlace anterior dejará de funcionar. ¿Generar uno nuevo para el cliente?")) return;
     boton.disabled = true;
     try {
-        const { slug, token } = await api(`/panel/citas/${id}/renovar-enlace`, "POST");
+        const { slug, token } = await api(`/panel/citas/${id}/renovar-enlace`, "POST", datos);
+        if (!cachePanelVigente(sesion)) return;
+        _citasRecordatorios = [];
+        document.getElementById("rec-lista").replaceChildren();
+        if (document.body.dataset.pantalla === "recordatorios") abrirRecordatorios();
         const url = new URL(urlDeNegocio(slug));
         url.hash = "t=" + encodeURIComponent(token);
         try {

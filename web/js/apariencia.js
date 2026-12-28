@@ -241,6 +241,11 @@ async function guardarApariencia() {
         if (Object.keys(datos).some(campo => actual[campo] !== _apServidor[campo])) {
             throw new Error("La apariencia cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Apariencia para cargar la versión actual.");
         }
+        if (datos.whatsapp && "52" + datos.whatsapp !== actual.whatsapp) {
+            const repetir = prompt("Repite los 10 dígitos del nuevo WhatsApp del negocio.");
+            if (repetir === null) return;
+            if (repetir.replace(/\D/g, "") !== datos.whatsapp) throw new Error("Los números de WhatsApp no coinciden.");
+        }
         const logoAntes = _apImagenes.logo;
         await escribirPanel(ruta, "PUT", datos);
         if (_apImagenes.logo === logoAntes) _pintarImagen("logo", actual.logo_url);
