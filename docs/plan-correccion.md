@@ -57,7 +57,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 8 | B02 | Corregido | Meta robots y cabeceras de Pages Functions en test_dominios.mjs. Portada, enlace, QR y vista social disponibles. |
 | 8 | B03 | Corregido | Mismos casos para formulario API, Pages y navegador en direcciones.json. Límites de fechas y extras y versión del aviso en test_registro.py. |
 | 8 | B10 | Corregido | medir_panel.py y navegador.py. Dos scripts menos al abrir y 13 % menos bytes gzip en frío. Tiempo real pendiente. |
-| 8 | B11 | Pendiente | — |
+| 8 | B11 | Corregido | Ficha vigente, guía anterior archivada y contraste con auth.py y sesion.js en test_seguridad.py. |
 | 9 | A08 | Pendiente | — |
 | 9 | A09 | Pendiente | — |
 | 9 | M22 | Pendiente | — |
@@ -114,3 +114,9 @@ Revisar en teléfono la primera tarjeta, el calendario plegable y el retorno al 
 ## Bloque 7 · Alta y suscripciones
 
 Antes de integrar, seguir la [guía de actualización y pruebas](suscripciones.md). La secuencia desde 023 es 024 → 025 → 026 → 027. Comprobar la versión de destino y el respaldo antes de cambiar de esquema. No hay claves nuevas. A02 conserva la consulta y cancelación de citas al vencer.
+
+## Bloque 8 · Calidad y escala
+
+Antes de integrar, comprobar el respaldo y el esquema 027. Aplicar únicamente 028 desde esa versión y verificar el resultado según [base de datos](base-de-datos.md). Desplegar API y luego web. Conservar la hora del centro para la suscripción. No hay claves nuevas.
+
+Para reproducir las pruebas de presión y primera carga, consultar [operación](seguridad-y-operacion.md) y [pruebas](../tests/README.md). Pendientes externos para la revisión final del bloque 9 incluyen las cuotas reales, los teléfonos físicos, el lector de pantalla y la conectividad real. El CI se ejecuta con datos desechables.

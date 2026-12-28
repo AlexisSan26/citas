@@ -255,3 +255,17 @@ def test_salida_de_sesion_anterior_sin_jti(client, dueno):
     assert client.get("/yo", headers=dueno["headers"]).status_code == 200
     assert client.post("/yo/salir", headers=dueno["headers"]).status_code == 200
     assert client.get("/yo", headers=dueno["headers"]).status_code == 401
+
+
+def test_b11_manual_coincide_con_sesiones(client):
+    from pathlib import Path
+    from auth import ACCESS_TOKEN_EXPIRE_MINUTES, ADMIN_MINUTOS
+
+    raiz = Path(__file__).resolve().parents[1]
+    ficha = (raiz / "docs/seguridad-y-operacion.md").read_text(encoding="utf8")
+    ficha = ficha.split("## Ciclo de vida de JWT y sesiones")[1].split("## Rate limiting")[0]
+    assert f"| Superadmin | {ADMIN_MINUTOS} minutos |" in ficha
+    assert f"| Negocio | {ACCESS_TOKEN_EXPIRE_MINUTES // 1440} días |" in ficha
+    assert "POST /yo/salir" in ficha and "sesiones_revocadas" in ficha and "token_version" in ficha
+    aviso = "No se pudo confirmar el cierre en el servidor"
+    assert aviso in ficha and aviso in (raiz / "web/js/sesion.js").read_text(encoding="utf8")

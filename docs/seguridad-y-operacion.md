@@ -156,13 +156,7 @@ usan `#t=` para que el servidor web no reciba el token. Al abrir un enlace antig
 el navegador sustituye la consulta por el fragmento después de la primera petición.
 El aviso al negocio omite el enlace. Los recordatorios dirigidos al cliente lo conservan.
 
-**Limitación pendiente:** los tokens no tienen vencimiento ni revocación independiente
-en la base actual; los enlaces antiguos siguen permitiendo consultar el resumen. La
-política no-referrer no elimina el token de la URL ni de los registros de acceso.
-Antes de comercializar, definir retención posterior a la cita, revocación/rotación y
-minimización o saneamiento de URLs en logs. No se debe inventar un plazo de expiración
-sin definir primero el comportamiento esperado para clientes y negocios.
-
+El enlace privado permite consultar una cita activa hasta 24 horas después de su fin, siempre que el negocio esté activo. El vencimiento del plan permite ver y cancelar. El enlace no da acceso al panel. Quedan pendientes la rotación independiente y la revisión de retención y registros en infraestructura.
 
 ## Redacción de tokens en logs de aplicación
 
@@ -257,32 +251,24 @@ inactivo; el run `51074728166` seguía ejecutando pytest al registrar esta nota.
 
 ## Ciclo de vida de JWT y sesiones
 
-El API valida firma HS256, expiración, usuario activo, negocio activo, vigencia de
-suscripción, `token_version` y coincidencia de tenant en cada petición privada.
-El rol efectivo se consulta en MySQL; el claim `rol` del JWT es solo una pista
-para el frontend y nunca autoriza una operación.
+Ficha vigente al 28 de diciembre de 2026. Fuentes en `auth.py`, `web/js/sesion.js` y [acceso](acceso.md).
 
-Los JWT actuales expiran a los 30 días para usuarios de negocio y a los 2 días
-para admin. No existe refresh token ni renovación silenciosa. El cambio de
-contraseña incrementa `token_version`, revocando globalmente los tokens previos,
-y devuelve un token nuevo al dispositivo actual. El cierre de sesión del
-frontend elimina el JWT del almacenamiento local, pero no invalida el token
-en servidor.
+| Cuenta | Duración máxima por token | Dónde se conserva |
+| --- | --- | --- |
+| Negocio | 30 días | localStorage del panel |
+| Superadmin | 30 minutos | Memoria de la página. Recargar requiere volver a entrar. |
 
-**Riesgos pendientes:** un JWT copiado puede seguir utilizándose hasta expirar
-si el usuario solo cierra sesión localmente. No hay sesiones identificadas por
-dispositivo ni revocación individual. La revocación por `token_version` afecta
-a todos los dispositivos del usuario. El cambio de contraseña comprueba la versión de sesión
-en el propio UPDATE para que una revocación concurrente no pueda sobrescribirse.
+No hay renovación silenciosa. Con segundo factor activo, las escrituras del superadmin requieren una validación de hace como máximo 5 minutos. Pasado ese tiempo hay que volver a entrar. La API valida la firma, caducidad, versión, usuario, pertenencia al negocio y revocación de la sesión. Lee el rol efectivo en MySQL. La vigencia del plan conserva las excepciones de consulta y cancelación.
 
-No se incorporó una tabla de sesiones ni refresh tokens en esta iteración:
-antes se debe acordar la duración de acceso, rotación de refresh, detección de
-reutilización, cierre por dispositivo y recuperación de cuenta. Tampoco se
-acortó la vigencia actual para evitar invalidar inesperadamente sesiones de
-producción. Diseñar y probar la migración en entorno aislado antes de cualquier
-cambio operativo en Aiven.
+Al salir se retira la credencial local y se solicita `POST /yo/salir`, incluso con plan vencido. Una respuesta exitosa confirma que MySQL registró en `sesiones_revocadas` el identificador de esa sesión hasta su expiración. También quedan inutilizadas sus copias. Las demás sesiones siguen vigentes. El cliente acepta un 401 como credencial ya rechazada. Cerrar la pestaña o recargar la administración no confirma una revocación.
 
+**Si aparece «No se pudo confirmar el cierre en el servidor»**, el dispositivo ya hizo la salida local. Una copia del token podría seguir activa. Revisar la conectividad y el estado de la API. Si hay riesgo de acceso ajeno, desde un equipo de confianza cambiar la contraseña o usar la recuperación habilitada para el dueño. Para administración, seguir el procedimiento de [acceso](acceso.md). No solicitar al usuario el JWT ni pegarlo en informes. Entrar y salir de nuevo revoca únicamente la sesión nueva.
 
+Cambiar o recuperar la contraseña incrementa `token_version` y elimina las suscripciones push del usuario. El cambio autenticado comprueba la versión en la escritura. El negocio recibe un token nuevo para el dispositivo actual y el superadmin vuelve a entrar. La baja de avisos de una salida normal se intenta por separado y puede fallar. Si continúan llegando, retirar el permiso de notificaciones del sitio en el dispositivo.
+
+**Archivo del 25 de diciembre de 2026** · La guía en [48be215](https://github.com/AlexisSan26/citas/blob/48be215/docs/seguridad-y-operacion.md) describía una vigencia administrativa y un cierre local obsoletos. Sustituida el 28 de diciembre de 2026.
+
+**Pendientes técnicos** · Evaluar un listado de dispositivos con revocación remota selectiva y validar la baja de avisos en teléfonos físicos con conectividad intermitente.
 
 ## Rate limiting y abuso de API
 
@@ -548,8 +534,7 @@ El service worker valida ahora el destino incluido en el payload antes de navega
 
 ### Cierre de sesión y suscripciones push
 
-Al cerrar sesión, el navegador revoca primero la suscripción push local mediante `PushSubscription.unsubscribe()`, incluso si falta el JWT o la API no responde. Después se intenta borrar la fila remota con el JWT vigente. La limpieza remota puede quedar pendiente si no hay red, pero el endpoint local queda revocado para evitar que el dispositivo siga mostrando avisos de la cuenta anterior. Al iniciar sesión y activar avisos de nuevo, el navegador crea/usa una suscripción vigente y el backend la vincula al usuario autenticado.
-
+El navegador intenta la baja local con `PushSubscription.unsubscribe()` aunque falte el JWT. Con la credencial intenta además borrar la fila remota. Tras esperar hasta 1,5 segundos por estas operaciones, el panel continúa con la revocación de la sesión. Ninguna de las bajas se garantiza si falla el dispositivo o la red. Consultar la ficha de sesiones de esta guía.
 
 ### Validación de longitud de contraseñas
 
