@@ -34,6 +34,8 @@ document.addEventListener("click", event => {
         case "agenda-plegar": alternarCalendarioAgenda(control.getAttribute("aria-expanded") !== "true"); break;
         case "agenda-mes-anterior": moverMesAgenda(-1); break;
         case "agenda-mes-siguiente": moverMesAgenda(1); break;
+        case "ensayar": abrirNuevaCita({ ensayo: true }); break;
+        case "publicar": publicarAgenda(control); break;
         case "nueva-cita": abrirNuevaCita(); break;
         case "recordatorios-hoy": cargarRecordatorios(0); break;
         case "recordatorios-manana": cargarRecordatorios(1); break;
@@ -100,7 +102,6 @@ document.addEventListener("click", event => {
         case "onboarding-ir":
             if (["servicios", "prestadores", "horarios", "apariencia", "enlace"].includes(control.dataset.destino)) irA(control.dataset.destino);
             break;
-        case "onboarding-reintentar": cargarOnboarding(); break;
         case "agenda-ir-dia":
             if (/^\d{4}-\d{2}-\d{2}$/.test(control.dataset.fecha)) irADiaAgenda(control.dataset.fecha);
             break;

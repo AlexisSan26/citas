@@ -1,4 +1,5 @@
 // Ventana para anotar una cita nueva o cambiar de hora una existente.
+let _ensayoCita = false;
 let _citaMover = null;   // null = cita nueva
 let _srvCita = [];
 let _prestCita = [];
@@ -33,10 +34,12 @@ document.addEventListener("change", event => {
 });
 
 function _prepararVentana(titulo, fecha) {
-    _campo("cit-titulo").textContent = titulo;
+    _campo("cit-titulo").textContent = _ensayoCita ? "Ensayo · No se guardará" : titulo;
+    _campo("cit-cliente").hidden = _ensayoCita;
+    _campo("btn-guardar-cita").textContent = _ensayoCita ? "Probar sin guardar" : "Guardar";
     _campo("cit-datos").classList.toggle("oculto", !!_citaMover);
     _campo("cit-fecha").min = hoyMX();
-    _campo("cit-fecha").max = sumarDias(hoyMX(), sesionCachePanel.maxDiasAdelante ?? 60);
+    _campo("cit-fecha").max = sumarDias(hoyMX(), _ensayoCita ? 29 : sesionCachePanel.maxDiasAdelante ?? 60);
     _campo("cit-fecha").value = fecha > hoyMX() ? fecha : hoyMX();
     _campo("cit-msg").textContent = "";
     _campo("cit-hora").value = "";
@@ -56,6 +59,7 @@ async function abrirNuevaCita(seleccion = {}) {
         mostrarToast(e.message, true);
         return;
     }
+    _ensayoCita = !!seleccion.ensayo;
     _citaMover = null;
     const servicioValido = _srvCita.some(s => s.id === seleccion.servicio);
     _campo("cit-servicio").value = servicioValido ? seleccion.servicio : _srvCita[0]?.id ?? "";
@@ -70,6 +74,7 @@ async function abrirNuevaCita(seleccion = {}) {
 }
 
 function abrirMoverCita(id) {
+    _ensayoCita = false;
     _citaMover = _citasAgenda.find(c => c.id === id);
     if (!_citaMover) return;
     if (_citaMover.fecha < hoyMX()) {
@@ -182,6 +187,7 @@ async function cargarHorasCita(horaSugerida = null) {
     }
     try {
         const params = new URLSearchParams({ prestador_id: prestador, servicio_id: servicio, fecha });
+        if (_ensayoCita) params.set("ensayo", "true");
         let cotizacion = null;
         if (citaId) {
             params.set("cita_id", citaId);
@@ -227,6 +233,10 @@ async function guardarCita() {
     const nombre = _campo("cit-nombre").value.trim();
     const cliente = cita?.cliente_nombre || nombre;
     if (!hora) { msg.textContent = "Toca la hora de la cita."; return; }
+    if (_ensayoCita) {
+        msg.textContent = `Ensayo listo para el ${fecha} a las ${hora}. No se guardó ni se apartó el horario.`;
+        return;
+    }
     if (!cita && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
     const confirmarHoy = !!cita?.fecha && cita.fecha === hoyMX() && (cita.fecha !== fecha || cita.hora_inicio !== hora);

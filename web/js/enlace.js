@@ -5,7 +5,10 @@ function abrirEnlace(yo = fichaPanel()) {
     const campo = document.getElementById("enlace-url");
     const caja = document.getElementById("enlace-qr");
     const compartir = document.getElementById("enlace-wa");
-    _slugEnlace = yo?.slug || null;
+    const borrador = typeof sesionCachePanel !== "undefined" && sesionCachePanel?.borrador === true;
+    document.getElementById("enlace-borrador").hidden = !borrador;
+    document.getElementById("enlace-publicado").hidden = borrador;
+    _slugEnlace = borrador ? null : yo?.slug || null;
     const url = _slugEnlace ? urlDeNegocio(_slugEnlace) : "";
     if (campo.value !== url) campo.value = url;
     if (!url) {

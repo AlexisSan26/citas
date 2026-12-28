@@ -138,7 +138,8 @@ def test_inicio_con_seis_profesionales_sin_consultas_individuales(pagina, negoci
     pagina.on("request", lambda r: lecturas.append(urlsplit(r.url).path) if r.method == "GET" else None)
     pagina.goto(SITIO + "/panel.html")
     expect(pagina.locator("#agenda-prestador option")).to_have_count(7)
-    expect(pagina.locator('#onboarding-lista [data-destino="horarios"]')).to_be_visible()
+    # Aunque el equipo anterior supere cinco, no se solicita publicar de nuevo.
+    expect(pagina.locator("#onboarding-panel")).to_be_hidden()
     assert lecturas.count("/panel/prestadores") == 1
     assert [ruta for ruta in lecturas if ruta.endswith("/horarios")] == []
 
@@ -356,3 +357,27 @@ def test_m07_reintentar_lectura_de_agenda_con_aviso(pagina, client, negocio, due
     reintentar.click()
     expect(pagina.locator("#agenda-volumen")).to_contain_text("Volumen inusual")
     assert len(lecturas) == 2
+
+
+def test_a03_ensayo_y_publicacion(pagina, dueno, negocio, sql, fecha_futura, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+    sql("UPDATE negocios SET publicado=0 WHERE id=%s", (negocio["id"],))
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    guia = pagina.locator("#onboarding-panel")
+    expect(guia).to_be_visible()
+    guia.get_by_text("Publicar página").click()
+    expect(guia.get_by_role("alert")).to_contain_text("cuatro")
+    guia.get_by_text("Ensayar reserva").click()
+    pagina.locator(f'#cit-dias [data-fecha="{fecha_futura}"]').click()
+    pagina.locator('#cit-horas [data-hora="11:00"]').click()
+    pagina.get_by_text("Probar sin guardar").click()
+    expect(pagina.locator("#cit-msg")).to_contain_text("No se guardó")
+    assert not sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))
+    pagina.keyboard.press("Escape")
+    for control in guia.get_by_role("checkbox").all():
+        control.check()
+    guia.get_by_text("Publicar página").click()
+    expect(pagina.locator("#enlace-url")).to_be_visible()
+    pagina.reload()
+    expect(pagina.locator("#enlace-url")).to_be_visible()

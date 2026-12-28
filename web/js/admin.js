@@ -232,7 +232,7 @@ function mostrarInvitacion(negocio, invitacion) {
     const panel = local ? "panel.html" : encodeURIComponent(negocio.slug.trim().toLowerCase());
     $("listo-texto").value = `${negocio.nombre.trim()}\nCorreo de acceso: ${negocio.email.trim().toLowerCase()}\n\n`
         + `Activa tu cuenta en 24 horas (un solo uso):\n${origen}/cuenta/activar.html#invitacion=${invitacion}\n\n`
-        + `Tu panel: ${origen}/${panel}\nPágina para tus clientes: ${enlaceClientes(negocio.slug)}`;
+        + `Tu panel: ${origen}/${panel}\nPágina para tus clientes después de revisar y publicar: ${enlaceClientes(negocio.slug)}`;
     abrirModal("modal-listo");
 }
 

@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 parte de 4f0fbb0 y queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 se integró en 7ecb16b. El bloque 7 parte de 7ecb16b y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 6 | B05 | Corregido | Contraste calculado de Recordatorios y Apariencia en claro y oscuro y horas de la portada en navegador.py. |
 | 6 | B06 | Corregido | Imagen con alt vacío, QR oculto al lector y enlace accesible. Copia simulada en navegador.py y prueba en test_dominios.mjs. |
 | 6 | B07 | Corregido | Etiquetas, una actualización por error de login, estado del administrador y jerarquía de títulos en navegador.py. Pendiente escucha con lector real. |
-| 7 | A03 | Pendiente | — |
+| 7 | A03 | Corregido | 024. Revisión explícita, ensayo opcional sin escritura y publicación en test_bloque7.py y navegador_api.py. |
 | 7 | A05 | Pendiente | — |
 | 7 | A04 | Pendiente | — |
 | 7 | M16 | Pendiente | — |

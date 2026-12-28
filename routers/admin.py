@@ -95,7 +95,7 @@ def crear_negocio(request: Request, datos: AltaManual, user: TokenData = Depends
                 raise HTTPException(status_code=409, detail="Ese WhatsApp ya tiene un negocio")
 
         cursor.execute(
-            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el) VALUES (%s, %s, %s, %s, %s)",
+            "INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, publicado) VALUES (%s, %s, %s, %s, %s, 0)",
             (datos.nombre, datos.slug, datos.tipo, datos.whatsapp, datos.vence_el)
         )
         id_negocio = cursor.lastrowid

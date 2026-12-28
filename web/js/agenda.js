@@ -38,45 +38,58 @@ async function abrirAgenda() {
         configurarDisponibilidadAgenda(servicios, prestadores);
     };
     pintarCachePanel(rutas, pintar);
-    const completo = sesion.onboarding === true;
     const catalogo = leerVariosCachePanel(rutas);
-    cargarOnboarding(catalogo);
+    cargarOnboarding();
     try {
         const [prestadores, servicios] = await catalogo;
         if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "agenda") return;
         if (!pintado || JSON.stringify(pintado) !== JSON.stringify([prestadores, servicios])) pintar(prestadores, servicios);
-        if (completo && sesion.onboarding === null) cargarOnboarding(catalogo);
     } catch (e) {
         if (!pintado && cachePanelVigente(sesion)) document.getElementById("agenda-horas-estado").textContent = e.message;
     }
 }
 
-let _onboardingReq = 0;
-async function cargarOnboarding(catalogo) {
- const panel = document.getElementById("onboarding-panel");
- const sesion = sesionCachePanel;
- if (!panel || !cachePanelVigente(sesion)) return;
- if (sesion.onboarding === true) { panel.hidden = true; return; }
- const req = ++_onboardingReq;
- const revision = sesion.onboarding ||= {};
- try {
-  const datos = revision.peticion ||= (async () => {
-      const [[prestadores, servicios], apariencia] = await Promise.all([
-          catalogo || leerVariosCachePanel(CATALOGO_PANEL.slice(0, 2)),
-          leerCachePanel("/panel/apariencia"),
-      ]);
-      const activos = prestadores.filter(p => p.activo);
-      return { activos, servicios, apariencia, yo: fichaPanel() };
-  })();
-  const { activos, servicios, apariencia, yo } = await datos;
-  if (req !== _onboardingReq || !cachePanelVigente(sesion) || sesion.onboarding !== revision) return;
-  const custom=!!(apariencia&&(apariencia.logo_url||apariencia.portada_url||apariencia.mensaje_bienvenida||apariencia.whatsapp||apariencia.instagram||apariencia.direccion||(apariencia.plantilla&&apariencia.plantilla!=="clasica")||(apariencia.color_principal&&apariencia.color_principal.toLowerCase()!=="#b8891a")||(apariencia.color_fondo&&apariencia.color_fondo.toLowerCase()!=="#ffffff")||(apariencia.tema&&apariencia.tema!=="claro")));
-  const tasks=[{ok:servicios.some(x=>x.activo),title:"Agrega tus servicios",desc:"Define qué ofreces, precio y duración.",dest:"servicios",icon:"bi-card-checklist"},{ok:activos.length>0,title:"Agrega a tu equipo",desc:"Registra quién atenderá las citas.",dest:"prestadores",icon:"bi-people"},{ok:activos.length>0&&activos.every(p=>p.tiene_horario),title:"Configura los horarios",desc:"Define al menos un horario por persona activa.",dest:"horarios",icon:"bi-clock"},{ok:custom,title:"Personaliza tu página",desc:"Añade imagen, contacto o mensaje de bienvenida.",dest:"apariencia",icon:"bi-palette"},{ok:!!(yo&&yo.slug),title:"Enlace de reservas",desc:"Tu enlace está disponible para compartir con tus clientes.",dest:"enlace",icon:"bi-link-45deg"}];
-  const done=tasks.filter(x=>x.ok).length;if(done===5){sesion.onboarding=true;panel.hidden=true;return}panel.hidden=false;document.getElementById("onboarding-progreso").textContent=done+" de 5";
-  document.getElementById("onboarding-lista").innerHTML=tasks.map(x=>`<div class="onboarding-tarea ${x.ok?"completa":""}"><span class="onboarding-icono"><i class="bi ${x.ok?"bi-check2-circle":x.icon}" aria-hidden="true"></i></span><span class="onboarding-contenido"><strong>${esc(x.title)}</strong><small>${esc(x.desc)}</small></span>${x.ok?'<span class="onboarding-estado">Listo</span>':`<button class="btn btn-sm btn-outline-dark" type="button" data-panel-action="onboarding-ir" data-destino="${x.dest}">Configurar</button>`}</div>`).join("");
-  if(yo&&yo.slug){const compartir=document.createElement("button");compartir.type="button";compartir.className="btn btn-outline-primary btn-sm mt-2";compartir.innerHTML='<i class="bi bi-share" aria-hidden="true"></i> Ver mi enlace y compartirlo';compartir.addEventListener("click",()=>irA("enlace"));document.getElementById("onboarding-lista").appendChild(compartir)}
- }catch(e){if(req!==_onboardingReq || !cachePanelVigente(sesion) || sesion.onboarding !== revision)return;panel.hidden=false;document.getElementById("onboarding-progreso").textContent="Pendiente";document.getElementById("onboarding-lista").innerHTML='<div role="status">No pudimos revisar la configuración. <button type="button" class="btn btn-sm btn-outline-dark" data-panel-action="onboarding-reintentar">Reintentar</button></div>'}
- finally { delete revision.peticion; }
+function cargarOnboarding() {
+    const panel = document.getElementById("onboarding-panel");
+    panel.hidden = !sesionCachePanel.borrador;
+    if (panel.hidden || panel.querySelector("input")) return;
+    const pasos = [
+        ["precios", "Servicios, precios y duración", "servicios"],
+        ["equipo", "Equipo y asignaciones", "prestadores"],
+        ["horarios", "Horarios de atención", "horarios"],
+        ["contacto", "WhatsApp del negocio", "apariencia"],
+    ];
+    document.getElementById("onboarding-lista").innerHTML = pasos.map(([clave, texto, destino]) =>
+        `<div class="onboarding-tarea">
+            <label class="onboarding-contenido"><span><input class="form-check-input" type="checkbox" name="${clave}"> ${texto}</span></label>
+            <button class="btn btn-sm btn-outline-dark" data-panel-action="onboarding-ir" data-destino="${destino}">Revisar</button>
+        </div>`).join("");
+}
+
+async function publicarAgenda(boton) {
+    const sesion = sesionCachePanel;
+    const mensaje = document.getElementById("publicar-msg");
+    const campos = [...document.querySelectorAll("#onboarding-lista input")];
+    const falta = campos.find(c => !c.checked);
+    if (falta) {
+        mensaje.textContent = "Revisa y confirma los cuatro puntos antes de publicar.";
+        falta.focus();
+        return;
+    }
+    boton.disabled = true;
+    try {
+        await api("/panel/publicar", "PUT", Object.fromEntries(campos.map(c => [c.name, c.checked])));
+        if (!cachePanelVigente(sesion)) return;
+        sesion.borrador = false;
+        pintarFichaPanel(fichaPanel());
+        cargarOnboarding();
+        irA("enlace");
+        mostrarToast("Página publicada. Ya puedes compartirla.");
+    } catch (e) {
+        if (cachePanelVigente(sesion)) mensaje.textContent = e.message;
+    } finally {
+        boton.disabled = false;
+    }
 }
 
 // Tira de días del formulario de reserva.

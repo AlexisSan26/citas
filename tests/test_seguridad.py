@@ -219,7 +219,7 @@ def test_sesion_valida_con_rol_real_y_sin_cache(client, monkeypatch, rol, negoci
     monkeypatch.setattr(auth, "conectar_bd", lambda: conexion)
     conexion.cursor.return_value.fetchone.side_effect = [
         dict(rol=rol, negocio_id=negocio, token_version=1, negocio_activo=1, vence_el=None),
-        dict(email="usuario@example.com", nombre_negocio="Ejemplo", slug="ejemplo", logo_url=None),
+        dict(email="usuario@example.com", nombre_negocio="Ejemplo", slug="ejemplo", logo_url=None, publicado=1),
     ]
     token = auth._crear_token(negocio, 9, rol, 1)
     respuesta = client.get("/yo", headers={"Authorization": "Bearer " + token})

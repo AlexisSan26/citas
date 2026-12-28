@@ -47,7 +47,7 @@ LIMITE_ALCANZADO = (f"Ya tienes {MAX_CITAS_POR_CLIENTE} citas próximas. Para ag
 def _negocio_activo(cursor, slug: str) -> dict:
     """Negocio activo y con la mensualidad al día; si no, 404 (el público no ve el motivo)."""
     cursor.execute(
-        "SELECT id, nombre, whatsapp, vence_el FROM negocios WHERE slug = %s AND activo = 1",
+        "SELECT id, nombre, whatsapp, vence_el FROM negocios WHERE slug = %s AND activo = 1 AND publicado = 1",
         (slug,)
     )
     negocio = cursor.fetchone()
@@ -266,14 +266,20 @@ def ver_imagen(request: Request, slug: str, tipo: Literal["logo", "portada"]):
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        negocio = _negocio_activo(cursor, slug)
-        cursor.execute("SELECT mime, datos FROM imagenes WHERE negocio_id = %s AND tipo = %s",
-                       (negocio['id'], tipo))
+        # Antes de publicar, solo la URL exacta de vista previa entregada al dueño.
+        version = request.query_params.get("v", "")
+        previa = f"/publico/{slug}/imagen/{tipo}?v={version}" if re.fullmatch("[a-f0-9]{32}", version) else None
+        cursor.execute(f"""
+            SELECT i.mime, i.datos, n.publicado FROM negocios n
+            JOIN imagenes i ON i.negocio_id=n.id AND i.tipo=%s
+            WHERE n.slug=%s AND n.activo=1 AND (n.vence_el IS NULL OR n.vence_el>=%s)
+              AND (n.publicado=1 OR BINARY n.{tipo}_url=BINARY %s)
+        """, (tipo, slug, ahora_mx().date(), previa))
         imagen = cursor.fetchone()
         if not imagen:
             raise HTTPException(status_code=404, detail="Imagen no encontrada")
         return Response(content=bytes(imagen['datos']), media_type=imagen['mime'], headers={
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": "public, max-age=31536000, immutable" if imagen["publicado"] else "private, no-store",
             "X-Content-Type-Options": "nosniff",
         })
     finally:

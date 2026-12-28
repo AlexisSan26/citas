@@ -300,3 +300,7 @@ CREATE TABLE limites_acceso (
   esperar_hasta BIGINT UNSIGNED NOT NULL DEFAULT 0,
   KEY idx_limites_vence (vence)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Conservar la publicación de los negocios anteriores sin atribuirles una fecha desconocida.
+ALTER TABLE negocios
+    ADD COLUMN publicado TINYINT(1) NOT NULL DEFAULT 1,
+    ADD COLUMN publicado_el DATE NULL;

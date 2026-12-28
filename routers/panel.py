@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from typing import Literal
 from fastapi import APIRouter, Request, Response, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from auth import get_current_user, con_plan_vencido, limiter
@@ -22,7 +23,7 @@ from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, S
 from helpers import _require_dueno
 import push
 import proteccion_reservas
-from disponibilidad import ahora_mx, horas_libres, PASO_MIN, DIAS_PANEL
+from disponibilidad import ahora_mx, horas_libres, PASO_MIN, DIAS_PANEL, DIAS_CLIENTE, ANTELACION_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
                           paquete_con_cotizacion, ya_empezo, registrar_movimiento)
@@ -32,6 +33,48 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/panel", dependencies=[Depends(_require_dueno)])
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+class RevisionPublicacion(BaseModel):
+    precios: Literal[True]
+    equipo: Literal[True]
+    horarios: Literal[True]
+    contacto: Literal[True]
+
+
+@router.put("/publicar")
+def publicar(datos: RevisionPublicacion, user: TokenData = Depends(get_current_user)):
+    conexion = conectar_bd()
+    cursor = None
+    try:
+        cursor = conexion.cursor(dictionary=True)
+        conexion.start_transaction()
+        cursor.execute("SELECT publicado, whatsapp FROM negocios WHERE id=%s FOR UPDATE", (user.id_negocio,))
+        negocio = cursor.fetchone()
+        if not negocio["publicado"]:
+            if not negocio["whatsapp"]:
+                raise HTTPException(409, "Configura el WhatsApp en Apariencia antes de publicar.")
+            cursor.execute("""
+                SELECT p.id, EXISTS(SELECT 1 FROM horarios h WHERE h.prestador_id=p.id) AS horario,
+                       EXISTS(SELECT 1 FROM prestador_servicios ps
+                              JOIN servicios s ON s.id=ps.servicio_id AND s.activo=1
+                              LEFT JOIN servicios raiz ON raiz.id=s.padre_id
+                              WHERE ps.prestador_id=p.id AND ps.negocio_id=p.negocio_id
+                              AND (s.padre_id IS NULL OR raiz.activo=1)) AS servicio
+                FROM prestadores p WHERE p.negocio_id=%s AND p.activo=1
+            """, (user.id_negocio,))
+            equipo = cursor.fetchall()
+            if not equipo or not all(p["horario"] and p["servicio"] for p in equipo):
+                raise HTTPException(409, "Asigna al menos un servicio activo y un horario a cada profesional activo.")
+            cursor.execute("UPDATE negocios SET publicado=1, publicado_el=%s WHERE id=%s",
+                           (ahora_mx().date(), user.id_negocio))
+        conexion.commit()
+        return {"publicado": True}
+    except Exception:
+        revertir_transaccion(conexion, "publicar")
+        raise
+    finally:
+        cerrar_recursos(cursor, conexion)
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -320,6 +363,7 @@ ANTELACION_PANEL = 1 - PASO_MIN
 
 @router.get("/horas_libres")
 def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id: int | None = None,
+                       ensayo: bool = False,
                        cotizacion: str | None = None, user: TokenData = Depends(get_current_user)):
     """Con cita_id (al reprogramar), esa cita no cuenta como ocupada."""
     _require_dueno(user)
@@ -356,7 +400,8 @@ def horas_libres_panel(prestador_id: int, servicio_id: int, fecha: date, cita_id
             paquete = detalle_paquete(cursor, user.id_negocio, prestador_id, servicio_id)
             duracion = paquete["duracion_min"]
         return {"horas": horas_libres(cursor, prestador_id, fecha, duracion, excluir_cita_id=cita_id,
-                                      antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL)}
+                                      antelacion_min=ANTELACION_MIN if ensayo else ANTELACION_PANEL,
+                                      max_dias=DIAS_CLIENTE if ensayo else DIAS_PANEL)}
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -1324,7 +1369,7 @@ def subir_imagen(tipo: Literal["logo", "portada"], archivo: UploadFile = File(..
         cursor.execute("REPLACE INTO imagenes (negocio_id, tipo, mime, datos) VALUES (%s, %s, %s, %s)",
                        (user.id_negocio, tipo, mime, datos))
         cursor.execute("SELECT slug FROM negocios WHERE id = %s", (user.id_negocio,))
-        url = f"/publico/{cursor.fetchone()['slug']}/imagen/{tipo}?v={secrets.token_hex(4)}"
+        url = f"/publico/{cursor.fetchone()['slug']}/imagen/{tipo}?v={secrets.token_hex(16)}"
         cursor.execute(f"UPDATE negocios SET {tipo}_url = %s WHERE id = %s", (url, user.id_negocio))
         conexion.commit()
         return {"mensaje": "Imagen guardada", "url": url}

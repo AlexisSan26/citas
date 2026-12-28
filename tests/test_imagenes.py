@@ -251,3 +251,17 @@ def test_b08_logo_portada_e_iconos_sin_imagemath(client, negocio, dueno, monkeyp
         assert icono.status_code == 200
         with Image.open(io.BytesIO(icono.content)) as imagen:
             assert imagen.format == "PNG" and imagen.size == (lado, lado)
+
+
+def test_a03_imagen_de_borrador_solo_con_su_url_de_vista_previa(client, dueno, negocio, sql):
+    sql("UPDATE negocios SET publicado=0 WHERE id=%s", (negocio["id"],))
+    for tipo in ("logo", "portada"):
+        def subir():
+            return client.put("/panel/imagen/" + tipo, headers=dueno["headers"],
+                              files={"archivo": ("imagen.png", PNG)}).json()["url"]
+        url = subir()
+        assert client.get(url).headers["cache-control"] == "private, no-store"
+        assert client.get(url.split("?")[0]).status_code == 404
+        assert client.get(subir()).status_code == 200
+        assert client.get(url).status_code == 404
+    assert client.get("/publico/" + negocio["slug"]).status_code == 404

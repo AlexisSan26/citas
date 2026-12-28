@@ -302,7 +302,7 @@ def register_yo_route(app):
         try:
             cursor = conexion.cursor(dictionary=True)
             cursor.execute("""
-                SELECT u.email, n.nombre AS nombre_negocio, n.slug, n.logo_url
+                SELECT u.email, n.nombre AS nombre_negocio, n.slug, n.logo_url, n.publicado
                 FROM usuarios u
                 LEFT JOIN negocios n ON n.id = u.negocio_id
                 WHERE u.id = %s
@@ -316,6 +316,7 @@ def register_yo_route(app):
                 "rol": user.rol,
                 "plan_vencido": user.plan_vencido,
                 "max_dias_adelante": DIAS_PANEL,
+                "publicado": bool(fila and fila["publicado"]),
             }
         finally:
             cerrar_recursos(cursor, conexion)

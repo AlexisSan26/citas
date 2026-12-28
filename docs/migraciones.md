@@ -25,3 +25,4 @@ Listado generado con `python -m db.inventario`. Primero consulta la [secuencia p
 - [021_recuperacion.sql](../db/migraciones/021_recuperacion.sql)
 - [022_factor_admin.sql](../db/migraciones/022_factor_admin.sql)
 - [023_limites.sql](../db/migraciones/023_limites.sql)
+- [024_publicacion.sql](../db/migraciones/024_publicacion.sql)
