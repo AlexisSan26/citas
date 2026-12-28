@@ -266,6 +266,7 @@ function abrirVence(id) {
     document.querySelector("#modal-vence .vence-nombre").textContent = _actual.nombre;
     $("vence-fecha").value = _actual.vence_el || "";
     $("cobro-nivel").value = _actual.nivel || "barberia";
+    $("cobro-fundador").checked = false;
     $("cobro-meses").value = "1";
     $("cobro-ref").value = $("cobro-importe").value = $("cobro-msg").textContent = "";
     abrirModal("modal-vence");
@@ -289,7 +290,7 @@ async function registrarCobro(boton) {
     const negocio = _actual;
     const ruta = `/admin/negocios/${negocio.id}`;
     const msg = $("cobro-msg");
-    const datos = { nivel: $("cobro-nivel").value, meses: Number($("cobro-meses").value) };
+    const datos = { fundador: $("cobro-fundador").checked, nivel: $("cobro-nivel").value, meses: Number($("cobro-meses").value) };
     const referencia = $("cobro-ref").value.trim();
     const importe = Number($("cobro-importe").value);
     boton.disabled = true;
@@ -301,10 +302,11 @@ async function registrarCobro(boton) {
             msg.textContent = `Comprueba la referencia y el total de $${periodo.importe} MXN para ${datos.meses} mes(es).`;
             return;
         }
-        if (!confirm(`¿Verificaste el pago externo de ${negocio.nombre}?\n${referencia} · $${importe} MXN · ${datos.nivel}\nDel ${periodo.desde} al ${periodo.hasta}`)) return;
+        if (!confirm(`¿Verificaste el pago externo de ${negocio.nombre}?\n${referencia} · $${importe} MXN · ${datos.nivel}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}`)) return;
         const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, confirmado: true });
         if (_actual === negocio) {
             msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}.`;
+            $("cobro-fundador").checked = false;
             $("vence-fecha").value = r.hasta;
             $("cobro-ref").value = $("cobro-importe").value = "";
             cargarRecibos(negocio.id);

@@ -53,3 +53,59 @@ def test_a05_cobro_conciliado_y_referencia_unica(client, superadmin, negocio, sq
     assert recibos[0]["operador_id"] and recibos[0]["recibo"]
     assert sql("SELECT vence_el FROM negocios WHERE id=%s", (id_n,), uno=True)["vence_el"] == sumar_meses(futuro, 3)
     assert client.get(ruta, headers=dueno["headers"]).status_code == 403
+
+
+def test_a04_ultimo_lugar_compartido_y_cambios(client, superadmin, negocio, sql, dueno):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    n = negocio["id"]
+    base = f"/admin/negocios/{n}"
+    def pagar(nivel):
+        datos = _cobro(client, superadmin, n, "cambio-" + nivel, nivel)
+        assert client.post(base + "/cobros", headers=superadmin, json=datos).status_code == 200
+        return datos
+
+    pago = pagar("equipo")
+    barrera = Barrier(2)
+    def crear(ruta, h):
+        barrera.wait()
+        return client.post(ruta + "/prestadores", headers=h, json={"nombre": "Prueba"}).status_code
+    with ThreadPoolExecutor(2) as pool:
+        uno = pool.submit(crear, base, superadmin)
+        dos = pool.submit(crear, "/panel", dueno["headers"])
+        assert sorted([uno.result(), dos.result()]) == [200, 409]
+    assert client.post(base + "/cotizar-cobro", headers=superadmin, json=dict(nivel="solo", meses=1)).status_code == 409
+    sql("UPDATE prestadores SET activo=0 WHERE negocio_id=%s AND id<>%s", (n, negocio["luis"]))
+    baja = pagar("solo")
+    assert baja["aplica_el"] == baja["desde"] > pago["hasta"]
+    for ruta, h in [(base, superadmin), ("/panel", dueno["headers"])]:
+        assert client.put(ruta + "/prestadores/" + str(negocio["mario"]), headers=h,
+                          json={"nombre": "Mario", "activo": True}).status_code == 409
+    assert pagar("barberia")["aplica_el"] == ahora_mx().date().isoformat()
+    assert client.post(base + "/prestadores", headers=superadmin, json={"nombre": "Otro"}).status_code == 200
+
+
+def test_a04_fundador_no_se_recicla(client, superadmin, crear_negocio, sql):
+    ids = [crear_negocio()["id"] for _ in range(11)]
+    hoy = ahora_mx().date()
+    def pagar(n, referencia, nivel="solo", **opciones):
+        datos = _cobro(client, superadmin, n, referencia, nivel, **opciones)
+        r = client.post(f"/admin/negocios/{n}/cobros", headers=superadmin, json=datos)
+        assert r.status_code == 200, r.text
+        return datos["importe"]
+    try:
+        for i, n in enumerate(ids):
+            sql("UPDATE prestadores SET activo=0 WHERE negocio_id=%s", (n,))
+            if i < 10:
+                assert pagar(n, f"fundador-{i}", fundador=True) == 149
+        assert pagar(ids[0], "anualidades", meses=12) == 11*149 + 179
+        for i, dias in [(1, 15), (2, 16)]:
+            sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy - timedelta(days=dias), ids[i]))
+            assert pagar(ids[i], f"tarde-{dias}") == (149 if dias == 15 else 179)
+        assert pagar(ids[3], "subir", "equipo") == 249
+        assert pagar(ids[3], "volver") == 179
+        assert client.post(f"/admin/negocios/{ids[-1]}/cotizar-cobro", headers=superadmin,
+                           json=dict(nivel="solo", meses=1, fundador=True)).status_code == 409
+    finally:
+        for n in ids:
+            sql("DELETE FROM fundadores WHERE negocio_id=%s", (n,))

@@ -165,6 +165,8 @@ def dar_cortesia(id_negocio: int, datos: NegocioVence, user: TokenData = Depends
             raise HTTPException(409, "La cortesía no puede recortar el periodo vigente ni terminar en el pasado.")
         if negocio["plan"] == "pagado" and negocio["vence_el"] >= hoy:
             raise HTTPException(409, "Ya hay un periodo pagado vigente.")
+        if negocio["fundador_desde"] and not planes.fin_descuento(negocio, hoy):
+            cursor.execute("UPDATE fundadores SET perdido=1 WHERE negocio_id=%s", (id_negocio,))
         cursor.execute("UPDATE negocios SET vence_el=%s, plan='cortesia' WHERE id=%s",
                        (datos.vence_el, id_negocio))
         conexion.commit()
@@ -213,7 +215,7 @@ def recibos(id_negocio: int, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
     with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
         cursor.execute("""
-            SELECT id AS recibo, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id
+            SELECT id AS recibo, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id, aplica_el
             FROM cobros WHERE negocio_id=%s ORDER BY id DESC LIMIT 20
         """, (id_negocio,))
         return cursor.fetchall()

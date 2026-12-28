@@ -23,6 +23,7 @@ from models import (CorreccionTelefono, TokenData, EstadoCita, PrestadorDatos, S
 from helpers import _require_dueno
 import push
 import proteccion_reservas
+from suscripciones import verificar_alta
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN, DIAS_PANEL, DIAS_CLIENTE, ANTELACION_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
@@ -927,7 +928,9 @@ def crear_prestador(datos: PrestadorDatos, user: TokenData = Depends(get_current
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
-        conexion.start_transaction()
+        conexion.start_transaction(isolation_level="READ COMMITTED")
+        if datos.activo:
+            verificar_alta(cursor, user.id_negocio, ahora_mx().date())
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
         cursor.execute("INSERT INTO prestadores (negocio_id, nombre, activo) VALUES (%s, %s, %s)",
                        (user.id_negocio, datos.nombre.strip(), datos.activo))
@@ -963,6 +966,8 @@ def actualizar_prestador(prestador_id: int, datos: PrestadorDatos, user: TokenDa
         cursor = conexion.cursor(dictionary=True)
         # El bloqueo valida el negocio antes de leer las citas confirmadas durante la espera.
         conexion.start_transaction(isolation_level="READ COMMITTED")
+        if datos.activo:
+            verificar_alta(cursor, user.id_negocio, ahora_mx().date(), prestador_id)
         _bloquear_prestador(cursor, user.id_negocio, prestador_id)
         ids = _validar_servicios(cursor, user.id_negocio, datos.servicio_ids)
         _avisar_retiro(cursor, user, datos, prestador=prestador_id)

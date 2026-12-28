@@ -46,7 +46,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 6 | B07 | Corregido | Etiquetas, una actualización por error de login, estado del administrador y jerarquía de títulos en navegador.py. Pendiente escucha con lector real. |
 | 7 | A03 | Corregido | 024. Revisión explícita, ensayo opcional sin escritura y publicación en test_bloque7.py y navegador_api.py. |
 | 7 | A05 | Corregido | 025. Cobros por meses, importes y fechas validados, referencia única y recibos internos en test_bloque7.py y test_admin.py. |
-| 7 | A04 | Pendiente | — |
+| 7 | A04 | Corregido | 026. Alta simultánea, reactivación, cambios de nivel y permanencia de lugares de fundador en test_bloque7.py. |
 | 7 | M16 | Pendiente | — |
 | 7 | M17 | Pendiente | — |
 | 7 | B01 | Pendiente | — |
