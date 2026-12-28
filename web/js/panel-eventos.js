@@ -28,6 +28,7 @@ document.addEventListener("click", event => {
         case "dia-anterior": moverDiaAgenda(-1); break;
         case "dia-siguiente": moverDiaAgenda(1); break;
         case "descargar-agenda": descargarAgendaDia(); break;
+        case "agenda-horas-reintentar": cargarHorasLibresAgenda(); break;
         case "agenda-reintentar": actualizarAgenda(); break;
         case "hoy-agenda": hoyAgenda(); break;
         case "agenda-mes-anterior": moverMesAgenda(-1); break;

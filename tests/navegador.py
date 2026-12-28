@@ -100,6 +100,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             assert carga == {"prestador_id": 4, "servicio_id": 2, "extras_ids": [8]}
             datos = {"cotizacion_token": COTIZACION, "precio": 145, "duracion_min": 45, "extras": [EXTRA]}
         elif ruta.endswith("/horas_libres"):
+            if estado.get("fallo_horas"):
+                return route.fulfill(status=503, json={"detail": "Temporal"}, headers=headers)
             if ruta.startswith("/publico/"):
                 assert parse_qs(u.query)["cotizacion"] == [COTIZACION]
             datos = {"horas": ["10:30", "11:30"], "ocupadas": ["10:00"], "duracion_min": 45}
@@ -247,6 +249,17 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#agenda-horas-libres button").first).to_be_visible()
     assert page.evaluate("(ancho) => document.documentElement.scrollWidth <= ancho", viewport["width"])
     aviso = page.locator("#agenda-desactualizada")
+    estado["fallo_horas"] = True
+    page.evaluate("actualizarAgenda()")
+    reintentar = page.locator("#agenda-horas-reintentar")
+    expect(reintentar).to_be_visible()
+    expect(page.locator("#agenda-horas-libres button")).to_have_count(0)
+    expect(page.locator("#agenda-horas-estado")).to_contain_text("09:00")
+    expect(aviso).to_be_hidden()
+    estado["fallo_horas"] = False
+    reintentar.click()
+    expect(page.locator("#agenda-horas-libres button")).to_have_count(2)
+    expect(reintentar).to_be_hidden()
     estado["fallo_agenda"] = True
     page.evaluate("actualizarAgenda()")
     expect(aviso).to_be_hidden()

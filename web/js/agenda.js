@@ -21,6 +21,7 @@ async function abrirAgenda() {
     if (!campo.value) campo.value = hoyMX();
     const sesion = sesionCachePanel;
     if (sesion.planVencido) document.getElementById("agenda-prestador").value = "";
+    limpiarHorasAgenda();
     cargarAgenda({ actualizarHoras: false });
     if (sesion.planVencido) return;
     const rutas = ["/panel/prestadores", "/panel/servicios"];
@@ -391,6 +392,7 @@ async function actualizarAgenda() {
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = _agendaReq;
     const refresco = ++_refrescoAgenda;
+    if (!sesionCachePanel.planVencido) cargarHorasLibresAgenda({ silencioso: true });
     const sesion = sesionCachePanel;
     const vigente = () => peticion === _agendaReq && refresco === _refrescoAgenda && cachePanelVigente(sesion);
     try {
@@ -405,12 +407,9 @@ async function actualizarAgenda() {
             lista.innerHTML = contenido;
         }
         registrarLecturaAgenda();
-        if (!sesion.planVencido) cargarHorasLibresAgenda({ silencioso: true });
     } catch (e) {
         if (!vigente() || !_ultimaLectura || ++_fallosAgenda < 2) return;
-        document.getElementById("agenda-ultima-hora").textContent = _ultimaLectura.toLocaleTimeString("en-GB", {
-            timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,
-        });
+        document.getElementById("agenda-ultima-hora").textContent = horaLecturaAgenda(_ultimaLectura);
         document.getElementById("agenda-desactualizada").hidden = false;
     }
 }

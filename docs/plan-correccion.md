@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 parte de 689e413 y queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 parte de 4f0fbb0 y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 5 | M11 | Corregido | Pruebas de registro fallido, aislamiento del dispositivo, aceptación y caducidad. Entrega física pendiente. |
 | 5 | M12 | Riesgo aceptado | Se conserva el detalle en pantalla bloqueada. Anuncio y metadatos solo para barberías, con prueba en test_bloque5.py. |
 | 5 | M07 | Corregido | Plazo de lectura, 401, 402, 429, 5xx y Retry-After. Pruebas de red y arranque en test_errores_acceso.mjs y navegador_api.py. |
-| 6 | M04 | Pendiente | — |
+| 6 | M04 | Corregido | Horarios con hora de consulta y reintento independiente. Fallo y recuperación en navegador.py. |
 | 6 | M05 | Pendiente | — |
 | 6 | M10 | Pendiente | — |
 | 6 | M27 | Pendiente | — |
