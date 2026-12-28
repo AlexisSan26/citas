@@ -112,6 +112,7 @@ class ConsultaIntento(BaseModel):
 
 
 class ReservaPublica(CitaNueva):
+    turnstile: str | None = Field(default=None, max_length=2048)
     intento_id: IdIntento | None = None  # clientes anteriores sin recuperación
 
 

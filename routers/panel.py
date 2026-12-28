@@ -10,7 +10,7 @@ import hashlib
 from urllib.parse import quote
 from datetime import date, timedelta
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Response, Depends, HTTPException, Query, UploadFile, File
 from PIL import Image, ImageOps, UnidentifiedImageError
 from mysql.connector import IntegrityError
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
@@ -20,6 +20,7 @@ from models import (TokenData, EstadoCita, PrestadorDatos, ServicioDatos, Servic
                     Reprogramacion, SuscripcionPush, EndpointPush, TelefonoBloqueado)
 from helpers import _require_dueno
 import push
+import proteccion_reservas
 from disponibilidad import ahora_mx, horas_libres, PASO_MIN
 from reglas_citas import (NO_DISPONIBLE, resumen_cotizacion, detalle_paquete, duracion_cita,
                           validar_prestador_historico, hhmm, intervalo_cita,
@@ -208,7 +209,7 @@ def _citas_pendientes(cursor, id_negocio: int, prestador_id: int) -> list[dict]:
 # ─── Agenda ───────────────────────────────────────────────────────────────────
 @router.get("/agenda")
 @con_plan_vencido
-def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
+def agenda(response: Response, fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
            prestador_id: int | None = None, user: TokenData = Depends(get_current_user)):
     """Citas de `fecha` (hoy si no viene) y los `dias` siguientes, de todos los estados."""
     _require_dueno(user)
@@ -217,6 +218,9 @@ def agenda(fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
     cursor = None
     try:
         cursor = conexion.cursor(dictionary=True)
+        pico = proteccion_reservas.alerta(cursor, user.id_negocio)
+        if pico:
+            response.headers["X-Volumen-Reservas"] = str(pico)
         sql = SQL_CITAS + " AND c.fecha >= %s AND c.fecha < %s"
         params = [user.id_negocio, desde, desde + timedelta(days=dias)]
         if prestador_id:

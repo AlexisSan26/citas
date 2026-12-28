@@ -11,7 +11,7 @@ export function protegerRespuestaHtml(respuesta) {
     protegida.headers.set("X-Frame-Options", "SAMEORIGIN");
     protegida.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     protegida.headers.set("Content-Security-Policy", "base-uri 'none'; object-src 'none'; frame-ancestors 'self'");
-    protegida.headers.set("Content-Security-Policy-Report-Only", "default-src 'self'; script-src 'self' https://accounts.google.com; connect-src 'self' https://agenda-ya-api-epsh.onrender.com https://accounts.google.com; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://accounts.google.com; style-src-attr 'unsafe-inline'; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https://agenda-ya-api-epsh.onrender.com blob: data:; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'none'; report-to csp");
+    protegida.headers.set("Content-Security-Policy-Report-Only", "default-src 'self'; script-src 'self' https://accounts.google.com https://challenges.cloudflare.com; connect-src 'self' https://agenda-ya-api-epsh.onrender.com https://accounts.google.com; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://accounts.google.com; style-src-attr 'unsafe-inline'; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https://agenda-ya-api-epsh.onrender.com blob: data:; frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; report-to csp");
     protegida.headers.set("Strict-Transport-Security", "max-age=300");
     return protegida;
 }

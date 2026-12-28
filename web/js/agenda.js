@@ -142,6 +142,13 @@ function proximaCitaPorAvisar(citas, fecha, hoy, horaActual) {
 }
 
 function mostrarAvisoProximaCita(fecha, citas) {
+    const volumen = document.getElementById("agenda-volumen");
+    if (volumen) {
+        volumen.hidden = !citas.picoReservas;
+        volumen.textContent = citas.picoReservas
+            ? `Volumen inusual en las últimas 24 h. Recibiste ${citas.picoReservas} reservas públicas en 10 minutos. Revisa los contactos antes de compartir enlaces. No se canceló ninguna cita.`
+            : "";
+    }
     const aviso = document.getElementById("agenda-aviso-proxima");
     const hora = new Date().toLocaleTimeString("en-GB", {
         timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hour12: false,

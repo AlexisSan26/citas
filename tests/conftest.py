@@ -32,6 +32,7 @@ os.environ.update(
     DB_USER=os.getenv("TEST_DB_USER", "root"),
     DB_PASSWORD=os.getenv("TEST_DB_PASSWORD", ""),
     DB_SSL_CA=os.getenv("TEST_DB_SSL_CA", ""), ENV="development", DB_POOL_SIZE="8",
+    TURNSTILE_SECRET_KEY="", TURNSTILE_SITE_KEY="", TURNSTILE_HOSTNAME="", RESERVAS_UMBRAL="5",
     RESEND_API_KEY="", RESEND_FROM="", RECUPERACION_ORIGEN="", ADMIN_TOTP_KEY="",
     SECRET_KEY="clave-solo-para-tests-no-usar-en-produccion",
     ALLOWED_ORIGINS="", VAPID_PUBLIC_KEY="", VAPID_PRIVATE_KEY="",

@@ -74,6 +74,47 @@ function _avisoIntento(mensaje, reintentar) {
     $("aviso-intento").classList.toggle("oculto", !mensaje);
 }
 
+// Una prueba nueva por envío, nunca se guarda en sessionStorage ni forma parte del intento.
+async function enviarReserva(solicitud) {
+    const clave = _negocio?.turnstile_site_key;
+    if (!clave) return apiPublica(`/publico/${_slug}/agendar`, "POST", solicitud);
+    const zona = $("verificacion");
+    const error = Object.assign(new Error("No pudimos verificar la reserva. Vuelve a intentarlo."), { codigo: "VERIFICACION" });
+    let widget, script, temporizador;
+    try {
+        zona.textContent = "Verificando…";
+        zona.scrollIntoView({block: "center"});
+        const turnstile = await new Promise((resolve, reject) => {
+            const fallo = () => reject(error);
+            function iniciar() {
+                try {
+                    zona.textContent = "";
+                    widget = window.turnstile.render(zona, {
+                        sitekey: clave, action: "reservar", size: "compact", callback: resolve,
+                        "error-callback": fallo, "expired-callback": fallo, "timeout-callback": fallo,
+                    });
+                } catch { fallo(); }
+            }
+            temporizador = setTimeout(fallo, 90000);
+            if (window.turnstile) return iniciar();
+            script = document.createElement("script");
+            script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+            script.onload = iniciar;
+            script.onerror = fallo;
+            document.head.append(script);
+        });
+        return apiPublica(`/publico/${_slug}/agendar`, "POST", { ...solicitud, turnstile });
+    } finally {
+        clearTimeout(temporizador);
+        if (script) {
+            script.onload = script.onerror = null;
+            if (!window.turnstile) script.remove();
+        }
+        if (widget != null) window.turnstile.remove(widget);
+        zona.textContent = "";
+    }
+}
+
 async function recuperarReserva(intento) {
     const vencido = () => !Number.isFinite(intento.vence) || Date.now() >= intento.vence;
     const sinDatos = () => Object.assign(new Error("Consulta tu reserva con el negocio."), { status: 410 });
@@ -84,7 +125,7 @@ async function recuperarReserva(intento) {
         if (e.status !== 404) throw e;
         // Las pestañas de la versión anterior solo guardaron el identificador.
         if (vencido() || !intento.id || intento.solicitud?.intento_id !== intento.id) throw sinDatos();
-        return apiPublica(`/publico/${_slug}/agendar`, "POST", intento.solicitud);
+        return enviarReserva(intento.solicitud);
     }
 }
 
@@ -106,9 +147,9 @@ async function _tramitarReserva(intento, nuevo = false) {
         if (nuevo) {
             _guardarIntento(intento);
             try {
-                cita = await apiPublica(`/publico/${_slug}/agendar`, "POST", intento.solicitud);
+                cita = await enviarReserva(intento.solicitud);
             } catch (e) {
-                if (!_resultadoIncierto(e)) throw e;
+                if (e.codigo === "VERIFICACION" || !_resultadoIncierto(e)) throw e;
             }
         }
         // Una consulta como máximo por acción, incluso si se pierde el reenvío.
@@ -117,6 +158,11 @@ async function _tramitarReserva(intento, nuevo = false) {
         mostrarListo(cita);
         _guardarIntento(null);
     } catch (e) {
+        if (e.codigo === "VERIFICACION") {
+            error.textContent = "No pudimos verificar la reserva. Reintenta la verificación.";
+            _avisoIntento(error.textContent, true);
+            return;
+        }
         if (_resultadoIncierto(e) || e.status === 429) {
             error.textContent = e.status === 429 ? e.message : _avisoPendiente;
             _avisoIntento(error.textContent, true);

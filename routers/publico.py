@@ -10,6 +10,7 @@ Anti-citas dobles (dos capas):
 2. UNIQUE(prestador_id, fecha, hora_activa) en la tabla citas como respaldo.
 """
 import io
+import proteccion_reservas
 import os
 import hashlib
 import re
@@ -247,6 +248,7 @@ def info_negocio(request: Request, slug: str):
 
         return {
             **info,
+            "turnstile_site_key": proteccion_reservas.clave_publica(),
             "slug": slug,
             "servicios": servicios,
             "prestadores": [{**p, "servicio_ids": sorted(hace.get(p['id'], [])),
@@ -429,6 +431,7 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE, headers={"X-Codigo-Reserva": "HORA_OCUPADA"})
     if datos.cliente_telefono in _telefonos_bloqueados():
         raise HTTPException(status_code=403, detail=TELEFONO_BLOQUEADO, headers={"X-Codigo-Reserva": "CONTACTAR_NEGOCIO"})
+    proteccion_reservas.verificar(datos.turnstile)
     conexion = conectar_bd()
     cursor = None
     bloqueo_cliente = None
@@ -441,7 +444,7 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
         negocio = _negocio_activo(cursor, slug)
         if datos.intento_id:
             intento = _huella(datos.intento_id)
-            solicitud = _huella(datos.model_dump_json(exclude={"intento_id"}))
+            solicitud = _huella(datos.model_dump_json(exclude={"intento_id", "turnstile"}))
             previa = _resultado_intento(cursor, negocio["id"], intento, solicitud)
             if previa:
                 return previa
@@ -477,6 +480,7 @@ def agendar(request: Request, slug: str, datos: ReservaPublica, background_tasks
               datos.cliente_telefono, datos.fecha, inicio, fin, token, paquete["precio_total"],
               paquete["servicio_nombre"], paquete["prestador_nombre"]))
         id_cita = cursor.lastrowid
+        proteccion_reservas.registrar(cursor, negocio["id"], id_cita)
         if datos.intento_id:
             cursor.execute("""
                 INSERT INTO intentos_reserva (negocio_id, intento, solicitud, token_huella, cita_id, vence_utc)

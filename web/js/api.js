@@ -59,5 +59,8 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
             : datos.detail;
         throw fallo(detalle || "Algo salió mal");
     }
+    if (ruta.startsWith("/panel/agenda?") && Array.isArray(datos)) {
+        datos.picoReservas = Number(res.headers?.get("X-Volumen-Reservas")) || 0;
+    }
     return datos;
 }

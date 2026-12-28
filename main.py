@@ -191,7 +191,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
-    expose_headers=["X-Request-ID", "X-Codigo-Reserva", "Retry-After"],
+    expose_headers=["X-Volumen-Reservas", "X-Request-ID", "X-Codigo-Reserva", "Retry-After"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 

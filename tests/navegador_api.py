@@ -292,3 +292,37 @@ def test_a10_configurar_y_entrar_con_respaldo(pagina, crear_usuario, sql, monkey
     assert pagina.evaluate("!localStorage.citas_admin_token && !sessionStorage.citas_admin_token")
     pagina.reload()
     expect(campo("#pantalla-login")).to_be_visible()
+
+
+def test_a14_prueba_efimera(pagina, negocio, fecha_futura, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", "publica")
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "privada")
+    def verificar(url, **kwargs):
+        assert kwargs["data"]["response"] == "efimera"
+        return SimpleNamespace(status_code=200, json=lambda: dict(success=True, hostname="citas.sancodex.com", action="reservar"))
+    monkeypatch.setattr("proteccion_reservas.requests.post", verificar)
+    pagina.route("https://challenges.cloudflare.com/**", lambda route: route.fulfill(
+        content_type="application/javascript", body="""window.turnstile = {
+            render(zona, config) {
+                if (config.sitekey !== "publica" || config.action !== "reservar") throw Error();
+                const boton = document.createElement("button");
+                boton.textContent = "Verificar";
+                boton.onclick = () => config.callback("efimera");
+                zona.append(boton);
+                return "prueba";
+            }, remove() {}
+        };"""))
+    pagina.goto(SITIO + "/cita.html?n=" + negocio["slug"])
+    campo = pagina.locator
+    campo(f'[data-accion="elegir-servicio"][data-id="{negocio["corte"]}"]').click()
+    campo("#lista-prestadores button").first.click()
+    campo(f'#tira-dias [data-fecha="{fecha_futura}"]').click()
+    campo('#lista-horas [data-hora="11:00"]').click()
+    campo("#cli-nombre").fill("Ana")
+    campo("#cli-telefono").fill("2281112233")
+    campo("#btn-confirmar").click()
+    campo("#verificacion button").click()
+    expect(campo("#listo-resumen")).to_contain_text("Ana")
+    assert pagina.evaluate("!JSON.stringify(sessionStorage).includes('efimera')")
