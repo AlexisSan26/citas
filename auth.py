@@ -3,6 +3,7 @@ import os
 import secrets
 import time
 import factor_admin
+import suscripciones
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -127,7 +128,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
             if vencido and not (u['rol'] == 'dueno' and getattr(endpoint, "con_plan_vencido", False)):
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                    detail="Terminó tu periodo. Escríbeme por WhatsApp al +52 1 771 888 9377 para continuar."
+                    detail="Terminó tu periodo. Escríbeme por WhatsApp al +52 771 888 9377 para continuar."
                 )
 
         # El rol viene de la base de datos, no del token
@@ -315,6 +316,8 @@ def register_yo_route(app):
                 "logo_url": fila["logo_url"] if fila else None,
                 "rol": user.rol,
                 "plan_vencido": user.plan_vencido,
+                "suscripcion": suscripciones.ficha(cursor, user.id_negocio, datetime.now(TZ_MX).date())
+                if user.rol == "dueno" and user.id_negocio else None,
                 "max_dias_adelante": DIAS_PANEL,
                 "publicado": bool(fila and fila["publicado"]),
             }

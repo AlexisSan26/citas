@@ -250,7 +250,31 @@ async function iniciarSesion(evento) {
     }
 }
 
+function pintarSuscripcion(plan) {
+    for (const id of ["detalle-plan", "aviso-suscripcion"]) {
+        const caja = document.getElementById(id);
+        if (!caja) continue;
+        caja.hidden = !plan || (id === "aviso-suscripcion" && !plan.avisar);
+        caja.textContent = "";
+        if (caja.hidden) continue;
+        const tipo = { prueba: "Prueba", cortesia: "Cortesía", pagado: "Plan" }[plan.plan] || "Plan";
+        const estado = plan.dias < 0 ? "Venció" : plan.dias === 0 ? "Vence hoy" : "Vence";
+        const fecha = plan.vence_el ? estado + " el " + plan.vence_el.split("-").reverse().join("/") + ". " : "";
+        const cambios = plan.cambios.map(c => c.nivel + " desde el " + c.fecha.split("-").reverse().join("/") + ". ").join("");
+        caja.textContent = tipo + " " + plan.nivel + " · Cupo de " + plan.cupo + ". " + fecha + cambios +
+            "Renovar " + plan.renovar + " por $" + plan.mensualidad + " MXN al mes. ";
+        const enlace = document.createElement("a");
+        enlace.href = "https://wa.me/527718889377?text=" + encodeURIComponent("Hola, quiero renovar Agenda Ya.");
+        enlace.target = "_blank";
+        enlace.rel = "noopener noreferrer";
+        enlace.className = "btn btn-dark my-1";
+        enlace.textContent = "Renovar por WhatsApp";
+        caja.append(enlace);
+    }
+}
+
 function pintarFichaPanel(yo) {
+    pintarSuscripcion(yo && sesionCachePanel?.suscripcion);
     document.body.classList.toggle("plan-vencido", !!yo && sesionCachePanel?.planVencido === true);
     document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
     document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";

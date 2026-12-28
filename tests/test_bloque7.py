@@ -109,3 +109,26 @@ def test_a04_fundador_no_se_recicla(client, superadmin, crear_negocio, sql):
     finally:
         for n in ids:
             sql("DELETE FROM fundadores WHERE negocio_id=%s", (n,))
+
+
+def test_m16_quince_fechas_y_avisos(client, monkeypatch, superadmin, sql):
+    from test_admin import _alta, _activacion, _sesion
+    from test_registro import _registrar
+    hoy = ahora_mx().date()
+    google = _registrar(client, monkeypatch, email="periodo@gmail.com", slug="periodo", whatsapp="2281117799")
+    h = {"Authorization": "Bearer " + google.json()["access_token"]}
+    datos = _alta()
+    alta = client.post("/admin/negocios", json=datos, headers=superadmin).json()
+    n = alta["id"]
+    assert sql("SELECT vence_el FROM negocios WHERE id=%s", (n,), uno=True)["vence_el"] is None
+    assert client.post("/auth/activar", json=_activacion(alta["invitacion"])).status_code == 200
+    manual = _sesion(client, datos)
+    for headers in [h, manual]:
+        plan = client.get("/yo", headers=headers).json()["suscripcion"]
+        assert plan["vence_el"] == (hoy + timedelta(days=14)).isoformat()
+        assert (plan["nivel"], plan["cupo"], plan["mensualidad"]) == ("Barbería", 5, 349)
+    for dias in [8, 7, 6, 3, 2, 1, 0, -1]:
+        sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy + timedelta(days=dias), n))
+        yo = client.get("/yo", headers=manual).json()
+        assert yo["suscripcion"]["avisar"] == (dias in [7, 3, 1, 0, -1])
+        assert yo["plan_vencido"] == (dias < 0)

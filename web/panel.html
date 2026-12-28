@@ -22,7 +22,8 @@
     <form class="card shadow-lg login-card" data-panel-submit="login">
         <h3 class="text-center fw-bold mb-1"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Agenda Ya</h3>
         <p class="text-center text-muted mb-4">Entra a tu negocio</p>
-                <div id="google-boton" class="d-flex justify-content-center"></div>
+        <p class="small text-center">Al registrarte tienes 15 días gratis en Barbería, incluido el día de alta. Después elige un plan desde $179 MXN al mes.</p>
+        <div id="google-boton" class="d-flex justify-content-center"></div>
         <div id="google-msg" class="small text-danger text-center mt-2"></div>
         <p class="text-center text-muted small my-3">o con correo y contraseña</p>
         <label for="login-email" class="form-label small">Correo</label>
@@ -85,6 +86,7 @@
         <details class="menu-seccion">
             <summary><i class="bi bi-person-circle" aria-hidden="true"></i>Cuenta<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
             <button class="menu-item" id="btn-tema-panel" type="button" data-panel-click="alternar-tema" aria-label="Cambiar apariencia del panel" title="Cambiar apariencia"><i id="tema-panel-icono" class="bi bi-moon-stars" aria-hidden="true"></i><span id="tema-panel-texto">Oscuro</span></button>
+            <div id="detalle-plan" class="small px-3 my-2" hidden></div>
             <div id="estado-avisos" class="small px-3" role="status"></div>
             <button class="menu-item" id="probar-avisos" data-panel-click="probar-avisos" hidden>Probar en este dispositivo</button>
             <button class="menu-item" id="menu-avisos" data-panel-click="alternar-avisos"><i class="bi bi-bell" aria-hidden="true"></i><span>Activar avisos de citas</span></button>
@@ -108,6 +110,7 @@
 
     <!-- Agenda -->
     <section id="pantalla-agenda" class="pantalla">
+        <div id="aviso-suscripcion" class="alert alert-warning" role="status" hidden></div>
         <div id="aviso-plan-vencido" class="alert alert-warning" role="status">
             Tu plan venció. Puedes consultar y cancelar tus citas. Al renovar podrás volver a agendar.
             <button type="button" class="btn btn-outline-dark my-1" data-panel-click="descargar-agenda">Descargar agenda del día</button>

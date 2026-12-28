@@ -169,3 +169,25 @@ def registrar_cobro(cursor, negocio, datos, operador, hoy):
         cursor.execute("UPDATE fundadores SET perdido=1 WHERE negocio_id=%s", (negocio["id"],))
     cursor.execute("UPDATE negocios SET plan='pagado', vence_el=%s WHERE id=%s", (datos.hasta, negocio["id"]))
     return {"recibo": recibo, "referencia": datos.referencia, **resumen}
+
+
+def ficha(cursor, negocio_id, hoy):
+    cursor.execute("""
+        SELECT n.plan, n.vence_el, f.desde AS fundador_desde, f.perdido
+        FROM negocios n LEFT JOIN fundadores f ON f.negocio_id=n.id WHERE n.id=%s
+    """, (negocio_id,))
+    negocio = cursor.fetchone()
+    nivel, cambios = niveles(cursor, negocio_id, hoy)
+    renovar = cambios[-1]["nivel"] if cambios else nivel
+    vence = negocio["vence_el"]
+    dias = (vence - hoy).days if vence else None
+    inicio = vence + timedelta(days=1) if vence and vence >= hoy else hoy
+    fin = fin_descuento(negocio, hoy)
+    descuento = fin and renovar == "solo" and inicio < fin and meses_disponibles(cursor, negocio_id)
+    return {
+        "plan": negocio["plan"], "nivel": NOMBRES[nivel], "cupo": CUPOS[nivel],
+        "renovar": NOMBRES[renovar], "mensualidad": 149 if descuento else PRECIOS[renovar],
+        "cambios": [{"fecha": c["aplica_el"], "nivel": NOMBRES[c["nivel"]]} for c in cambios],
+        "hoy": hoy, "vence_el": vence, "dias": dias,
+        "avisar": dias in (7, 3, 1) or (dias is not None and dias <= 0),
+    }

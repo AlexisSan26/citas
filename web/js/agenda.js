@@ -432,6 +432,16 @@ function registrarLecturaAgenda() {
 // Conserva las citas visibles y advierte si fallan dos lecturas seguidas.
 async function actualizarAgenda() {
     if (!_sePuedeActualizar()) return;
+    if (sesionCachePanel.suscripcion && sesionCachePanel.suscripcion.hoy !== hoyMX()) {
+        const anterior = sesionCachePanel;
+        try {
+            const yo = await leerCachePanel("/yo", { forzar: true });
+            if (!cachePanelVigente(anterior) || !_sePuedeActualizar()) return;
+            pintarFichaPanel(yo);
+        } catch {
+            if (!cachePanelVigente(anterior)) return;
+        }
+    }
     if (!sesionCachePanel.fechaManual && _fechaAgenda() !== hoyMX()) return hoyAgenda();
     const lista = document.getElementById("agenda-lista");
     const fecha = _fechaAgenda();

@@ -220,11 +220,14 @@ def test_sesion_valida_con_rol_real_y_sin_cache(client, monkeypatch, rol, negoci
     conexion.cursor.return_value.fetchone.side_effect = [
         dict(rol=rol, negocio_id=negocio, token_version=1, negocio_activo=1, vence_el=None),
         dict(email="usuario@example.com", nombre_negocio="Ejemplo", slug="ejemplo", logo_url=None, publicado=1),
+        dict(plan="prueba", vence_el=None, fundador_desde=None, perdido=None),
     ]
+    conexion.cursor.return_value.fetchall.return_value = []
     token = auth._crear_token(negocio, 9, rol, 1)
     respuesta = client.get("/yo", headers={"Authorization": "Bearer " + token})
     assert respuesta.status_code == 200
     assert respuesta.json()["rol"] == rol
+    assert bool(respuesta.json()["suscripcion"]) == (rol == "dueno")
     assert respuesta.headers["cache-control"] == "no-store, private"
 
 

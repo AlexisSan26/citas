@@ -381,3 +381,16 @@ def test_a03_ensayo_y_publicacion(pagina, dueno, negocio, sql, fecha_futura, mon
     expect(pagina.locator("#enlace-url")).to_be_visible()
     pagina.reload()
     expect(pagina.locator("#enlace-url")).to_be_visible()
+
+
+def test_m16_renovar_en_panel(pagina, dueno, negocio, sql):
+    from disponibilidad import ahora_mx
+    hoy = ahora_mx().date()
+    sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy, negocio["id"]))
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    aviso = pagina.locator("#aviso-suscripcion")
+    expect(aviso).to_contain_text(hoy.strftime("%d/%m/%Y"))
+    expect(aviso).to_contain_text("$349 MXN")
+    assert aviso.locator("a").get_attribute("href").startswith("https://wa.me/527718889377?")
+    expect(pagina.locator("#nav-nueva:visible, .agenda-crear:visible").first).to_be_visible()

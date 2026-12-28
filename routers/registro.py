@@ -73,7 +73,7 @@ def registrar(request: Request, datos: Registro):
             cursor.execute(sql, params)
             return cursor.lastrowid
 
-        vence = datetime.now(auth.TZ_MX).date() + timedelta(days=15)
+        vence = datetime.now(auth.TZ_MX).date() + timedelta(days=14)
         negocio = insertar("INSERT INTO negocios (nombre, slug, tipo, whatsapp, vence_el, plan, publicado) "
                            "VALUES (%s, %s, %s, %s, %s, 'prueba', 0)", (n.nombre, n.slug, n.tipo, n.whatsapp, vence))
         usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol, "
