@@ -78,7 +78,8 @@ function _avisoIntento(mensaje, reintentar) {
 async function enviarReserva(solicitud) {
     const clave = _negocio?.turnstile_site_key;
     if (!clave) return apiPublica(`/publico/${_slug}/agendar`, "POST", solicitud);
-    const zona = $("verificacion");
+    const zonaConfirmacion = $("verificacion-confirmar");
+    const zona = zonaConfirmacion && !zonaConfirmacion.closest(".oculto") ? zonaConfirmacion : $("verificacion");
     const error = Object.assign(new Error("No pudimos verificar la reserva. Vuelve a intentarlo."), { codigo: "VERIFICACION" });
     let widget, script, temporizador;
     try {
