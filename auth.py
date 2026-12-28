@@ -162,7 +162,7 @@ def limite_general(request: Request):
     # SlowAPI comprueba por separado las rutas con decorador.
     endpoint = request.scope["endpoint"]
     if limiter.enabled and not _should_exempt(limiter, endpoint):
-        cuotas = limite_sondas if request.scope["route"].path in ("/", "/salud") else limiter
+        cuotas = limite_sondas
         cuotas._check_request_limit(request, endpoint, in_middleware=True)
 
 
