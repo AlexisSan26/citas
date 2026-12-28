@@ -22,6 +22,8 @@ input, select, textarea { font-size: 16px !important; }
     padding: 1rem; overflow-y: auto;
 }
 .login-card { width: 100%; max-width: 400px; padding: 2rem; margin-block: auto; border-radius: 18px; }
+#registro-negocio { padding: min(2rem, 7vw); overflow-wrap: anywhere; }
+#registro-negocio .btn { white-space: normal; }
 .sancodex-credit {
     display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .25rem;
     margin: .5rem 0 0; font-size: .875rem; color: var(--texto-secundario);
@@ -577,7 +579,8 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
 #agenda-lista .chip { flex-shrink: 0; max-width: 40%; text-align: center; }
 .chip-pendiente { background: #fff1d2; color: #76420c; }
 .chip-curso { background: #d9f3e7; color: #135b3f; }
-#modal-cita .modal-caja { max-width: 540px; }
+#modal-cita .modal-caja { max-width: 540px; overflow-wrap: anywhere; }
+#modal-cita .rejilla-horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 767.98px) {
     .agenda-disposicion { grid-template-columns: minmax(0, 1fr); }
     .agenda-lateral { display: contents; }
@@ -724,11 +727,9 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
     display: none;
 }
 #modal-cita #cit-dias .dia-ficha {
-    flex: 0 0 54px;
-    width: 54px;
-    min-width: 54px;
-    height: 64px;
-    min-height: 64px;
+    flex: 0 0 max(54px, 3.375rem);
+    min-width: max(54px, 3.375rem);
+    min-height: max(64px, 4rem);
     box-sizing: border-box;
     padding: .35rem 2px;
     white-space: nowrap;

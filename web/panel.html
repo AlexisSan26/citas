@@ -420,17 +420,19 @@
             <div class="paso-titulo">¿Con quién?</div>
             <input type="hidden" id="cit-prestador">
             <div id="cit-prestadores" class="fichas mb-3"></div>
-            <input type="text" id="cit-nombre" aria-label="Nombre del cliente" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
-            <input type="tel" id="cit-telefono" aria-label="WhatsApp del cliente" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
+            <label for="cit-nombre" class="form-label small">Nombre del cliente</label>
+            <input type="text" id="cit-nombre" aria-describedby="cit-msg" aria-label="Nombre del cliente" class="form-control mb-2" maxlength="80" placeholder="Nombre del cliente">
+            <label for="cit-telefono" class="form-label small">WhatsApp del cliente (opcional)</label>
+            <input type="tel" id="cit-telefono" aria-describedby="cit-msg" aria-label="WhatsApp del cliente" class="form-control mb-2" maxlength="16" placeholder="WhatsApp (opcional)">
         </div>
         <div class="paso-titulo">¿Qué día?</div>
         <div id="cit-dias" class="tira-dias mb-2"></div>
         <label class="form-label small mb-1" for="cit-fecha">Otro día</label>
-        <input type="date" id="cit-fecha" class="form-control mb-3" data-panel-change="elegir-dia-cita">
+        <input type="date" id="cit-fecha" aria-describedby="cit-msg" class="form-control mb-3" data-panel-change="elegir-dia-cita">
         <div class="paso-titulo">¿A qué hora?</div>
         <input type="hidden" id="cit-hora">
         <div id="cit-horas" class="rejilla-horas mb-3"></div>
-        <div id="cit-msg" class="small text-danger mb-2"></div>
+        <div id="cit-msg" role="alert" class="small text-danger mb-2"></div>
         <button id="btn-guardar-cita" class="btn btn-dark w-100 mb-2" data-panel-click="guardar-cita">Guardar</button>
         <button class="btn btn-outline-secondary w-100" data-panel-click="cerrar-cita">Cerrar</button>
     </div>

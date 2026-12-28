@@ -33,7 +33,14 @@ function htmlEstadoError(mensaje, lista) {
 }
 
 // Al abrir una ventana el foco pasa a ella (sin abrir el teclado) y al cerrarla vuelve a donde estaba.
-let _focoAntesModal = null;
+const _ventanasPanel = [];
+
+function aislarVentanaPanel() {
+    const actual = _ventanasPanel.at(-1)?.modal;
+    document.querySelectorAll("body > :not(script, #toast)").forEach(el => {
+        el.inert = !!actual && el !== actual;
+    });
+}
 let _versionModal = 0;
 
 // El resultado pertenece a la sesión. Solo la ventana original puede cerrarse u ofrecer un aviso.
@@ -50,7 +57,10 @@ function capturarContextoModal() {
 function abrirModal(id) {
     ++_versionModal;
     const fondo = document.getElementById(id);
-    _focoAntesModal = document.activeElement;
+    if (!_ventanasPanel.some(v => v.modal === fondo)) {
+        _ventanasPanel.push({ modal: fondo, origen: document.activeElement });
+    }
+    aislarVentanaPanel();
     fondo.classList.add("abierto");
     const caja = fondo.querySelector(".modal-caja");
     if (caja) caja.focus();
@@ -60,16 +70,32 @@ function cerrarModal(id) {
     const modal = document.getElementById(id);
     modal.classList.remove("abierto");
     modal.querySelectorAll('input[type="password"]').forEach(campo => campo.value = "");
-    if (_focoAntesModal && document.contains(_focoAntesModal)) _focoAntesModal.focus();
-    _focoAntesModal = null;
+    const indice = _ventanasPanel.findLastIndex(v => v.modal === modal);
+    if (indice < 0) return;
+    const [{ origen }] = _ventanasPanel.splice(indice, 1);
+    aislarVentanaPanel();
+    if (indice === _ventanasPanel.length && origen?.isConnected) origen.focus();
 }
 
-// Esc cierra la ventana abierta (o el menú). Tocar fuera no la cierra a propósito: se perderían los datos escritos.
 document.addEventListener("keydown", e => {
-    if (e.key !== "Escape") return;
-    const abierta = [...document.querySelectorAll(".modal-fondo")].find(m => m.classList.contains("abierto"));
-    if (abierta) cerrarModal(abierta.id);
-    else cerrarMenu();
+    if (e.defaultPrevented) return;
+    const abierta = _ventanasPanel.at(-1)?.modal;
+    if (e.key === "Escape") {
+        if (abierta) cerrarModal(abierta.id);
+        else cerrarMenu();
+    } else if (e.key === "Tab" && abierta) {
+        const caja = abierta.querySelector(".modal-caja");
+        const controles = [...caja.querySelectorAll("input, select, textarea, button, a[href], [tabindex]")]
+            .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+        const primero = controles[0];
+        const ultimo = controles.at(-1);
+        if (!primero || !caja.contains(document.activeElement) ||
+            (e.shiftKey && [caja, primero].includes(document.activeElement)) ||
+            (!e.shiftKey && document.activeElement === ultimo)) {
+            e.preventDefault();
+            ((e.shiftKey ? ultimo : primero) || caja).focus();
+        }
+    }
 });
 
 // ───────── Logo del negocio (barra, menú e icono de la pestaña) ─────────
@@ -139,6 +165,10 @@ function rolDelToken() {
 }
 
 function mostrarLogin() {
+    if (_ventanasPanel.length) {
+        _ventanasPanel.length = 0;
+        aislarVentanaPanel();
+    }
     document.getElementById("pantalla-error").classList.add("oculto");
     document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";

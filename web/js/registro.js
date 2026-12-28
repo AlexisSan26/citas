@@ -3,19 +3,24 @@ function mostrarRegistro(credential) {
     const login = document.querySelector("#pantalla-login form");
     const f = document.createElement("form");
     f.className = login.className;
+    f.id = "registro-negocio";
     f.innerHTML = `
         <h4 class="fw-bold text-center mb-1">Crea tu negocio</h4>
         <p class="text-center text-muted small">15 días de prueba gratis</p>
-        <input name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
+        <label class="form-label small" for="registro-nombre">Nombre del negocio</label>
+        <input id="registro-nombre" aria-describedby="registro-msg" name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
         <label class="form-label small" for="registro-tipo">Giro del negocio</label>
-        <select id="registro-tipo" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
-        <input name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
-        <input name="repetir_whatsapp" type="tel" autocomplete="off" class="form-control mb-2" placeholder="Repite el WhatsApp" required>
-        <input name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
+        <select id="registro-tipo" aria-describedby="registro-msg" name="tipo" class="form-select mb-2"><option value="barberia">Barbería</option><option value="unas">Uñas</option><option value="otro">Otro</option></select>
+        <label class="form-label small" for="registro-whatsapp">WhatsApp del negocio (10 dígitos)</label>
+        <input id="registro-whatsapp" aria-describedby="registro-msg" name="whatsapp" type="tel" class="form-control mb-2" placeholder="WhatsApp (10 dígitos)" required>
+        <label class="form-label small" for="registro-repetir_whatsapp">Repite el WhatsApp</label>
+        <input id="registro-repetir_whatsapp" aria-describedby="registro-msg" name="repetir_whatsapp" type="tel" autocomplete="off" class="form-control mb-2" placeholder="Repite el WhatsApp" required>
+        <label class="form-label small" for="registro-slug">Dirección de tu página</label>
+        <input id="registro-slug" aria-describedby="registro-msg" name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted text-break mb-2">citas.sancodex.com/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">
-        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required> Acepto las <a href="/privacidad.html" target="_blank" rel="noopener">condiciones y el aviso de privacidad</a></label>
-        <div data-msg class="small text-danger mb-2"></div>
+        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required aria-describedby="registro-msg"> Acepto las <a href="/privacidad.html" target="_blank" rel="noopener">condiciones y el aviso de privacidad</a></label>
+        <div id="registro-msg" data-msg role="alert" class="small text-danger mb-2"></div>
         <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
         <button type="button" class="btn btn-link btn-sm" data-accion="cancelar-registro">Cancelar</button>`;
     f.slug.addEventListener("input", () => { f.querySelector("[data-slug]").textContent = f.slug.value.trim().toLowerCase(); });
@@ -47,4 +52,6 @@ function mostrarRegistro(credential) {
     f.querySelector("[data-accion='cancelar-registro']").addEventListener("click", () => location.reload());
     login.classList.add("d-none");
     login.after(f);
+    f.querySelector("h4").tabIndex = -1;
+    f.querySelector("h4").focus();
 }
