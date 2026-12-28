@@ -378,5 +378,9 @@ def test_panel_recursos_fijos_locales_verificados():
         "coloris-0.25.0/coloris.min.css": "b5e003381340500620df07a09b982abbfe1a848f9ca7efc4f3b3d91f89b9d83d",
         "qrcodejs-1.0.0/qrcode.min.js": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36",
     }.items():
-        assert f'"vendor/{archivo}"' in html
+        if archivo.endswith(".js"):
+            assert f'"vendor/{archivo}"' not in html
+            assert f'"vendor/{archivo}"' in (web / "js/api.js").read_text(encoding="utf8")
+        else:
+            assert f'"vendor/{archivo}"' in html
         assert sha256((web / "vendor" / archivo).read_bytes()).hexdigest() == huella

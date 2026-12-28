@@ -59,3 +59,22 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
     }
     return datos;
 }
+// Dos recursos locales que solo se usan al abrir sus pantallas.
+const bibliotecasPanel = new Map();
+function cargarBibliotecaPanel(nombre) {
+    const ruta = { color: "vendor/coloris-0.25.0/coloris.min.js", qr: "vendor/qrcodejs-1.0.0/qrcode.min.js" }[nombre];
+    if (!bibliotecasPanel.has(nombre)) {
+        bibliotecasPanel.set(nombre, new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = ruta;
+            script.onload = resolve;
+            script.onerror = () => {
+                bibliotecasPanel.delete(nombre);
+                script.remove();
+                reject(new Error("No se pudo cargar la biblioteca."));
+            };
+            document.head.append(script);
+        }));
+    }
+    return bibliotecasPanel.get(nombre);
+}

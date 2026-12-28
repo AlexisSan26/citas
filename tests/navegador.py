@@ -285,10 +285,12 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
 
     # Este JWT de prueba solo activa la interfaz; todas las respuestas de la API son simuladas.
     page.evaluate("(token) => localStorage.setItem('citas_token', token)", JWT_DUENO)
+    bibliotecas = []
+    page.on("request", lambda r: bibliotecas.append(urlsplit(r.url).path) if "/vendor/" in r.url else None)
     page.goto(SITIO + "/panel.html")
     assert page.evaluate("_cuandoCita('2032-02-10', '24:00')").endswith("medianoche del día siguiente")
     assert page.evaluate("""[...document.querySelectorAll('link[integrity]')].every(l => l.sheet !== null)""")
-    assert page.evaluate("typeof Coloris === 'function' && typeof QRCode === 'function'")
+    assert page.evaluate("typeof Coloris === 'undefined' && typeof QRCode === 'undefined'")
     calendario = page.locator("#agenda-calendario")
     plegar = page.locator("#agenda-plegar")
     expect(page.locator("#agenda-lista")).to_contain_text("No hay citas")
@@ -410,6 +412,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     # La navegación usa los mismos cargadores que el menú. Los guardados se disparan con los botones.
     page.evaluate('irA("enlace")')
     expect(page.locator("#enlace-url")).to_have_value(SITIO + "/cita.html?n=salon")
+    expect(page.locator("#descargar-qr")).to_be_enabled()
+    assert page.evaluate("typeof Coloris === 'undefined' && typeof QRCode === 'function'")
     expect(page.locator("#enlace-qr img")).to_have_attribute("alt", "")
     expect(page.locator("#enlace-qr")).to_have_attribute("aria-hidden", "true")
     expect(page.get_by_role("textbox", name="Enlace de tu página de citas")).to_have_value(SITIO + "/cita.html?n=salon")
@@ -462,7 +466,10 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     # El logo actualizado en otro dispositivo debe llegar también a la barra y a la ficha.
     logo = "/publico/salon/imagen/logo?v=nuevo"
     estado["apariencia"]["logo_url"] = logo
+    page.wait_for_function("typeof Coloris === 'function'")
     page.evaluate('irA("enlace"); irA("apariencia")')
+    for nombre in ("coloris", "qrcode"):
+        assert sum(ruta.endswith(f"/{nombre}.min.js") for ruta in bibliotecas) == 1, bibliotecas
     expect(page.locator("#ap-logo-vista")).to_have_attribute("src", f"http://{API}{logo}")
     expect(page.locator("#barra-logo")).to_have_attribute("src", f"http://{API}{logo}")
     assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1')).logo_url") == logo

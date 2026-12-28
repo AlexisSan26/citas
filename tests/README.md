@@ -122,3 +122,16 @@ verifican por separado. Ruff comienza con errores de sintaxis, nombres, flujo e 
 El recorrido M28 de `tests/navegador_api.py` ejecuta axe-core en registro, reserva y panel con Chromium
 a 360 y 1440 px. La base de violaciones permitidas es cero. Complementar con teclado y lector de pantalla
 en teléfono real, recorriendo los campos, los días cerrados y el resumen antes de confirmar.
+
+### B10 · Primera carga y visita repetida
+
+Ejecutar `python tests/medir_panel.py` desde la raíz con Chromium de Playwright. Para comparar otra revisión, usar el mismo script desde la raíz de esa copia. Sirve únicamente `web/` en loopback. La política del servidor bloquea recursos externos. Cada una de las tres muestras abre un contexto móvil limpio de 360 × 800, entra dos veces al panel sin sesión y calcula la mediana por columna. La caché conserva una hora los archivos locales y vuelve a pedir el HTML. Se simulan 80 ms de latencia y 4 Mbps de descarga. Se cuenta el cuerpo gzip del documento y de los JS y CSS locales transferidos. Se excluyen cabeceras, fuentes, imágenes, terceros, API y service worker.
+
+| Chromium 158 local | Solicitudes | Bytes gzip | Carga hasta load |
+| --- | ---: | ---: | ---: |
+| Antes, fría | 34 | 91 555 | 800 ms |
+| Después, fría | 32 | 79 659 | 855 ms |
+| Antes, caliente | 1 | 7 718 | 294 ms |
+| Después, caliente | 1 | 7 692 | 241 ms |
+
+Al aplazar los dos scripts se ahorraron 11 896 bytes en frío. La mediana de tiempo en frío subió 55 ms en esta corrida. Tres muestras en un entorno compartido no demuestran una mejora de velocidad. El primer uso del QR o de Apariencia requiere descargar su biblioteca. El recorrido de navegador verifica que cada una se solicite una sola vez y que el enlace se pueda copiar. Medir con dispositivos y redes reales antes de proponer una compilación.

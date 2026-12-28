@@ -18,7 +18,17 @@ const SERVICIOS_EJEMPLO = [
 ];
 
 // Selector de color propio: se ve igual en celular y en computadora (el de Android es muy limitado).
-if (window.Coloris) {
+async function iniciarSelectorColor() {
+    try {
+        await cargarBibliotecaPanel("color");
+    } catch {
+        // El selector nativo sigue disponible si no se pudo leer la biblioteca.
+        for (const campo of document.querySelectorAll(".ap-color")) {
+            campo.readOnly = false;
+            campo.type = "color";
+        }
+        return;
+    }
     Coloris({
         wrap: false, el: ".ap-color", alpha: false, format: "hex",
         theme: "large", themeMode: "light", focusInput: false,
@@ -62,6 +72,7 @@ async function abrirApariencia() {
     const marco = document.getElementById("ap-marco");
     if (!marco.getAttribute("src")) marco.src = marco.dataset.src;
     if (!_apListo) {
+        iniciarSelectorColor();
         CAMPOS_AP.forEach(id => document.getElementById(id).addEventListener("input", _pintarPreview));
         _apListo = true;
     }

@@ -1,7 +1,7 @@
 // Pantalla "Mi enlace": la dirección de la página de citas del negocio, para copiarla o imprimir su QR.
 let _slugEnlace = null;
 
-function abrirEnlace(yo = fichaPanel()) {
+async function abrirEnlace(yo = fichaPanel()) {
     const campo = document.getElementById("enlace-url");
     const caja = document.getElementById("enlace-qr");
     const compartir = document.getElementById("enlace-wa");
@@ -11,7 +11,9 @@ function abrirEnlace(yo = fichaPanel()) {
     _slugEnlace = borrador ? null : yo?.slug || null;
     const url = _slugEnlace ? urlDeNegocio(_slugEnlace) : "";
     if (campo.value !== url) campo.value = url;
+    const descargar = document.getElementById("descargar-qr");
     if (!url) {
+        descargar.disabled = true;
         caja.ariaHidden = null;
         compartir.removeAttribute("href");
         caja.textContent = "";
@@ -20,10 +22,17 @@ function abrirEnlace(yo = fichaPanel()) {
     }
     compartir.href = `https://wa.me/?text=${encodeURIComponent(`Agenda tu cita en ${yo.nombre_negocio}: ${url}`)}`;
     if (caja.dataset.url === url) return;
+    descargar.disabled = true;
     if (typeof QRCode === "undefined") {
         caja.ariaHidden = null;
-        caja.textContent = "No se pudo generar el QR. Revisa tu internet y recarga.";
-        return;
+        caja.textContent = "Preparando QR…";
+        try {
+            await cargarBibliotecaPanel("qr");
+        } catch {
+            if (campo.value === url) caja.textContent = "No se pudo generar el QR. Vuelve a abrir Mi enlace.";
+            return;
+        }
+        if (campo.value !== url || caja.dataset.url === url) return;
     }
     caja.textContent = "";
     new QRCode(caja, { text: url, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M });
@@ -32,6 +41,7 @@ function abrirEnlace(yo = fichaPanel()) {
     if (imagen) imagen.alt = "";
     caja.ariaHidden = "true";
     caja.dataset.url = url;
+    descargar.disabled = false;
 }
 
 async function copiarEnlace() {
