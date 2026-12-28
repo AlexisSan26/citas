@@ -20,5 +20,5 @@ export async function servirPanel({ request, env }) {
         respuesta = await env.ASSETS.fetch(new Request(new URL(respuesta.headers.get("Location"), url.origin), request));
     }
 
-    return protegerRespuestaHtml(respuesta);
+    return protegerRespuestaHtml(respuesta, true);
 }

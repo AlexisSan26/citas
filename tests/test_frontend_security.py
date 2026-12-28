@@ -324,8 +324,8 @@ def test_pages_functions_aplican_cabeceras_base_solo_a_html():
 
     assert 'import { protegerRespuestaHtml } from "./_security-headers.js";' in publico
     assert 'import { protegerRespuestaHtml } from "../_security-headers.js";' in panel
-    assert publico.count("return protegerRespuestaHtml(respuesta);") == 2
-    assert "return protegerRespuestaHtml(respuesta);" in panel
+    assert publico.count("return protegerRespuestaHtml(respuesta, true);") == 2
+    assert "return protegerRespuestaHtml(respuesta, true);" in panel
     manifiesto = (raiz / "functions" / "[slug]" / "manifest.webmanifest.js").read_text(encoding="utf-8")
     assert "application/manifest+json" in manifiesto and "protegerRespuestaHtml" not in manifiesto
     for linea in (raiz / "web" / "_headers").read_text().splitlines():

@@ -189,3 +189,19 @@ test("A12: navegador, vista social e iconos usan la misma API sintética", async
     assert.equal(vm.runInNewContext(local, { location: new URL("http://localhost:5500") }), "http://127.0.0.1:8000");
     assert.throws(() => vm.runInNewContext(local, { location: new URL("https://10.ejemplo.org") }));
 });
+
+test("B02 · Accesos, reservas y enlaces privados fuera del índice, portada disponible", async () => {
+    for (const pagina of ["panel", "admin", "cita", "cuenta/activar", "cuenta/recuperar"]) {
+        assert.match(readFileSync("web/" + pagina + ".html", "utf8"), /name="robots" content="noindex, nofollow"/);
+    }
+    for (const [fn, url] of [[login, agenda + "/negocio"], [negocio, agenda + "/barberia"],
+        [negocio, citas + "/barberia"], [negocio, citas + "/barberia?t=prueba"],
+        [negocio, agenda + "/admin"], [negocio, agenda + "/panel.html"],
+        [negocio, citas + "/cita"], [cuenta, agenda + "/cuenta/activar"], [inicio, agenda + "/"]]) {
+        const ctx = entorno(url);
+        ctx.next = () => new Response("html", {headers: {"Content-Type": "text/html"}});
+        const r = await fn(ctx);
+        assert.equal(r.status, 200, url);
+        assert.equal(r.headers.get("X-Robots-Tag"), fn === inicio && url === agenda + "/" ? null : "noindex, nofollow, noarchive", url);
+    }
+});

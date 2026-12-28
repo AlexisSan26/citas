@@ -84,7 +84,9 @@ export async function onRequest(context) {
     if (enAgenda && ruta === "cita" && !previa) {
         return Response.redirect(citas + url.pathname + url.search, 302);
     }
-    if (slug.includes(".") || RESERVADOS.includes(slug)) return protegerRespuestaHtml(await context.next());
+    if (slug.includes(".") || RESERVADOS.includes(slug)) {
+        return protegerRespuestaHtml(await context.next(), ["panel", "admin", "cita"].includes(ruta));
+    }
     if (enAgenda && url.searchParams.has("t")) {
         return Response.redirect(citas + url.pathname + url.search, 302);
     }
@@ -104,8 +106,8 @@ export async function onRequest(context) {
         respuesta = await env.ASSETS.fetch(new Request(new URL(respuesta.headers.get("Location"), url.origin), request));
     }
     if (!LECTORES_DE_ENLACES.test(request.headers.get("User-Agent") || "")) {
-        return protegerRespuestaHtml(respuesta);
+        return protegerRespuestaHtml(respuesta, true);
     }
     respuesta = await conVistaPrevia(respuesta, api, slug, url.origin);
-    return protegerRespuestaHtml(respuesta);
+    return protegerRespuestaHtml(respuesta, true);
 }
