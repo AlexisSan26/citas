@@ -19,3 +19,7 @@ Para corregir una cita próxima, abrir Más y Corregir WhatsApp. Confirmar el n�
 En Recordatorios, abrir WhatsApp no marca nada. La marca manual indica lo que reportó el operador, sin acuse del cliente. En Más → Cuenta, comprobar si el dispositivo está sincronizado antes de pulsar Probar en este dispositivo. Una aceptación del proveedor tampoco garantiza que el sistema operativo lo muestre. Comprobar el aviso en la pantalla del teléfono. Si falla el registro, revisar la conexión y pulsar Volver a sincronizar avisos. Los rechazos de prueba registran el negocio y estado, sin claves ni URL privadas.
 
 Los avisos de citas mantienen el transporte actual. No hay cola persistente, reintentos de entrega ni automatización de WhatsApp. Para el bloque 9 quedan el presupuesto y proveedor si se ofrece automatización.
+
+## M12 · Riesgo aceptado
+
+Por decisión del responsable, la notificación de cita conserva día, hora, servicio y extras. Según los ajustes del dispositivo, alguien con acceso a la pantalla bloqueada podría ver el detalle. No se cambia el contenido ni el service worker. El anuncio se limita a barberías. Antes de ofrecerlo a otras actividades revisar la sensibilidad de los servicios y el aviso de privacidad.

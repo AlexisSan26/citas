@@ -81,3 +81,10 @@ def test_m08_confirmacion_comercial_y_correccion_privada(client, negocio, dueno,
     assert client.post(url + "/consultar-intento", json={"intento_id": datos["intento_id"]}).status_code == 410
     fila = client.get("/panel/recordatorios", params={"fecha": fecha_futura}, headers=dueno["headers"]).json()[0]
     assert not fila["recordatorio_enviado"] and fila["whatsapp_url"].startswith("https://wa.me/522281110000?")
+
+
+def test_m12_anuncio_para_barberias():
+    from pathlib import Path
+    anuncio = (Path(__file__).resolve().parents[1] / "web/index.html").read_text(encoding="utf-8").lower()
+    assert "consultorio" not in anuncio and "salones" not in anuncio
+    assert anuncio.count("para barberías") >= 3

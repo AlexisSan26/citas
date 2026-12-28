@@ -34,7 +34,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 5 | A14 | Corregido | Prueba de Siteverify simulado, aislamiento, ventana móvil, intentos y navegador móvil. Activación pendiente de claves. |
 | 5 | M08 | Corregido según decisión | Doble captura, destino visible y corrección probada con aislamiento y revocación. Verificación por código en bloque 9. |
 | 5 | M11 | Corregido | Pruebas de registro fallido, aislamiento del dispositivo, aceptación y caducidad. Entrega física pendiente. |
-| 5 | M12 | Pendiente | — |
+| 5 | M12 | Riesgo aceptado | Se conserva el detalle en pantalla bloqueada. Anuncio y metadatos solo para barberías, con prueba en test_bloque5.py. |
 | 5 | M07 | Pendiente | — |
 | 6 | M04 | Pendiente | — |
 | 6 | M05 | Pendiente | — |
