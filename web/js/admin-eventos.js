@@ -3,6 +3,9 @@ document.addEventListener("click", event => {
     const control = event.target.closest("[data-admin-click]");
     if (!control) return;
     switch (control.dataset.adminClick) {
+        case "anterior": cargarNegocios(paginaActual - 1); break;
+        case "siguiente": cargarNegocios(paginaActual + 1); break;
+        case "limpiar": $("filtros").reset(); cargarNegocios(1); break;
         case "cerrar-sesion": cerrarSesion(); break;
         case "abrir-alta": abrirAlta(); break;
         case "cerrar-alta": cerrarModal("modal-alta"); break;
@@ -28,6 +31,7 @@ document.addEventListener("submit", event => {
     const formulario = event.target.closest("[data-admin-submit]");
     if (!formulario) return;
     switch (formulario.dataset.adminSubmit) {
+        case "filtrar": event.preventDefault(); cargarNegocios(1); break;
         case "login": iniciarSesion(event); break;
         case "guardar-alta": guardarAlta(event); break;
         case "guardar-factor": guardarFactor(event); break;

@@ -111,11 +111,16 @@ def test_a16_minimos_de_arranque_y_cotejamientos(app, monkeypatch, caplog):
 
         cambiar_columna("negocios", "nombre", tipo="varchar(150)", cotejamiento="utf8mb4_0900_ai_ci")
         datos["indices"] = [fila for fila in datos["indices"] if not fila[2]]
-        datos["columnas"] = [fila for fila in datos["columnas"] if fila[1] != "creado_en"]
+        datos["columnas"] = [fila for fila in datos["columnas"] if tuple(fila[:2]) != ("usuarios", "creado_en")]
         assert esquema.verificar_arranque(conexion)["version"] is None
         assert "compatible" in caplog.text
         with pytest.raises(RuntimeError):
             esquema.verificar(conexion)
+        for clave in [("negocios", "creado_en"), ("citas", "creada_en")]:
+            datos = deepcopy(original)
+            datos["columnas"] = [fila for fila in datos["columnas"] if tuple(fila[:2]) != clave]
+            with pytest.raises(RuntimeError, match="incompatible"):
+                esquema.verificar_arranque(conexion)
         for grupo in datos:
             datos = deepcopy(original)
             if grupo == "indices":

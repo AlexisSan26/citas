@@ -49,7 +49,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 7 | A04 | Corregido | 026. Alta simultánea, reactivación, cambios de nivel y permanencia de lugares de fundador en test_bloque7.py. |
 | 7 | M16 | Corregido | Avisos a 7, 3, 1 y 0 días y al vencer, cupo, precio y WhatsApp en test_bloque7.py y navegador_api.py. |
 | 7 | M17 | Corregido | 027. Oferta condicionada a lugares, prueba, demo y primera reserva pública en test_bloque7.py y navegador_api.py. |
-| 7 | B01 | Pendiente | — |
+| 7 | B01 | Corregido | Directorio con 500 negocios, filtros y renovación. Pruebas en test_bloque7.py y navegador_api.py. |
 | 8 | M28 | Pendiente | — |
 | 8 | M15 | Pendiente | — |
 | 8 | M30 | Pendiente | — |
@@ -110,3 +110,7 @@ Para el bloque 9 quedan las claves del widget, revisión de privacidad del prove
 No hay migraciones ni variables nuevas. La API publica el último día permitido en cada canal y valida también las escrituras. Si se actualizan por separado, publicar primero la API y luego la web. Las citas existentes fuera del horizonte público se conservan. El límite aplica a la nueva fecha elegida.
 
 Revisar en teléfono la primera tarjeta, el calendario plegable y el retorno al botón de origen al cerrar una ventana. Con TalkBack o VoiceOver, comprobar que cada error de acceso se oye una vez y que el enlace junto al QR puede copiarse. Chromium comprueba las etiquetas, los roles y las actualizaciones del mensaje, sin reproducir la voz de un lector real.
+
+## Bloque 7 · Alta y suscripciones
+
+Antes de integrar, seguir la [guía de actualización y pruebas](suscripciones.md). La secuencia desde 023 es 024 → 025 → 026 → 027. Comprobar la versión de destino y el respaldo antes de cambiar de esquema. No hay claves nuevas. A02 conserva la consulta y cancelación de citas al vencer.

@@ -407,3 +407,22 @@ def test_m17_precios_y_acciones(pagina):
             boton.click()
         assert clic.value.method == "POST" and not clic.value.post_data
         assert not {"cookie", "referer", "authorization"}.intersection(clic.value.headers)
+
+
+def test_b01_buscar_y_cobrar(pagina, negocio, crear_usuario, sql):
+    admin = crear_usuario(None, "admin")
+    pagina.goto(SITIO + "/admin.html")
+    pagina.evaluate("token => { tokenAdmin = token; return cargarNegocios(); }",
+                    admin["headers"]["Authorization"].split()[1])
+    pagina.locator("#buscar-negocio").fill(negocio["slug"])
+    pagina.get_by_role("button", name="Buscar", exact=True).click()
+    boton = pagina.locator(f'[data-admin-action="abrir-vence"][data-id="{negocio["id"]}"]')
+    boton.click()
+    pagina.locator("#cobro-nivel").select_option("equipo")
+    pagina.locator("#cobro-ref").fill(f"ENSAYO-{negocio['id']}")
+    pagina.locator("#cobro-importe").fill("249")
+    pagina.on("dialog", lambda d: d.accept())
+    pagina.get_by_text("Revisar cobro").click()
+    expect(pagina.locator("#cobro-msg")).to_contain_text("Recibo #")
+    expect(pagina.locator("#lista")).to_contain_text("Equipo 2/3")
+    assert sql("SELECT importe FROM cobros WHERE negocio_id=%s", (negocio["id"],), uno=True)["importe"] == 249

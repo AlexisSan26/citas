@@ -104,9 +104,11 @@ def _comprobar_minimos(datos, base):
     unicas = {(t, c) for t, _, no_unico, _, c, *_ in base["indices"] if not no_unico}
     columnas = {(t, c): resto for t, c, *resto in datos["columnas"]}
     for tabla, nombre, *requerida in base["columnas"]:
-        # La API no lee ni escribe estas marcas de auditoría. Si existen, solo
-        # necesitan permitir INSERT sin especificar un valor, como los campos nuevos.
-        if nombre in {"creado_en", "creada_en", "actualizado_en"}:
+        # El directorio consulta las dos fechas indicadas. El resto de las marcas
+        # de auditoría solo necesitan aceptar inserciones sin un valor explícito.
+        if nombre in {"creado_en", "creada_en", "actualizado_en"} and (tabla, nombre) not in {
+            ("negocios", "creado_en"), ("citas", "creada_en")
+        }:
             continue
         clave = (tabla, nombre)
         actual = columnas.pop(clave, None)

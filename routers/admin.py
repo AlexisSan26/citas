@@ -4,10 +4,12 @@ los activa o desactiva, cambia su vencimiento y gestiona invitaciones.
 También captura los servicios, prestadores y horarios de cada negocio.
 """
 import logging
+from datetime import date
+from typing import Literal
 import secrets
 from hashlib import sha256
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 import factor_admin
 import suscripciones as planes
@@ -49,27 +51,79 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
 
 
 @router.get("/negocios")
-def listar_negocios(user: TokenData = Depends(get_current_user)):
+def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Query(1, ge=1),
+                    buscar: str = Query("", max_length=120), hasta: date | None = None,
+                    estado: Literal["todos", "vencido", "desactivado", "prueba", "pagado",
+                                    "cortesia", "invitacion", "borrador"] = "todos"):
     _require_admin(user)
-    conexion = conectar_bd()
-    cursor = None
-    try:
-        cursor = conexion.cursor(dictionary=True)
+    hoy = ahora_mx().date()
+    filtros, args = [], []
+    if buscar.strip():
+        filtros.append("""(LOCATE(%s,n.nombre) OR LOCATE(%s,n.slug) OR LOCATE(%s,n.whatsapp)
+            OR EXISTS (SELECT 1 FROM usuarios u WHERE u.negocio_id=n.id AND u.rol='dueno'
+                       AND LOCATE(%s,u.email)))""")
+        args.extend([buscar.strip()] * 4)
+    if hasta:
+        filtros.append("n.vence_el<=%s")
+        args.append(hasta)
+    if estado == "desactivado":
+        filtros.append("n.activo=0")
+    elif estado == "borrador":
+        filtros.append("n.publicado=0")
+    elif estado == "vencido":
+        filtros.append("n.activo=1 AND n.vence_el<%s")
+        args.append(hoy)
+    elif estado != "todos":
+        filtros.append("n.activo=1 AND n.plan=%s AND (n.vence_el IS NULL OR n.vence_el>=%s)")
+        args.extend([estado, hoy])
+    donde = " WHERE " + " AND ".join(filtros) if filtros else ""
+    tamano = 20
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        cursor.execute("SELECT COUNT(*) AS total FROM negocios n" + donde, args)
+        total = cursor.fetchone()["total"]
+        paginas = max(1, (total + tamano - 1) // tamano)
+        pagina = min(paginas, pagina)
+        # Las subconsultas se limitan a los negocios de la página. Fechas en hora del centro de México.
         cursor.execute("""
             SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el, n.plan,
-                   EXISTS(SELECT 1 FROM usuarios u WHERE u.negocio_id = n.id
-                          AND u.rol = 'dueno' AND u.invitacion_hash IS NOT NULL) AS invitacion_pendiente,
-                   (SELECT u.email FROM usuarios u
-                    WHERE u.negocio_id = n.id AND u.rol = 'dueno' ORDER BY u.id LIMIT 1) AS email
-            FROM negocios n
-            ORDER BY n.nombre
+                   n.publicado, n.publicado_el, r.fecha AS primera_reserva_publica,
+                   DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(n.creado_en)-21600, '1970-01-01')) AS alta,
+                   (SELECT MIN(fecha_pago) FROM cobros WHERE negocio_id=n.id) AS primer_pago,
+                   (SELECT COUNT(*) FROM prestadores WHERE negocio_id=n.id AND activo=1) AS profesionales,
+                   (SELECT COUNT(*) FROM citas WHERE negocio_id=n.id) AS citas,
+                   (SELECT DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(MAX(creada_en))-21600, '1970-01-01'))
+                    FROM citas WHERE negocio_id=n.id) AS ultima_cita_creada,
+                   COALESCE((SELECT nivel FROM cobros WHERE negocio_id=n.id AND aplica_el<=%s
+                             ORDER BY id DESC LIMIT 1),'barberia') AS nivel,
+                   (SELECT nivel FROM cobros WHERE negocio_id=n.id ORDER BY id DESC LIMIT 1) AS renovar,
+                   f.lugar, f.desde AS fundador_desde, f.perdido,
+                   EXISTS(SELECT 1 FROM usuarios u WHERE u.negocio_id=n.id
+                          AND u.rol='dueno' AND u.invitacion_hash IS NOT NULL) AS invitacion_pendiente,
+                   (SELECT u.email FROM usuarios u WHERE u.negocio_id=n.id AND u.rol='dueno'
+                    ORDER BY u.id LIMIT 1) AS email
+            FROM (SELECT n.* FROM negocios n """ + donde + """
+                  ORDER BY n.nombre,n.id LIMIT %s OFFSET %s) n
+            LEFT JOIN primeras_reservas r ON r.negocio_id=n.id
+            LEFT JOIN fundadores f ON f.negocio_id=n.id
+            ORDER BY n.nombre,n.id
+        """, [hoy, *args, tamano, (pagina - 1) * tamano])
+        filas = cursor.fetchall()
+        for n in filas:
+            n["activo"] = bool(n["activo"])
+            n["vencido"] = n["vence_el"] is not None and n["vence_el"] < hoy
+            n["cupo"] = planes.CUPOS[n["nivel"]]
+            n["fin_fundador"] = planes.fin_descuento(n, hoy)
+        cursor.execute("SELECT accion, total FROM clics_portada")
+        clics = {c["accion"]: c["total"] for c in cursor.fetchall()}
+        cursor.execute("""
+            SELECT n.tipo, COUNT(*) AS altas, SUM(n.publicado) AS publicados,
+                   COUNT(r.fecha) AS con_reserva,
+                   SUM(EXISTS(SELECT 1 FROM cobros WHERE negocio_id=n.id)) AS con_pago
+            FROM negocios n LEFT JOIN primeras_reservas r ON r.negocio_id=n.id
+            GROUP BY n.tipo ORDER BY n.tipo
         """)
-        hoy = ahora_mx().date()
-        return [{**n, "activo": bool(n["activo"]),
-                 "vencido": n["vence_el"] is not None and n["vence_el"] < hoy}
-                for n in cursor.fetchall()]
-    finally:
-        cerrar_recursos(cursor, conexion)
+        return {"pagina": pagina, "paginas": paginas, "total": total, "negocios": filas,
+                "clics": clics, "giros": cursor.fetchall(), "fundador_disponible": planes.fundador_disponible(cursor)}
 
 
 class AltaManual(NegocioNuevo):

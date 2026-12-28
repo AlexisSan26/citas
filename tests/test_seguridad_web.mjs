@@ -92,6 +92,7 @@ test("el superadmin limpia las contraseñas al cerrar el formulario o salir", ()
     const campo = { value: "temporal" };
     const modal = { id: "modal-alta", classList: { remove() {} }, querySelectorAll: () => [campo] };
     nodos[modal.id] = modal;
+    nodos.filtros = { reset() { this.limpio = true; } };
     const contexto = {
         window: { location: new URL("https://agenda.example/admin") },
         localStorage: { getItem: () => null, removeItem() {} },
@@ -106,6 +107,7 @@ test("el superadmin limpia las contraseñas al cerrar el formulario o salir", ()
     contexto.cerrarSesion();
     assert.equal(campo.value, "");
     assert.equal(nodos["listo-texto"].value, "");
+    assert.equal(nodos.filtros.limpio, true);
 });
 
 test("M01: solo el aviso de cita movida incluye el enlace privado", async () => {

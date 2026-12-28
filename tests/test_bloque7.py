@@ -152,3 +152,26 @@ def test_m17_metricas_minimas(client, negocio, sql, fecha_futura):
     sql("UPDATE primeras_reservas SET fecha='2025-12-01' WHERE negocio_id=%s", (negocio["id"],))
     assert client.post(url, json=reserva(negocio, fecha_futura, "11:00")).status_code == 200
     assert str(sql(consulta, (negocio["id"],), uno=True)["fecha"]) == "2025-12-01"
+
+
+def test_b01_directorio_y_renovacion_entre_500(client, superadmin, sql):
+    hoy = ahora_mx().date()
+    ayer = hoy - timedelta(days=1)
+    filas = [(f"Directorio {i:03}", f"directorio-{i:03}", ayer) for i in range(500)]
+    sql("INSERT INTO negocios (nombre,slug,vence_el) VALUES " + ",".join(["(%s,%s,%s)"] * 500),
+        tuple(valor for fila in filas for valor in fila))
+    def buscar(**params):
+        return client.get("/admin/negocios", headers=superadmin, params=params).json()
+    filtros = dict(buscar="directorio-", estado="vencido", hasta=ayer.isoformat())
+    pagina = buscar(**filtros, pagina=25)
+    assert pagina["total"] == 500 and len(pagina["negocios"]) == 20
+    n = pagina["negocios"][-1]
+    assert n["slug"] == "directorio-499" and n["alta"]
+    assert not {"cliente_nombre", "cliente_telefono", "token"}.intersection(n)
+    pago = _cobro(client, superadmin, n["id"], "ref-directorio", nivel="solo", meses=2)
+    assert client.post(f"/admin/negocios/{n['id']}/cobros", headers=superadmin, json=pago).status_code == 200
+    assert buscar(**filtros)["total"] == 499
+    actualizado, = buscar(buscar=n["slug"], estado="pagado")["negocios"]
+    assert actualizado["primer_pago"] == hoy.isoformat()
+    assert actualizado["nivel"] == "solo" and actualizado["vence_el"] == pago["hasta"]
+    assert actualizado["cupo"] == 1 and actualizado["citas"] == 0

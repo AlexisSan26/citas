@@ -95,6 +95,11 @@ function cerrarSesion(revocar = true) {
     const token = tokenAdmin;
     if (token && revocar) revocarSesion(token, fetch);
     tokenAdmin = null;
+    ++lecturaLista;
+    paginaActual = 1;
+    _actual = null;
+    $("filtros").reset();
+    $("resultados").textContent = $("pagina").textContent = $("recibos").textContent = "";
     _negocios = [];
     $("lista").innerHTML = "";
     document.querySelectorAll(".modal-fondo").forEach(m => cerrarModal(m.id));
@@ -125,11 +130,29 @@ async function iniciarSesion(evento) {
 }
 
 // ───────── Lista ─────────
-async function cargarNegocios() {
+let paginaActual = 1;
+let lecturaLista = 0;
+let hayLugares = false;
+
+async function cargarNegocios(pagina = paginaActual) {
+    const lectura = ++lecturaLista;
+    const params = new URLSearchParams({ pagina, estado: $("filtro-estado").value });
+    if ($("buscar-negocio").value.trim()) params.set("buscar", $("buscar-negocio").value.trim());
+    if ($("filtro-hasta").value) params.set("hasta", $("filtro-hasta").value);
     try {
-        _negocios = await api("/admin/negocios");
+        const r = await api("/admin/negocios?" + params);
+        if (lectura !== lecturaLista) return;
+        _negocios = r.negocios;
+        paginaActual = r.pagina;
+        hayLugares = r.fundador_disponible;
+        $("pagina").textContent = `${r.pagina} de ${r.paginas} · ${r.total} negocios`;
+        $("anterior").disabled = r.pagina === 1;
+        $("siguiente").disabled = r.pagina === r.paginas;
+        $("resultados").innerHTML = `Clics · Probar ${r.clics.probar || 0} · Demo ${r.clics.demo || 0}` +
+            r.giros.map(g => `<p class="my-1"><b>${esc(g.tipo)}</b> · ${g.altas} altas · ${g.publicados} publicados ·
+                ${g.con_reserva} con reserva pública · ${g.con_pago} con pago</p>`).join("");
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (lectura === lecturaLista) mostrarToast(e.message, true);
         return;
     }
     $("pantalla-login").classList.add("oculto");
@@ -140,9 +163,11 @@ async function cargarNegocios() {
     }
 }
 
+const nombrePlan = nivel => ({ solo: "Solo", equipo: "Equipo", barberia: "Barbería" })[nivel] || "—";
+
 function pintarNegocios() {
     if (!_negocios.length) {
-        $("lista").innerHTML = '<div class="vacio">Todavía no hay negocios.</div>';
+        $("lista").innerHTML = '<div class="vacio">Sin negocios para estos filtros.</div>';
         return;
     }
     $("lista").innerHTML = _negocios.map(n => {
@@ -151,11 +176,16 @@ function pintarNegocios() {
                 : `<span class="chip chip-activa">${({ prueba: "Prueba", invitacion: "Invitación pendiente", cortesia: "Cortesía", pagado: "Cobrado" })[n.plan] || "Activo"}</span>`;
         const vence = n.vence_el ? `Vence el ${n.vence_el.split("-").reverse().join("/")}` : "Sin vencimiento";
         return `<div class="tarjeta">
-            <div class="tarjeta-fila">
+            <div class="tarjeta-fila flex-wrap text-break">
                 <div class="tarjeta-titulo">${esc(n.nombre)}</div>${estado}
             </div>
-            <div class="tarjeta-detalle"><a href="${esc(enlaceClientes(n.slug))}" target="_blank" rel="noopener">/${esc(n.slug)}</a> · ${esc(n.email || "sin dueño")}</div>
-            <div class="tarjeta-detalle">${vence}</div>
+            <div class="tarjeta-detalle text-break">${n.publicado ? `<a href="${esc(enlaceClientes(n.slug))}" target="_blank" rel="noopener">/${esc(n.slug)}</a>` : `Borrador · /${esc(n.slug)}`} · ${esc(n.email || "sin dueño")}</div>
+            <div class="tarjeta-detalle">${vence} · ${nombrePlan(n.nivel)} · Equipo ${n.profesionales}/${n.cupo}</div>
+            <details class="small my-2">
+                <summary>${n.citas} citas · Última creada ${n.ultima_cita_creada || "—"}</summary>
+                Alta ${n.alta} · Publicación ${n.publicado_el || (n.publicado ? "anterior, sin fecha" : "pendiente")}<br>
+                Primera reserva pública ${n.primera_reserva_publica || "—"} · Primer pago ${n.primer_pago || "—"}
+            </details>
             <div class="acciones">
                 <button class="btn btn-sm btn-dark" data-admin-action="abrir-catalogo" data-id="${n.id}">Servicios y prestadores</button>
                 <button class="btn btn-sm btn-outline-dark" data-admin-action="abrir-vence" data-id="${n.id}">Suscripción</button>
@@ -265,7 +295,11 @@ function abrirVence(id) {
     _actual = _buscar(id);
     document.querySelector("#modal-vence .vence-nombre").textContent = _actual.nombre;
     $("vence-fecha").value = _actual.vence_el || "";
-    $("cobro-nivel").value = _actual.nivel || "barberia";
+    $("cobro-nivel").value = _actual.renovar || _actual.nivel || "barberia";
+    $("cobro-fundador").parentElement.hidden = !!_actual.primer_pago || !hayLugares;
+    $("info-fundador").textContent = _actual.lugar
+        ? `Fundador #${_actual.lugar} · ${_actual.fin_fundador ? "Fin del descuento " + _actual.fin_fundador : "Descuento perdido"}`
+        : (!hayLugares ? "Los diez lugares de fundador ya se asignaron." : "");
     $("cobro-fundador").checked = false;
     $("cobro-meses").value = "1";
     $("cobro-ref").value = $("cobro-importe").value = $("cobro-msg").textContent = "";
@@ -307,6 +341,7 @@ async function registrarCobro(boton) {
         if (_actual === negocio) {
             msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}.`;
             $("cobro-fundador").checked = false;
+            $("cobro-fundador").parentElement.hidden = true;
             $("vence-fecha").value = r.hasta;
             $("cobro-ref").value = $("cobro-importe").value = "";
             cargarRecibos(negocio.id);
@@ -321,15 +356,17 @@ async function registrarCobro(boton) {
 }
 
 async function guardarVence() {
+    const negocio = _actual;
     const vence_el = $("vence-fecha").value;
     if (!vence_el) { $("cobro-msg").textContent = "Elige el último día de cortesía."; return; }
     if (!confirm(`¿Dar cortesía a ${_actual.nombre} hasta ${vence_el}, sin registrar un pago?`)) return;
     try {
         const r = await api(`/admin/negocios/${_actual.id}/vence`, "PUT", { vence_el });
+        if (_actual !== negocio) return;
         cerrarModal("modal-vence");
         mostrarToast(r.mensaje);
         await cargarNegocios();
-    } catch (e) { $("cobro-msg").textContent = e.message; }
+    } catch (e) { if (_actual === negocio) $("cobro-msg").textContent = e.message; }
 }
 
 let altaFactor = null;
