@@ -22,7 +22,7 @@ def test_a09_sonda_usa_mysql_y_verifica_despliegue_aparte(client, monkeypatch):
     assert comprobar(url, sha, leer) == "esquema"
     assert comprobar(url, obtener=leer) == "ok"
     monkeypatch.setattr(main, "conectar_bd", Mock(side_effect=RuntimeError()))
-    assert comprobar(url, obtener=leer) == "salud"
+    assert comprobar(url, obtener=leer) == "mysql"
     assert comprobar(url, obtener=Mock(side_effect=requests.Timeout)) == "salud"
     with pytest.raises(ValueError):
         comprobar("https://pruebas.invalid/", obtener=leer)
@@ -46,3 +46,12 @@ def test_m22_aviso_aislado_solo_codigos(monkeypatch):
     with pytest.raises(RuntimeError):
         procesar(lineas, enviar=True)
     assert enviar.call_count == 2
+
+
+def test_a09_dos_fallos_seguidos_y_recuperacion_inmediata(tmp_path):
+    from scripts.monitor import observar
+    for fallo in ("salud", "mysql"):
+        archivo = tmp_path / fallo
+        estados = [fallo, "ok", fallo, fallo, fallo, "ok", "ok"]
+        assert [observar(x, archivo) for x in estados] == [
+            "pendiente", "ok", "pendiente", fallo, "continua", "recuperado", "ok"]
