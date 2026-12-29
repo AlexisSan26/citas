@@ -7,7 +7,7 @@ function mostrarRegistro(credential) {
     f.innerHTML = `
         <h4 class="fw-bold text-center mb-1">Crea tu negocio</h4>
         <p class="text-center text-muted small">15 días de prueba gratis</p>
-        <p class="small">Borrador · Alexis Sanchez Portilla (Sancodex), domicilio pendiente. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>. <a href="/cuenta/condiciones-2026-12-29-borrador.html" target="_blank" rel="noopener noreferrer">Condiciones en revisión</a>.</p>
+        <p class="small">Alexis Sanchez Portilla (Sancodex), Veracruz, México. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>. <a href="/cuenta/condiciones-2026-12-29-borrador.html" target="_blank" rel="noopener noreferrer">Condiciones del servicio</a>.</p>
         <label class="form-label small" for="registro-nombre">Nombre del negocio</label>
         <input id="registro-nombre" aria-describedby="registro-msg" name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
         <label class="form-label small" for="registro-tipo">Giro del negocio</label>
@@ -22,8 +22,8 @@ function mostrarRegistro(credential) {
         <input id="registro-slug" aria-describedby="registro-msg" name="slug" class="form-control" placeholder="Tu dirección, ej. el-filo" maxlength="60" autocapitalize="none" required>
         <div class="small text-muted text-break mb-2">citas.sancodex.com/<span data-slug></span></div>
         <input name="web" tabindex="-1" autocomplete="off" class="d-none">
-        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required aria-describedby="registro-msg"> He leído el <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad en revisión</a></label>
-        <label class="small mb-2"><input type="checkbox" name="confirma_condiciones" required aria-describedby="registro-msg"> He leído las condiciones en revisión. La prueba no autoriza cobros.</label>
+        <label class="small mb-2"><input type="checkbox" name="acepta_privacidad" required aria-describedby="registro-msg"> He leído el <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a></label>
+        <label class="small mb-2"><input type="checkbox" name="confirma_condiciones" required aria-describedby="registro-msg"> He leído las condiciones del servicio. La prueba no autoriza cobros.</label>
         <div id="registro-msg" data-msg role="alert" class="small text-danger mb-2"></div>
         <button class="btn btn-dark btn-lg w-100">Crear mi negocio</button>
         <button type="button" class="btn btn-link btn-sm" data-accion="cancelar-registro">Cancelar</button>`;

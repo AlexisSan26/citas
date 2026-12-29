@@ -114,13 +114,17 @@ def test_b03_contrato_de_direcciones_y_limites(client):
     assert f'aviso_version: "{AVISO_VERSION}"' in (js / "registro.js").read_text(encoding="utf8")
 
 
-def test_a06_borrador_identifica_finalidad_y_limites_antes_de_capturar():
+def test_a06_aviso_corto_y_borrador_solo_en_documentos_completos():
     from pathlib import Path
     web = Path(__file__).parents[1] / "web"
     for pagina, marca in [("cita.html", 'id="cli-nombre"'), ("panel.html", 'id="google-boton"'),
                           ("js/registro.js", 'id="registro-nombre"'), ("cuenta/activar.html", 'id="nueva"')]:
         antes = (web / pagina).read_text(encoding="utf8").split(marca)[0]
-        for dato in ("Borrador", "Alexis Sanchez Portilla", "domicilio pendiente", "limitar", "/privacidad.html"):
+        assert "Borrador" not in antes and "domicilio pendiente" not in antes
+        for dato in ("Alexis Sanchez Portilla", "Veracruz, México", "limitar", "/privacidad.html"):
             assert dato in antes
     aviso = (web / "privacidad.html").read_text(encoding="utf8")
-    assert "[PENDIENTE]" in aviso and "2026-12-29-borrador" in aviso
+    condiciones = (web / "cuenta/condiciones-2026-12-29-borrador.html").read_text(encoding="utf8")
+    for documento in (aviso, condiciones):
+        assert "Borrador en revisión" in documento
+        assert "[PENDIENTE]" in documento and "2026-12-29-borrador" in documento
