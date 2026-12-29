@@ -97,3 +97,11 @@ def test_m22_saturacion_real_sostenida(client, monkeypatch, caplog):
     database._medir_pool(0)
     database._medir_pool(-1)
     assert caplog.text.count("pool_sostenido=1") == 1
+
+
+def test_a06_guia_de_emergencia_y_recuperacion_manual():
+    from pathlib import Path
+    guia = Path("docs/acceso.md").read_text(encoding="utf8")
+    for paso in ("dos evidencias independientes", "control del nuevo buzón", "ambos canales",
+                 "Desvincular", "90 días", "códigos de un solo uso", "antes de reabrir"):
+        assert paso in guia
