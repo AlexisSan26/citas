@@ -19,6 +19,7 @@ from slowapi.util import get_remote_address
 
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from disponibilidad import DIAS_PANEL, TZ_MX
+from contactos import VENTAS, numero
 from zonas import CENTRO
 from models import TokenData, LoginRequest, CambioPassword, GoogleLogin
 
@@ -128,7 +129,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
             if vencido and not (u['rol'] == 'dueno' and getattr(endpoint, "con_plan_vencido", False)):
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                    detail="Terminó tu periodo. Escríbeme por WhatsApp al +52 771 888 9377 para continuar."
+                    detail=f"Terminó tu periodo. Escríbeme por WhatsApp al {numero(VENTAS)} para continuar."
                 )
 
         # El rol viene de la base de datos, no del token

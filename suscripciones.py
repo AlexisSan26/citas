@@ -7,6 +7,8 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from contactos import VENTAS
+
 OFERTA = "2026-12-29"
 FUNDADOR = 169
 PRECIOS = {"solo": 199, "equipo": 279, "barberia": 379}
@@ -192,7 +194,7 @@ def ficha(cursor, negocio_id, hoy):
     descuento = fin and renovar == "solo" and inicio < fin and meses_disponibles(cursor, negocio_id)
     return {
         "plan": negocio["plan"], "nivel": NOMBRES[nivel], "cupo": CUPOS[nivel],
-        "renovar": NOMBRES[renovar], "mensualidad": FUNDADOR if descuento else PRECIOS[renovar],
+        "whatsapp_ventas": VENTAS, "renovar": NOMBRES[renovar], "mensualidad": FUNDADOR if descuento else PRECIOS[renovar],
         "cambios": [{"fecha": c["aplica_el"], "nivel": NOMBRES[c["nivel"]]} for c in cambios],
         "hoy": hoy, "vence_el": vence, "dias": dias,
         "avisar": dias in (7, 3, 1) or (dias is not None and dias <= 0),

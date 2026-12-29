@@ -64,7 +64,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 9 | A06 | Borrador | Versión 2026-12-29-borrador en test_registro.py y navegador_api.py. Falta domicilio y validación de responsables y texto. |
 | 9 | A07 | Borrador y controles | 029, test_bloque7.py y navegador_api.py. Falta revisar términos, domicilio, IVA y facturación. |
 | 9 | M23 | Preparado | test_privacidad.py y navegador_api.py. Ensayo en datos ficticios, verificación manual y revisión de copias pendientes. |
-| 9 | B09 | Pendiente | — |
+| 9 | B09 | Corregido | test_contactos.py y navegador_api.py. Verificar destinos de cada entorno sin publicar el buzón operativo. |
 
 ## Dependencias
 
@@ -120,3 +120,11 @@ Antes de integrar, seguir la [guía de actualización y pruebas](suscripciones.m
 Antes de integrar, comprobar el respaldo y el esquema 027. Aplicar únicamente 028 desde esa versión y verificar el resultado según [base de datos](base-de-datos.md). Desplegar API y luego web. Conservar la hora del centro para la suscripción. No hay claves nuevas.
 
 Para reproducir las pruebas de presión y primera carga, consultar [operación](seguridad-y-operacion.md) y [pruebas](../tests/README.md). Pendientes externos para la revisión final del bloque 9 incluyen las cuotas reales, los teléfonos físicos, el lector de pantalla y la conectividad real. El CI se ejecuta con datos desechables.
+
+## Bloque 9 · Operación y privacidad
+
+- Desde 028, verificar la copia y aplicar solo [029](../db/migraciones/029_evidencia_cobro.sql) antes de integrar. Comprobar el esquema exacto y actualizar primero la API y después la web. Ver [base de datos](base-de-datos.md) y [suscripciones](suscripciones.md).
+- Aviso y condiciones en borrador. Faltan domicilio y revisión del responsable. IVA y facturación pendientes del contador. Los recibos internos no son CFDI. Confirmar la evidencia de aceptación de la oferta por separado.
+- [Operación](operacion.md) recoge las pruebas de correo y cron comunicadas por el titular. Verificar aparte la protección de main, el control del despliegue por SHA, proxies, cuotas, secretos y contactos en destino. Faltan custodia y almacenamiento independiente, simulacro cronometrado, suplente y entrega de alertas.
+- [Bajas](bajas.md) requiere revisión manual y expediente por caso. Sin eliminación automática. M08 mantiene la doble captura y la revisión manual, sin proveedor de códigos. M12 conserva el detalle de las notificaciones por decisión del titular. Quedan las pruebas de dispositivos y la revisión de proveedores.
+- B08 continúa con la excepción temporal documentada para Pillow 13.0.0 hasta 2027-01-09. PyPI aún no ofrecía 13.1.0 al revisar. Mantener la auditoría y retirar la excepción al actualizar. En la prueba de volumen del bloque 5 se selecciona el primer vencimiento por orden.

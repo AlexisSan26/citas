@@ -6,6 +6,8 @@ import sys
 
 import requests
 
+from contactos import correo
+
 
 def clasificar(lineas):
     avisos = set()
@@ -28,9 +30,7 @@ def clasificar(lineas):
 def procesar(lineas, enviar=False):
     codigos = clasificar(lineas)
     if enviar and codigos:
-        destino = os.environ["ALERTAS_EMAIL"]
-        if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]+", destino):
-            raise ValueError("Revisar ALERTAS_EMAIL")
+        destino = correo(os.environ["ALERTAS_EMAIL"])
         respuesta = requests.post("https://api.resend.com/emails", timeout=(3, 8), allow_redirects=False,
             headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"]},
             json={"from": os.environ["RESEND_FROM"], "to": [destino],

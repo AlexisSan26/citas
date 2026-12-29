@@ -1,0 +1,46 @@
+from pathlib import Path
+
+import pytest
+
+import contactos
+from scripts import sincronizar_contactos as sync
+
+
+def test_contactos_estaticos_y_ventas_independientes(monkeypatch):
+    portada = (sync.WEB / "index.html").read_text(encoding="utf8")
+    aviso = (sync.WEB / "privacidad.html").read_text(encoding="utf8")
+    assert sync.generar("index.html", portada) == portada
+    assert sync.generar("privacidad.html", aviso) == aviso
+    assert f"https://wa.me/{contactos.VENTAS}" in portada
+    privacidad, soporte = aviso.split('<h2 id="condiciones">')
+    assert f"mailto:{contactos.PRIVACIDAD}" in privacidad
+    assert contactos.numero(contactos.WHATSAPP_PRIVACIDAD) in privacidad
+    assert f"https://wa.me/{contactos.WHATSAPP_PRIVACIDAD}" in privacidad
+    assert f"mailto:{contactos.SOPORTE}" in soporte
+    assert f"https://wa.me/{contactos.WHATSAPP_SOPORTE}" in soporte
+    monkeypatch.setattr(sync, "VENTAS", "525500000000")
+    assert "https://wa.me/525500000000" in sync.generar("index.html", portada)
+    assert sync.generar("privacidad.html", aviso) == aviso
+    for ruta in ("auth.py", "web/js/auth.js", "suscripciones.py"):
+        texto = (sync.WEB.parent / ruta).read_text("utf8")
+        assert contactos.VENTAS not in texto
+        assert contactos.numero(contactos.VENTAS) not in texto
+
+
+def test_destinos_tecnicos_y_privados(monkeypatch):
+    monkeypatch.delenv("VAPID_SUBJECT", raising=False)
+    assert contactos.asunto_push() == "mailto:" + contactos.TECNICO
+    assert "soporte@example.com" in Path("generar_vapid.py").read_text("utf8")
+    for valor in ("mailto:push@example.com", "https://example.com/contacto"):
+        monkeypatch.setenv("VAPID_SUBJECT", valor)
+        assert contactos.asunto_push() == valor
+    for valor in ("https://", "http://example.com", "sin-arroba", "a@example.org\nBcc:b@example.org"):
+        monkeypatch.setenv("VAPID_SUBJECT", valor)
+        with pytest.raises(ValueError):
+            contactos.validar()
+    monkeypatch.delenv("VAPID_SUBJECT")
+    monkeypatch.setenv("ALERTAS_EMAIL", "sin-arroba")
+    with pytest.raises(ValueError):
+        contactos.validar()
+    with pytest.raises(ValueError):
+        contactos.numero("5255")

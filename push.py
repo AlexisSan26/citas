@@ -17,6 +17,7 @@ import requests
 from models import validar_endpoint_push
 from pywebpush import webpush, WebPushException
 from database import conectar_bd, cerrar_recursos
+from contactos import asunto_push
 from disponibilidad import ahora_mx
 from zonas import CENTRO, local
 
@@ -36,8 +37,7 @@ def _configurado() -> bool:
 
 def _asunto() -> str:
     """Correo de contacto para los servicios de avisos. Debe empezar con mailto: (si falta, se agrega)."""
-    asunto = (os.getenv("VAPID_SUBJECT") or "mailto:admin@example.com").strip()
-    return asunto if asunto.startswith(("mailto:", "https:")) else f"mailto:{asunto}"
+    return asunto_push()
 
 
 def _hora12(td) -> str:

@@ -264,7 +264,8 @@ function pintarSuscripcion(plan) {
         caja.textContent = tipo + " " + plan.nivel + " · Cupo de " + plan.cupo + ". " + fecha + "Hora del centro. " + cambios +
             "Renovar " + plan.renovar + " por $" + plan.mensualidad + " MXN al mes. ";
         const enlace = document.createElement("a");
-        enlace.href = "https://wa.me/527718889377?text=" + encodeURIComponent("Hola, quiero renovar Agenda Ya.");
+        if (!/^52[0-9]{10}$/.test(plan.whatsapp_ventas)) continue;
+        enlace.href = "https://wa.me/" + plan.whatsapp_ventas + "?text=" + encodeURIComponent("Hola, quiero renovar Agenda Ya.");
         enlace.target = "_blank";
         enlace.rel = "noopener noreferrer";
         enlace.className = "btn btn-dark my-1";
