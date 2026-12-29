@@ -66,7 +66,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
     fechas = "CASE n.zona_horaria " + " ".join("WHEN %s THEN %s" for _ in ZONAS) + " END"
     limites = [v for zona in ZONAS for v in (zona, planes.sumar_meses(local(ahora, zona).date(), -24))]
     historial = f"EXISTS(SELECT 1 FROM citas c WHERE c.negocio_id=n.id AND c.fecha <= {fechas})"
-    cuenta = "(n.plan IN ('prueba','pagado') AND DATEDIFF(%s,n.vence_el)>=90)"
+    cuenta = "(n.plan IN ('prueba','pagado','cortesia') AND DATEDIFF(%s,n.vence_el)>=90)"
     revision = f"({cuenta} OR {historial})"
     filtros, args = [], []
     if buscar.strip():

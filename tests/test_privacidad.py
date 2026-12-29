@@ -22,13 +22,17 @@ def test_m23_avisos_no_borran(client, negocio, crear_negocio, crear_usuario, sql
     hoy = ahora_mx().date()
     id_cita = cita(client, sql, negocio, fecha_futura)
     sql("UPDATE citas SET fecha=%s WHERE id=%s", (sumar_meses(hoy, -24), id_cita))
-    for plan in ("prueba", "pagado"):
-        for dias in (89, 90):
+    pendientes = client.get("/admin/negocios", headers=h).json()["revisiones"]
+    for plan in ("prueba", "pagado", "cortesia"):
+        for dias in (89, 90, 91):
             otro = crear_negocio(vence_el=hoy - timedelta(days=dias))
             sql("UPDATE negocios SET plan=%s WHERE id=%s", (plan, otro["id"]))
             r = client.get("/admin/negocios", params=dict(buscar=otro["slug"], estado="revision"), headers=h)
             assert r.status_code == 200
-            assert any(n["id"] == otro["id"] for n in r.json()["negocios"]) == (dias == 90)
+            if dias >= 90:
+                pendientes += 1
+            assert r.json()["revisiones"] == pendientes
+            assert any(n["id"] == otro["id"] and n["revisar_cuenta"] for n in r.json()["negocios"]) == (dias >= 90)
     r = client.get("/admin/negocios", params=dict(buscar=negocio["slug"], estado="revision"), headers=h)
     assert r.json()["revisiones"] >= 3
     assert any(n["revisar_historial"] for n in r.json()["negocios"] if n["id"] == negocio["id"])
