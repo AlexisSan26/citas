@@ -32,9 +32,9 @@ def test_m22_aviso_aislado_solo_codigos(monkeypatch):
     from scripts.alertas import procesar
     enviar = Mock(return_value=Mock(status_code=200))
     monkeypatch.setattr(requests, "post", enviar)
-    lineas = ["monitor=salud", "agotado=1", "operacion=volumen_reservas",
+    lineas = ["monitor=salud", "pool_sostenido=1", "operacion=volumen_reservas",
               "Recuperación no enviada", "ruta=/publico/{slug}/agendar estado=503 privado",
-              "ruta=/cita/privado estado=500"]
+              "ruta=/cita/privado estado=500"] + ["ruta=/publico/{slug}/agendar estado=500"] * 3
     esperados = ["api_5xx", "correo", "pool", "reserva_fallida", "salud", "volumen_reservas"]
     assert procesar(lineas) == esperados
     enviar.assert_not_called()
@@ -55,3 +55,45 @@ def test_a09_dos_fallos_seguidos_y_recuperacion_inmediata(tmp_path):
         estados = [fallo, "ok", fallo, fallo, fallo, "ok", "ok"]
         assert [observar(x, archivo) for x in estados] == [
             "pendiente", "ok", "pendiente", fallo, "continua", "recuperado", "ok"]
+
+
+def test_m22_ventana_compartida_y_vencimientos(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+    from scripts import alertas
+    ahora = 1_800_000_000
+    monkeypatch.setattr(alertas.time, "time", lambda: ahora)
+    estado = tmp_path / "ventana"
+    error = "ruta=/publico/{slug}/agendar estado=500 privado"
+    otro = "ruta=/cita/{token} estado=503"
+    assert not alertas.clasificar([error] * 2 + [otro] * 2 + [error + f" instante={ahora-600}"], estado)
+    ahora += 300
+    assert alertas.clasificar([error], estado) == ["api_5xx", "reserva_fallida"]
+    assert not alertas.clasificar([error], estado)
+    assert "privado" not in estado.read_text()
+    ahora += 600
+    assert not alertas.clasificar([error, "agotado=1"], estado)
+    hoy = date(1970, 1, 1) + timedelta(seconds=ahora)
+    assert not alertas.clasificar([], estado, hoy + timedelta(days=15), hoy + timedelta(days=31))
+    assert alertas.clasificar(["alerta_login_admin operador=2", "monitor=mysql", "monitor=recuperado",
+                               "respaldo=fallo"], estado, hoy + timedelta(days=14), hoy + timedelta(days=30)) == [
+        "acceso_admin", "certificado", "dominio", "mysql", "recuperado", "respaldo"]
+
+
+def test_m22_saturacion_real_sostenida(client, monkeypatch, caplog):
+    import database
+    reloj = Mock()
+    monkeypatch.setattr(database, "time", reloj)
+    monkeypatch.setattr(database, "db_pool", Mock(pool_size=10))
+    for nombre, valor in (("_ocupadas", 0), ("_avisado", False), ("_saturado_desde", None)):
+        monkeypatch.setattr(database, nombre, valor)
+    reloj.monotonic.return_value = 10
+    database._medir_pool(8)
+    reloj.monotonic.return_value = 100
+    database._medir_pool(1)
+    reloj.monotonic.return_value = 159
+    database._medir_pool(0)
+    assert "pool_sostenido" not in caplog.text
+    reloj.monotonic.return_value = 160
+    database._medir_pool(0)
+    database._medir_pool(-1)
+    assert caplog.text.count("pool_sostenido=1") == 1

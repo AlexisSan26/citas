@@ -62,6 +62,25 @@ _fallos = 0
 _candado = Lock()
 
 
+_ocupadas = 0
+_saturado_desde = None
+_avisado = False
+
+
+def _medir_pool(cambio):
+    global _ocupadas, _saturado_desde, _avisado
+    with _candado:
+        ahora = time.monotonic()
+        if _saturado_desde is not None and not _avisado and ahora - _saturado_desde >= 60:
+            logging.getLogger("database").warning("pool_sostenido=1")
+            _avisado = True
+        _ocupadas += cambio
+        if _ocupadas * 5 <= db_pool.pool_size * 4:
+            _saturado_desde, _avisado = None, False
+        elif _saturado_desde is None:
+            _saturado_desde = ahora
+
+
 def _resultado_limpieza(correcta):
     global _fallos
     with _candado:
@@ -106,6 +125,7 @@ class Prestamo:
             correcta = False
             logging.getLogger("database").exception("No se pudo devolver una conexión MySQL al pool")
         finally:
+            _medir_pool(-1)
             _resultado_limpieza(correcta)
 
 
@@ -118,6 +138,7 @@ def conectar_bd():
         try:
             conexion = db_pool.get_connection()
         except PoolError:
+            _medir_pool(0)
             esperando = True
             if time.monotonic() >= limite:
                 logging.getLogger("database").warning("espera_pool_ms=%.1f agotado=1", (time.monotonic() - inicio) * 1000)
@@ -126,6 +147,7 @@ def conectar_bd():
             continue
         if esperando:
             logging.getLogger("database").info("espera_pool_ms=%.1f agotado=0", (time.monotonic() - inicio) * 1000)
+        _medir_pool(1)
         return Prestamo(conexion)
 
 

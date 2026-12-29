@@ -2,7 +2,7 @@ import os
 import re
 import logging
 from contextlib import asynccontextmanager
-from time import perf_counter
+from time import perf_counter, time
 from urllib.parse import urlsplit
 from uuid import uuid4
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -247,8 +247,8 @@ async def registrar_peticion(request: Request, call_next):
         if estado == 429:
             logging.getLogger("limites").warning("rechazo_429 ruta=%s metodo=%s", ruta, request.method)
         logging.getLogger("api").info(
-            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f metodo=%s",
-            request_id, ruta, estado, (perf_counter() - inicio) * 1000, request.method,
+            "request_id=%s ruta=%s estado=%s duracion_ms=%.1f metodo=%s instante=%d",
+            request_id, ruta, estado, (perf_counter() - inicio) * 1000, request.method, time(),
         )
 
 
