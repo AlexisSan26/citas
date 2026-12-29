@@ -1,7 +1,7 @@
 # Plan de corrección de Agenda Ya
 
 Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su propia rama.
-«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 se integró en 7ecb16b. El bloque 7 se integró en 2ca6d8e. El bloque 8 parte de 702fe45 y queda pendiente de integración.
+«Corregido» indica un cambio probado en la rama. El bloque 1 está integrado en main (03de918). El bloque 2 se integró en main (9fa19f4). El bloque 3 se integró en ffad740. El bloque 4 se integró en 689e413. El bloque 5 se integró en 4f0fbb0. El bloque 6 se integró en 7ecb16b. El bloque 7 se integró en 2ca6d8e. El bloque 8 se integró en ccd97be. El bloque 9 parte de ccd97be y queda pendiente de integración.
 
 | Bloque | ID | Estado | Evidencia o pendiente |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 8 | B03 | Corregido | Mismos casos para formulario API, Pages y navegador en direcciones.json. Límites de fechas y extras y versión del aviso en test_registro.py. |
 | 8 | B10 | Corregido | medir_panel.py y navegador.py. Dos scripts menos al abrir y 13 % menos bytes gzip en frío. Tiempo real pendiente. |
 | 8 | B11 | Corregido | Ficha vigente, guía anterior archivada y contraste con auth.py y sesion.js en test_seguridad.py. |
-| 9 | A08 | Pendiente | — |
+| 9 | A08 | Preparado | test_respaldo.py. Falta almacenamiento independiente, cuotas y ensayo cronometrado en otra instancia. |
 | 9 | A09 | Pendiente | — |
 | 9 | M22 | Pendiente | — |
 | 9 | A06 | Pendiente | — |

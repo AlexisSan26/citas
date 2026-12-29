@@ -231,3 +231,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 node_modules/
+
+# Copias operativas y exportaciones privadas
+*.aybackup
+*.parcial
+*.aykey
+*.ayprivado
