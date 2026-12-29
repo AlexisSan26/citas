@@ -145,6 +145,8 @@ def test_m23_referencia_de_pago_solo_en_recibos_del_negocio(client, negocio, cre
     for negocio_id, referencia in [(n, "pago-local-23"), (crear_negocio()["id"], "pago-ajeno-23")]:
         pago = _cobro(client, admin, negocio_id, referencia)
         client.post(f"/admin/negocios/{negocio_id}/cobros", headers=admin, json=pago).raise_for_status()
+    recibo, = client.get(f"/admin/negocios/{n}/cobros", headers=admin).json()
+    assert recibo["referencia"] == "PAGO-LOCAL-23"
     tmp_path.chmod(0o700)
     with _conexion_admin() as con:
         con.database = TEST_SCHEMA
@@ -154,7 +156,7 @@ def test_m23_referencia_de_pago_solo_en_recibos_del_negocio(client, negocio, cre
         recibos = json.loads(z.read("datos.json"))["cobros"]
         filas = csv.DictReader(z.read("cobros.csv").decode("utf-8-sig").splitlines())
         for tabla in (recibos, filas):
-            assert [fila["referencia"] for fila in tabla] == ["pago-local-23"]
+            assert [fila["referencia"] for fila in tabla] == [recibo["referencia"]]
     with ZipFile(tmp_path / "cliente.zip") as z:
         assert "cobros.csv" not in z.namelist()
         assert "cobros" not in json.loads(z.read("datos.json"))
