@@ -78,7 +78,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 
 - Confirmar con el responsable si el proxy de entrada permite replicar los topes de A13. El límite de la API es 65 536 bytes, salvo PUT de logo y portada, con 1 114 112 bytes por formulario y 1 048 576 por archivo. No se ha cambiado infraestructura.
 - M18. En el bloque 9 confirmar las reglas de protección de main y que los proveedores exijan Pruebas en verde para el SHA exacto antes de desplegar. Un workflow por sí solo no activa esa política.
-- A16. Antes de integrar, conciliar la huella 018 en la base de destino y conservar el registro JSON por entorno. No se consultó Aiven ni se atribuyeron fechas de ejecución a migraciones históricas.
+- A16. La huella 018 era el requisito del bloque 2. Para el bloque 9 conciliar la huella inicial 028 y luego 029 y 030 en la base de destino y conservar el registro JSON por entorno. No se consultó Aiven ni se atribuyeron fechas de ejecución a migraciones históricas.
 - B08. Revisar la publicación del parche y la decisión sobre la promoción con el responsable en el bloque 9 si el aviso persiste. Retirar la excepción al instalar el parche. La auditoría sigue activa y la excepción vence el 09/01/2027 UTC.
 - A12. Autorizar y configurar el origen del preview y su API aislada en Pages. Verificar con datos sintéticos y revisar CORS antes de habilitarlo.
 - M29. Antes de integrar, confirmar que el entorno de destino tiene una clave de cotización independiente y válida, sin copiar ni compartir valores.
@@ -97,13 +97,13 @@ Para probar, abrir la misma cita en el panel y en el enlace privado. Moverla en 
 
 Ver [acceso, DNS, activación y orden de despliegue](acceso.md). Con 020 verificada y respaldo, aplicar 021, 022 y 023 antes de fusionar. Los ensayos se limitan a MySQL desechable. Probar el correo, los dos factores y los respaldos con cuentas controladas. La verificación de TLS por dominio, Google real, Resend y el proxy requiere un entorno autorizado.
 
-Para el bloque 9 quedan la comprobación de la cadena de proxies, los destinatarios y retención de alertas, la custodia de claves y el procedimiento de identidad si se pierde también el buzón o todos los respaldos.
+En el bloque 9 se documentaron la retención y los procedimientos de identidad en [acceso](acceso.md). Faltan las comprobaciones externas de proxies, buzones, retención y custodia de claves.
 
 ## Antes de integrar el bloque 5
 
 No hay migraciones nuevas. Se reutiliza la 023. Ver [operación y pruebas](abuso-y-avisos.md). Coordinar las dos versiones del alta por el nuevo campo de confirmación de WhatsApp y recargar formularios anteriores. Publicar el cliente y la API antes de configurar Turnstile. Mantener las claves fuera del repositorio.
 
-Para el bloque 9 quedan las claves del widget, revisión de privacidad del proveedor, verificación de titularidad por código, prueba real en dispositivos y decisiones de automatización. Se acepta M12 con el detalle actual en la pantalla bloqueada.
+Quedan pendientes la comprobación con claves reales del widget, revisión de privacidad del proveedor y prueba en dispositivos. Se aplazan la verificación por código y los recordatorios automáticos. Se acepta M12 con el detalle actual en la pantalla bloqueada.
 
 ## Antes de integrar el bloque 6
 
@@ -128,3 +128,20 @@ Para reproducir las pruebas de presión y primera carga, consultar [operación](
 - [Operación](operacion.md) recoge las pruebas de correo y cron comunicadas por el titular. Verificar aparte la protección de main, el control del despliegue por SHA, proxies, cuotas, secretos y contactos en destino. Faltan custodia y almacenamiento independiente, simulacro cronometrado, suplente y entrega de alertas.
 - [Bajas](bajas.md) requiere revisión manual y expediente por caso. Sin eliminación automática. M08 mantiene la doble captura y la revisión manual, sin proveedor de códigos. M12 conserva el detalle de las notificaciones por decisión del titular. Quedan las pruebas de dispositivos y la revisión de proveedores.
 - B08 continúa con la excepción temporal documentada para Pillow 13.0.0 hasta 2027-01-09. PyPI aún no ofrecía 13.1.0 al revisar. Mantener la auditoría y retirar la excepción al actualizar. En la prueba de volumen del bloque 5 se selecciona el primer vencimiento por orden.
+
+### Comprobación de los 29 acuerdos
+
+Prevalecen las correcciones del titular sobre las recomendaciones iniciales. Los controles que dependen de un operador requieren intervención manual.
+
+| Puntos | Resultado comprobable en la rama | Falta fuera de la rama |
+| --- | --- | --- |
+| 1–5 | Identidad como persona física, Sancodex, alcance por responsable, proveedores, contactos públicos y variables privadas. [Operación](operacion.md) | Domicilio, revisión del aviso y validación de buzones privados |
+| 6–9 | Solo $199, Equipo $279, Negocio $379 y fundador $169 en MXN al mes. Prueba sin tarjeta de 15 días. Transferencia y Mercado Pago manuales. Consulta y cancelación tras vencer | Validar IVA y verificar cada ingreso |
+| 10–14 | [Suscripciones](suscripciones.md). Causas de reembolso, recibos sin valor de CFDI, primera respuesta en un día hábil sin horario fijo, preaviso manual de 30 días y condiciones versionadas separadas del aviso | Facturación, textos aprobados, preaviso y evidencia externa por pago |
+| 15–16 | [Bajas](bajas.md). Aviso a los 90 días para pruebas y pagos vencidos y a los 24 meses para citas. Salida en 30 días, copias externas 30 días, registros técnicos de seguridad 90 días. Revisión manual sin borrado automático | Plazos contables y revisión de conservación de los proveedores |
+| 17–20 | ZIP con guía, CSV, JSON e imágenes propias para el negocio. Solicitud individual limitada a citas verificadas. Pausa pública opcional, bloqueo y eliminación con aprobación independiente | Identidad, comunicación, entrega cifrada y conciliación de cada caso |
+| 21–24 | [Acceso](acceso.md). Recuperación manual del dueño y emergencia del superadmin. Se mantienen doble captura comercial y recordatorios manuales | Ensayo de emergencia, verificación por código y mensajes automáticos aplazados |
+| 25–27 | [Monitor y alertas](operacion.md). Alexis atiende incidentes. Umbrales y recuperación probados con datos simulados | Programar controles y confirmar recepción y canal alternativo. Designar suplente |
+| 28–29 | [Respaldo y restauración](base-de-datos.md). Copias cifradas, control de integridad y ensayo local. RPO y RTO internos de 24 h cada uno | Almacenamiento independiente y simulacro cronometrado. Sin activación automática |
+
+La comprobación local cubre aislamiento, caché y sesión, límites, proxies simulados, navegador y bases desechables. Antes de lanzar quedan la protección de main, despliegues condicionados al CI, cuotas y capacidad permanente, TLS y proxies reales, preview aislado, Turnstile, push en dispositivos y accesibilidad con TalkBack o VoiceOver. Las pruebas locales no acreditan estas configuraciones.

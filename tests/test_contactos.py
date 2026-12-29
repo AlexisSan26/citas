@@ -48,3 +48,19 @@ def test_destinos_tecnicos_y_privados(monkeypatch):
         contactos.validar()
     with pytest.raises(ValueError):
         contactos.numero("5255")
+
+
+def test_b09_ventas_y_administracion_sin_publicar_destinos_privados(monkeypatch):
+    portada = (sync.WEB / "index.html").read_text(encoding="utf8")
+    monkeypatch.setattr(sync, "CORREO_VENTAS", "ventas@example.org")
+    monkeypatch.setenv("ADMINISTRACION_EMAIL", "administracion@example.org")
+    monkeypatch.delenv("ALERTAS_EMAIL", raising=False)
+    contactos.validar()
+    with pytest.raises(ValueError):
+        contactos.validar(exigir_privados=True)
+    monkeypatch.setenv("ALERTAS_EMAIL", "alertas@example.org")
+    contactos.validar(exigir_privados=True)
+    cambio = sync.generar("index.html", portada)
+    assert 'data-ventas href="mailto:ventas@example.org"' in cambio
+    assert f'data-general href="mailto:{contactos.GENERAL}"' in cambio
+    assert "administracion@example.org" not in cambio and "alertas@example.org" not in cambio

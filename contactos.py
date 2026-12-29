@@ -4,7 +4,9 @@ import re
 from urllib.parse import urlsplit
 
 VENTAS = "527718889377"
-SOPORTE = "contacto@sancodex.com"
+GENERAL = "contacto@sancodex.com"
+CORREO_VENTAS = GENERAL
+SOPORTE = GENERAL
 WHATSAPP_SOPORTE = VENTAS
 PRIVACIDAD = "contacto@sancodex.com"
 WHATSAPP_PRIVACIDAD = "527718889377"
@@ -33,11 +35,12 @@ def asunto_push():
     return "mailto:" + correo(valor.removeprefix("mailto:"))
 
 
-def validar():
+def validar(exigir_privados=False):
     for canal in (VENTAS, WHATSAPP_PRIVACIDAD, WHATSAPP_SOPORTE):
         numero(canal)
-    for canal in (SOPORTE, PRIVACIDAD, TECNICO):
+    for canal in (GENERAL, CORREO_VENTAS, SOPORTE, PRIVACIDAD, TECNICO):
         correo(canal)
     asunto_push()
-    if os.getenv("ALERTAS_EMAIL"):
-        correo(os.environ["ALERTAS_EMAIL"])
+    for nombre in ("ALERTAS_EMAIL", "ADMINISTRACION_EMAIL"):
+        if os.getenv(nombre) or exigir_privados:
+            correo(os.getenv(nombre, ""))

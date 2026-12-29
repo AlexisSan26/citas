@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from suscripciones import CONDICIONES
-from contactos import (PRIVACIDAD, SOPORTE, VENTAS, WHATSAPP_PRIVACIDAD, WHATSAPP_SOPORTE,
+from contactos import (GENERAL, CORREO_VENTAS, PRIVACIDAD, SOPORTE, VENTAS, WHATSAPP_PRIVACIDAD, WHATSAPP_SOPORTE,
                        numero, validar)
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -13,6 +13,8 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 def generar(nombre, html):
     validar()
     if nombre == "index.html":
+        for canal, destino in [("general", GENERAL), ("ventas", CORREO_VENTAS)]:
+            html = re.sub(f'data-{canal} href="mailto:[^"]+', f'data-{canal} href="mailto:' + destino, html)
         return re.sub(r"https://wa.me/[0-9]+", "https://wa.me/" + VENTAS, html)
     if nombre == f"cuenta/condiciones-{CONDICIONES}.html":
         html = re.sub(r'mailto:[^"]+', "mailto:" + SOPORTE, html)
@@ -27,7 +29,10 @@ def generar(nombre, html):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--escribir", action="store_true")
-    escribir = parser.parse_args().escribir
+    parser.add_argument("--exigir-privados", action="store_true")
+    opciones = parser.parse_args()
+    validar(opciones.exigir_privados)
+    escribir = opciones.escribir
     for nombre in ("index.html", "privacidad.html", f"cuenta/condiciones-{CONDICIONES}.html"):
         ruta = WEB / nombre
         html = ruta.read_text(encoding="utf8")
