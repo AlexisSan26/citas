@@ -55,7 +55,7 @@ def test_a14_volumen_por_negocio_sin_cancelar(client, negocio, dueno, fecha_futu
     monkeypatch.setenv("RESERVAS_UMBRAL", "6")
     assert not pico(dueno)
     from proteccion_reservas import _grupo
-    sql("UPDATE limites_acceso SET vence=vence-601 WHERE LEFT(clave,16)=%s LIMIT 1", (_grupo(negocio["id"]),))
+    sql("UPDATE limites_acceso SET vence=vence-601 WHERE LEFT(clave,16)=%s ORDER BY vence LIMIT 1", (_grupo(negocio["id"]),))
     monkeypatch.setenv("RESERVAS_UMBRAL", "5")
     assert not pico(dueno)
 

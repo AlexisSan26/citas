@@ -309,6 +309,7 @@ def agenda(response: Response, fecha: date | None = None, dias: int = Query(defa
         pico = proteccion_reservas.alerta(cursor, user.id_negocio)
         if pico:
             response.headers["X-Volumen-Reservas"] = str(pico)
+            logger.warning("operacion=volumen_reservas")
         sql = SQL_CITAS + " AND c.fecha >= %s AND c.fecha < %s"
         params = [user.id_negocio, desde, desde + timedelta(days=dias)]
         if prestador_id:

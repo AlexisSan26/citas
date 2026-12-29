@@ -26,3 +26,23 @@ def test_a09_sonda_usa_mysql_y_verifica_despliegue_aparte(client, monkeypatch):
     assert comprobar(url, obtener=Mock(side_effect=requests.Timeout)) == "salud"
     with pytest.raises(ValueError):
         comprobar("https://pruebas.invalid/", obtener=leer)
+
+
+def test_m22_aviso_aislado_solo_codigos(monkeypatch):
+    from scripts.alertas import procesar
+    enviar = Mock(return_value=Mock(status_code=200))
+    monkeypatch.setattr(requests, "post", enviar)
+    lineas = ["monitor=salud", "agotado=1", "operacion=volumen_reservas",
+              "Recuperación no enviada", "ruta=/publico/{slug}/agendar estado=503 privado",
+              "ruta=/cita/privado estado=500"]
+    esperados = ["api_5xx", "correo", "pool", "reserva_fallida", "salud", "volumen_reservas"]
+    assert procesar(lineas) == esperados
+    enviar.assert_not_called()
+    monkeypatch.setenv("ALERTAS_EMAIL", "alertas@example.org")
+    procesar(lineas, enviar=True)
+    assert enviar.call_args.kwargs["json"]["text"].splitlines() == esperados
+    assert "privado" not in str(enviar.call_args)
+    enviar.return_value.status_code = 307
+    with pytest.raises(RuntimeError):
+        procesar(lineas, enviar=True)
+    assert enviar.call_count == 2
