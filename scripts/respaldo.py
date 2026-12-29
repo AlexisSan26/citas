@@ -10,7 +10,7 @@ import re
 import time
 from uuid import uuid4
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 import mysql.connector
 
 import esquema
@@ -122,6 +122,35 @@ def restaurar(con, archivo, clave):
         raise
 
 
+def revisar(directorio, clave):
+    """Solo lectura. Comprueba el cierre de cada copia y sus registros autenticados."""
+    cifrado = Fernet(clave)
+    edades = []
+    fallos = 0
+    ahora = int(time.time())
+    for archivo in directorio.glob("*.aybackup"):
+        try:
+            with archivo.open("rb") as entrada:
+                lote, n, (_, creado) = json.loads(cifrado.decrypt(entrada.readline()))
+                if n != 0 or creado > ahora:
+                    raise ValueError()
+                for i, linea in enumerate(entrada, 1):
+                    ident, numero, registro = json.loads(cifrado.decrypt(linea))
+                    if ident != lote or numero != i:
+                        raise ValueError()
+                    if registro == "fin":
+                        if entrada.read(1):
+                            raise ValueError()
+                        break
+                else:
+                    raise ValueError()
+                edades.append(ahora - creado)
+        except (OSError, ValueError, TypeError, InvalidToken):
+            fallos += 1
+    return {"respaldo": "fallo" if fallos or not edades or min(edades) >= 18 * 3600 else "ok",
+            "revisar_30_dias": sum(edad >= 30 * 86400 for edad in edades), "invalidas": fallos}
+
+
 def conectar(prefijo, base):
     def valor(nombre):
         return os.environ[prefijo + "_" + nombre]
@@ -135,7 +164,7 @@ def conectar(prefijo, base):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("accion", choices=["copiar", "restaurar"])
+    p.add_argument("accion", choices=["copiar", "restaurar", "revisar"])
     p.add_argument("base")
     p.add_argument("archivo", type=Path)
     p.add_argument("--esperada", type=int, choices=(28, esquema.VERSION), default=esquema.VERSION)
@@ -143,6 +172,12 @@ if __name__ == "__main__":
     inicio = time.monotonic()
     try:
         clave = Path(os.environ["RESPALDO_CLAVE_ARCHIVO"]).read_bytes().strip()
+        if a.accion == "revisar":
+            if a.base != "local":
+                raise ValueError()
+            informe = revisar(a.archivo, clave)
+            print(json.dumps(informe))
+            raise SystemExit(int(informe["respaldo"] != "ok"))
         with conectar("ORIGEN" if a.accion == "copiar" else "DESTINO", a.base) as con:
             esquema.verificar(con, a.esperada)
             con.rollback()
@@ -151,4 +186,4 @@ if __name__ == "__main__":
         print(json.dumps(dict(resultado, utc=datetime.now(timezone.utc).isoformat(),
                               segundos=round(time.monotonic() - inicio, 2))))
     except Exception:
-        raise SystemExit("Falló la operación. Revisar configuración, permisos, esquema y copia.") from None
+        raise SystemExit("respaldo=fallo Falló la operación. Revisar configuración, permisos, esquema y copia.") from None

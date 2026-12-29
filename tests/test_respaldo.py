@@ -46,3 +46,22 @@ def test_a08_recuperacion_independiente(client, negocio, fecha_futura, sql, tmp_
             assert cur.fetchall() == [("Ana", "Extra", b"\x00\xfflogo")]
         finally:
             cur.execute(f"DROP DATABASE {destino}")
+
+
+def test_a08_revision_local_detecta_falta_antiguedad_y_truncamiento(tmp_path, monkeypatch):
+    import json
+    from scripts import respaldo
+    clave = Fernet.generate_key()
+    cifrado = Fernet(clave)
+    monkeypatch.setattr(respaldo.time, "time", lambda: 4_000_000)
+    assert respaldo.revisar(tmp_path, clave)["respaldo"] == "fallo"
+    for edad in (0, 18 * 3600, 30 * 86400):
+        copia = tmp_path / "ensayo.aybackup"
+        partes = [["lote", 0, ["version", 4_000_000 - edad]], ["lote", 1, "fin"]]
+        copia.write_bytes(b"\n".join(cifrado.encrypt(json.dumps(p).encode()) for p in partes))
+        informe = respaldo.revisar(tmp_path, clave)
+        assert informe["respaldo"] == ("ok" if not edad else "fallo")
+        assert informe["revisar_30_dias"] == int(edad == 30 * 86400)
+        assert copia.exists()
+    copia.write_bytes(copia.read_bytes().splitlines()[0])
+    assert respaldo.revisar(tmp_path, clave)["invalidas"] == 1
