@@ -493,3 +493,21 @@ def test_m09_telefono_y_negocio_en_dias_distintos(pagina, negocio, dueno, sql):
     expect(pagina.locator("#ap-zona-msg")).to_contain_text("Zona guardada")
     pagina.evaluate("irA('agenda')")
     expect(pagina.locator("#agenda-fecha")).to_have_value("2030-01-05")
+
+
+def test_m23_revision_manual(pagina, negocio, crear_usuario, sql):
+    from datetime import timedelta
+    from disponibilidad import ahora_mx
+    sql("UPDATE negocios SET plan='prueba', vence_el=%s WHERE id=%s",
+        (ahora_mx().date() - timedelta(days=90), negocio["id"]))
+    admin = crear_usuario(None, "admin")
+    pagina.goto(SITIO + "/admin.html")
+    pagina.evaluate("token => { tokenAdmin = token; return cargarNegocios(); }",
+                    admin["headers"]["Authorization"].split()[1])
+    expect(pagina.locator("#revision-datos")).to_contain_text("Nada se borra automáticamente")
+    pagina.locator("#buscar-negocio").fill(negocio["slug"])
+    pagina.locator("#filtro-estado").select_option("revision")
+    pagina.get_by_role("button", name="Buscar", exact=True).click()
+    expect(pagina.locator("#lista")).to_contain_text("90 días")
+    assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert sql("SELECT activo FROM negocios WHERE id=%s", (negocio["id"],), uno=True)["activo"]

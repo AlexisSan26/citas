@@ -98,6 +98,8 @@ function cerrarSesion(revocar = true) {
     ++lecturaLista;
     paginaActual = 1;
     _actual = null;
+    $("revision-datos").hidden = true;
+    $("revision-datos").textContent = "";
     $("filtros").reset();
     $("resultados").textContent = $("pagina").textContent = $("recibos").textContent = "";
     _negocios = [];
@@ -143,6 +145,9 @@ async function cargarNegocios(pagina = paginaActual) {
         const r = await api("/admin/negocios?" + params);
         if (lectura !== lecturaLista) return;
         _negocios = r.negocios;
+        $("revision-datos").hidden = !r.revisiones;
+        $("revision-datos").textContent = r.revisiones ?
+            `Negocios pendientes de revisión de datos · ${r.revisiones}. Filtra por «Revisar conservación». Nada se borra automáticamente.` : "";
         paginaActual = r.pagina;
         hayLugares = r.fundador_disponible;
         $("pagina").textContent = `${r.pagina} de ${r.paginas} · ${r.total} negocios`;
@@ -181,6 +186,8 @@ function pintarNegocios() {
             </div>
             <div class="tarjeta-detalle text-break">${n.publicado ? `<a href="${esc(enlaceClientes(n.slug))}" target="_blank" rel="noopener">/${esc(n.slug)}</a>` : `Borrador · /${esc(n.slug)}`} · ${esc(n.email || "sin dueño")}</div>
             <div class="tarjeta-detalle">${vence} · ${nombrePlan(n.nivel)} · Equipo ${n.profesionales}/${n.cupo}</div>
+            ${n.revisar_cuenta ? '<p class="small fw-bold">Revisar cuenta · 90 días desde el vencimiento.</p>' : ""}
+            ${n.revisar_historial ? '<p class="small fw-bold">Revisar historial · citas de 24 meses o más.</p>' : ""}
             <details class="small my-2">
                 <summary>${n.citas} citas · Última creada ${n.ultima_cita_creada || "—"}</summary>
                 Alta ${n.alta} · Publicación ${n.publicado_el || (n.publicado ? "anterior, sin fecha" : "pendiente")}<br>

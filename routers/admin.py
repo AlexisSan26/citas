@@ -22,7 +22,7 @@ from models import (TokenData, NegocioNuevo, NegocioActivo, NegocioVence, Passwo
 from helpers import _require_admin
 from disponibilidad import ahora_mx
 from routers import panel
-from zonas import Zona
+from zonas import Zona, ZONAS, local
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(_require_admin)])
 logger = logging.getLogger(__name__)
@@ -58,9 +58,16 @@ def _actualizar_negocio(id_negocio: int, columna: str, valor):
 def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Query(1, ge=1),
                     buscar: str = Query("", max_length=120), hasta: date | None = None,
                     estado: Literal["todos", "vencido", "desactivado", "prueba", "pagado",
-                                    "cortesia", "invitacion", "borrador"] = "todos"):
+                                    "cortesia", "invitacion", "borrador", "revision"] = "todos"):
     _require_admin(user)
-    hoy = ahora_mx().date()
+    ahora = ahora_mx()
+    hoy = ahora.date()
+    # Cuenta en hora del centro. Historial en la fecha local de cada negocio.
+    fechas = "CASE n.zona_horaria " + " ".join("WHEN %s THEN %s" for _ in ZONAS) + " END"
+    limites = [v for zona in ZONAS for v in (zona, planes.sumar_meses(local(ahora, zona).date(), -24))]
+    historial = f"EXISTS(SELECT 1 FROM citas c WHERE c.negocio_id=n.id AND c.fecha <= {fechas})"
+    cuenta = "(n.plan IN ('prueba','pagado') AND DATEDIFF(%s,n.vence_el)>=90)"
+    revision = f"({cuenta} OR {historial})"
     filtros, args = [], []
     if buscar.strip():
         filtros.append("""(LOCATE(%s,n.nombre) OR LOCATE(%s,n.slug) OR LOCATE(%s,n.whatsapp)
@@ -70,7 +77,10 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
     if hasta:
         filtros.append("n.vence_el<=%s")
         args.append(hasta)
-    if estado == "desactivado":
+    if estado == "revision":
+        filtros.append(revision)
+        args.extend([hoy, *limites])
+    elif estado == "desactivado":
         filtros.append("n.activo=0")
     elif estado == "borrador":
         filtros.append("n.publicado=0")
@@ -83,13 +93,16 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
     donde = " WHERE " + " AND ".join(filtros) if filtros else ""
     tamano = 20
     with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        cursor.execute("SELECT COUNT(*) AS pendientes FROM negocios n WHERE " + revision, [hoy, *limites])
+        pendientes = cursor.fetchone()["pendientes"]
         cursor.execute("SELECT COUNT(*) AS total FROM negocios n" + donde, args)
         total = cursor.fetchone()["total"]
         paginas = max(1, (total + tamano - 1) // tamano)
         pagina = min(paginas, pagina)
         # Las subconsultas se limitan a los negocios de la página. Fechas en hora del centro de México.
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT n.id, n.nombre, n.slug, n.tipo, n.whatsapp, n.activo, n.vence_el, n.plan,
+                   {cuenta} AS revisar_cuenta, {historial} AS revisar_historial,
                    n.publicado, n.publicado_el, r.fecha AS primera_reserva_publica,
                    n.zona_horaria, UNIX_TIMESTAMP(n.creado_en) AS alta,
                    (SELECT MIN(fecha_pago) FROM cobros WHERE negocio_id=n.id) AS primer_pago,
@@ -110,7 +123,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
             LEFT JOIN primeras_reservas r ON r.negocio_id=n.id
             LEFT JOIN fundadores f ON f.negocio_id=n.id
             ORDER BY n.nombre,n.id
-        """, [hoy, *args, tamano, (pagina - 1) * tamano])
+        """, [hoy, *limites, hoy, *args, tamano, (pagina - 1) * tamano])
         filas = cursor.fetchall()
         for n in filas:
             for campo in ("alta", "ultima_cita_creada"):
@@ -129,7 +142,7 @@ def listar_negocios(user: TokenData = Depends(get_current_user), pagina: int = Q
             FROM negocios n LEFT JOIN primeras_reservas r ON r.negocio_id=n.id
             GROUP BY n.tipo ORDER BY n.tipo
         """)
-        return {"pagina": pagina, "paginas": paginas, "total": total, "negocios": filas,
+        return {"revisiones": pendientes, "pagina": pagina, "paginas": paginas, "total": total, "negocios": filas,
                 "clics": clics, "giros": cursor.fetchall(), "fundador_disponible": planes.fundador_disponible(cursor)}
 
 

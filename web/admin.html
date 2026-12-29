@@ -40,6 +40,7 @@
         <summary>Resultados comerciales globales</summary>
         <div id="resultados" class="small mt-2"></div>
     </details>
+    <div id="revision-datos" class="alert alert-warning" role="status" hidden></div>
     <form class="tarjeta" id="filtros" data-admin-submit="filtrar">
         <label for="buscar-negocio">Nombre, enlace, correo o WhatsApp</label>
         <input id="buscar-negocio" type="search" class="form-control" maxlength="120">
@@ -48,6 +49,7 @@
                 <label for="filtro-estado">Estado</label>
                 <select id="filtro-estado" class="form-select">
                     <option value="todos">Todos</option><option value="invitacion">Invitación pendiente</option>
+                    <option value="revision">Revisar conservación</option>
                     <option value="borrador">Sin publicar</option><option value="prueba">En prueba</option>
                     <option value="cortesia">Cortesía vigente</option><option value="pagado">Cobrado vigente</option>
                     <option value="vencido">Vencido</option><option value="desactivado">Desactivado</option>
