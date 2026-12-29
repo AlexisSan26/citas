@@ -132,3 +132,29 @@ def test_m23_zip_imagenes_y_pausa_explicita(client, negocio, crear_negocio, sql,
     assert client.get("/publico/" + ajeno["slug"]).status_code == 200
     assert client.get("/cita/" + token).status_code == 200
     assert client.post("/cita/" + token + "/cancelar").status_code == 200
+
+
+def test_m23_referencia_de_pago_solo_en_recibos_del_negocio(client, negocio, crear_negocio,
+                                                           crear_usuario, sql, fecha_futura, tmp_path):
+    import csv
+    from test_bloque7 import _cobro
+
+    admin = crear_usuario(None, "admin")["headers"]
+    n = negocio["id"]
+    id_cita = cita(client, sql, negocio, fecha_futura)
+    for negocio_id, referencia in [(n, "pago-local-23"), (crear_negocio()["id"], "pago-ajeno-23")]:
+        pago = _cobro(client, admin, negocio_id, referencia)
+        client.post(f"/admin/negocios/{negocio_id}/cobros", headers=admin, json=pago).raise_for_status()
+    tmp_path.chmod(0o700)
+    with _conexion_admin() as con:
+        con.database = TEST_SCHEMA
+        tramitar(con, tmp_path, "dueno", n, "negocio", verificado=True)
+        tramitar(con, tmp_path, "cliente", n, "cliente", [id_cita], verificado=True)
+    with ZipFile(tmp_path / "dueno.zip") as z:
+        recibos = json.loads(z.read("datos.json"))["cobros"]
+        filas = csv.DictReader(z.read("cobros.csv").decode("utf-8-sig").splitlines())
+        for tabla in (recibos, filas):
+            assert [fila["referencia"] for fila in tabla] == ["pago-local-23"]
+    with ZipFile(tmp_path / "cliente.zip") as z:
+        assert "cobros.csv" not in z.namelist()
+        assert "cobros" not in json.loads(z.read("datos.json"))

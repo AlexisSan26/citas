@@ -60,7 +60,7 @@ def datos(cur, negocio, alcance, ids):
                 ("servicio_extras", "id,servicio_id,nombre,precio,duracion_min,activo,orden", "id"),
                 ("telefonos_bloqueados", "telefono,motivo", "id"),
                 ("fundadores", "desde,perdido", "desde"),
-                ("cobros", "id AS recibo,nivel,importe,meses,desde,hasta,aplica_el,fecha_pago,metodo,"
+                ("cobros", "id AS recibo,referencia,nivel,importe,meses,desde,hasta,aplica_el,fecha_pago,metodo,"
                  "oferta_version,verificado_utc,'Recibo interno. No es CFDI.' AS leyenda", "id")]:
             cur.execute(f"SELECT {campos} FROM {tabla} WHERE negocio_id=%s ORDER BY {orden} FOR UPDATE", (negocio,))
             resultado[tabla] = cur.fetchall()
