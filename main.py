@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 from urllib.parse import urlsplit
 from uuid import uuid4
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.routing import Match
@@ -19,7 +19,7 @@ from slowapi.errors import RateLimitExceeded
 from auth import register_auth_routes, register_google_route, register_yo_route, limiter, limite_general
 from cotizaciones import validar_configuracion_cotizaciones
 from database import conectar_bd
-from esquema import verificar_arranque
+from esquema import VERSION, verificar_arranque
 from routers import publico, panel, admin, registro, recuperacion
 
 load_dotenv()
@@ -40,6 +40,7 @@ async def preparar_api(app):
         validar_configuracion_cotizaciones()
         with conectar_bd() as conexion:
             evidencia = verificar_arranque(conexion)
+        app.state.version_detectada = evidencia["version"]
         logging.getLogger("esquema").info("Esquema verificado %s", evidencia)
     yield
 
@@ -270,7 +271,7 @@ def inicio():
 
 
 @app.get("/salud")
-def salud():
+def salud(response: Response):
     """Health check de API y conectividad MySQL sin exponer métricas comerciales."""
     conn = None
     cursor = None
@@ -279,6 +280,12 @@ def salud():
         cursor = conn.cursor()
         cursor.execute("SELECT 1")
         cursor.fetchone()
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Esquema-Requerido"] = f"{VERSION:03}"
+        response.headers["X-Esquema-Inicio"] = getattr(app.state, "version_detectada", None) or "desconocido"
+        commit = os.getenv("RENDER_GIT_COMMIT", "")
+        if re.fullmatch("[0-9a-f]{40}", commit):
+            response.headers["X-Revision"] = commit
         return {"estado": "ok"}
     except Exception:
         logging.getLogger("salud").exception("Fallo al consultar la base de datos")

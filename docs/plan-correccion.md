@@ -59,7 +59,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 8 | B10 | Corregido | medir_panel.py y navegador.py. Dos scripts menos al abrir y 13 % menos bytes gzip en frío. Tiempo real pendiente. |
 | 8 | B11 | Corregido | Ficha vigente, guía anterior archivada y contraste con auth.py y sesion.js en test_seguridad.py. |
 | 9 | A08 | Preparado | test_respaldo.py. Falta almacenamiento independiente, cuotas y ensayo cronometrado en otra instancia. |
-| 9 | A09 | Pendiente | — |
+| 9 | A09 | Preparado | test_operacion.py. Cron confirmado por el titular. Pendientes capacidad permanente y verificación externa. |
 | 9 | M22 | Pendiente | — |
 | 9 | A06 | Pendiente | — |
 | 9 | A07 | Pendiente | — |
