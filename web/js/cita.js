@@ -318,6 +318,7 @@ async function cargarAgendaPublica(slug) {
         $("btn-recuperar").disabled = false;
     }
     aplicarApariencia(_negocio);
+    $("privacidad-negocio").textContent = _negocio.nombre;
     $("zona-negocio").textContent = "Horarios del negocio · " + ZONAS_MX[_negocio.zona_horaria || CENTRO_MX];
     _pintarServicios();
     mostrarVista("vista-agendar", false);

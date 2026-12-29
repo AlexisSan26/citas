@@ -171,7 +171,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = {"id": 8, "slug": carga["slug"], "invitacion": "z" * 43}
         elif ruta == "/auth/activar":
             assert carga["invitacion"] == "z" * 43 and carga["acepta_privacidad"] is True
-            assert carga["aviso_version"] == "2026-12-24"
+            assert carga["aviso_version"] == "2026-12-29-borrador"
             datos = {"mensaje": "Cuenta activada"}
         elif ruta == "/admin/negocios":
             datos = {"pagina": 1, "total": 1, "paginas": 1, "clics": {}, "giros": [], "negocios": [

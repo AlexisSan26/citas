@@ -320,7 +320,7 @@ def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno,
 
 def _activacion(invitacion):
     return {"invitacion": invitacion, "password": "secreta123", "acepta_privacidad": True,
-            "aviso_version": "2026-12-24"}
+            "aviso_version": "2026-12-29-borrador"}
 
 
 def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
@@ -352,4 +352,4 @@ def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
     assert _login(client, datos).status_code == 200
     fila = sql("SELECT invitacion_hash, aviso_version, aviso_aceptado_utc FROM usuarios WHERE negocio_id=%s",
                (negocio,), uno=True)
-    assert fila["invitacion_hash"] is None and fila["aviso_version"] == "2026-12-24" and fila["aviso_aceptado_utc"]
+    assert fila["invitacion_hash"] is None and fila["aviso_version"] == "2026-12-29-borrador" and fila["aviso_aceptado_utc"]

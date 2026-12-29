@@ -13,7 +13,7 @@ from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_erro
 from models import NegocioNuevo, PasswordNueva
 
 router = APIRouter()
-AVISO_VERSION = "2026-12-24"
+AVISO_VERSION = "2026-12-29-borrador"
 
 SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
              "unas": [("Manicura", 180, 60), ("Uñas acrílicas", 350, 120)],
@@ -37,7 +37,7 @@ class Registro(BaseModel):
 @auth.limiter.limit("5/day")
 def registrar(request: Request, datos: Registro):
     if not datos.acepta_privacidad:
-        raise HTTPException(status_code=400, detail="Debes aceptar las condiciones y el aviso de privacidad.")
+        raise HTTPException(status_code=400, detail="Confirma que leíste la información de privacidad.")
     if datos.aviso_version != AVISO_VERSION:
         raise HTTPException(status_code=409, detail="El aviso cambió. Recarga y lee la versión actual.")
     if datos.web:
@@ -114,7 +114,7 @@ class Activacion(BaseModel):
 @auth.limiter.limit("10/minute")
 def activar_dueno(request: Request, datos: Activacion):
     if not datos.acepta_privacidad or datos.aviso_version != AVISO_VERSION:
-        raise HTTPException(status_code=400, detail="Revisa y acepta el aviso vigente antes de continuar.")
+        raise HTTPException(status_code=400, detail="Revisa la información de privacidad y confirma su lectura.")
     conexion = conectar_bd()
     cursor = None
     try:

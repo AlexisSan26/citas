@@ -84,7 +84,7 @@ test("el registro envía el estado de aceptación como booleano", async () => {
         formulario.elements.acepta_privacidad.checked = checked;
         await enviar({ preventDefault() {} });
         assert.equal(cuerpo.acepta_privacidad, checked);
-        assert.equal(cuerpo.aviso_version, "2026-12-24");
+        assert.equal(cuerpo.aviso_version, "2026-12-29-borrador");
     }
 });
 

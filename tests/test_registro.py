@@ -4,7 +4,7 @@
 def _registrar(client, monkeypatch, email="nuevo@gmail.com", **cambios):
     monkeypatch.setattr("auth._verificar_google",
                         lambda c: {"email": email, "sub": "s-" + email, "email_verified": True})
-    datos = {"zona_horaria": "America/Mexico_City", "credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-24", "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
+    datos = {"zona_horaria": "America/Mexico_City", "credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-29-borrador", "nombre": "El Filo", "slug": "nuevo-filo", "whatsapp": "2281112233", **cambios}
     datos.setdefault("repetir_whatsapp", datos["whatsapp"])
     return client.post("/auth/google/registro", json=datos)
 
@@ -36,7 +36,7 @@ def test_registro_error_temporal_de_google_responde_503(client, monkeypatch):
 
     monkeypatch.setattr("auth._verificar_google", falla)
     respuesta = client.post("/auth/google/registro", json={
-        "zona_horaria": "America/Mexico_City", "credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-24", "nombre": "El Filo", "slug": "nuevo-filo",
+        "zona_horaria": "America/Mexico_City", "credential": "x" * 40, "acepta_privacidad": True, "aviso_version": "2026-12-29-borrador", "nombre": "El Filo", "slug": "nuevo-filo",
         "whatsapp": "2281112233", "repetir_whatsapp": "2281112233"
     })
     assert respuesta.status_code == 503
@@ -51,7 +51,7 @@ def test_version_aceptada_y_fecha_del_servidor(client, sql, monkeypatch):
     assert r.status_code == 200
     fila = sql("SELECT aviso_version, aviso_aceptado_utc, UTC_TIMESTAMP() AS ahora FROM usuarios "
                "WHERE email='aviso@gmail.com'", uno=True)
-    assert fila["aviso_version"] == "2026-12-24"
+    assert fila["aviso_version"] == "2026-12-29-borrador"
     assert antes <= fila["aviso_aceptado_utc"] <= fila["ahora"]
 
 
@@ -67,7 +67,7 @@ def test_aviso_publicado_y_enlazado():
     web = Path(__file__).parents[1] / "web"
     for nombre in ["cita.html", "js/registro.js"]:
         assert 'href="/privacidad.html' in (web / nombre).read_text(encoding="utf8")
-    assert "2026-12-24" in (web / "privacidad.html").read_text(encoding="utf8")
+    assert "2026-12-29-borrador" in (web / "privacidad.html").read_text(encoding="utf8")
 
 
 def test_direcciones_reservadas_coinciden_en_api_pages_y_reservas():
@@ -112,3 +112,15 @@ def test_b03_contrato_de_direcciones_y_limites(client):
     assert f"max_dias_adelante ?? {DIAS_CLIENTE}" in cita
     assert f"_ensayoCita ? {DIAS_CLIENTE} : sesionCachePanel.maxDiasAdelante ?? {DIAS_PANEL}" in panel
     assert f'aviso_version: "{AVISO_VERSION}"' in (js / "registro.js").read_text(encoding="utf8")
+
+
+def test_a06_borrador_identifica_finalidad_y_limites_antes_de_capturar():
+    from pathlib import Path
+    web = Path(__file__).parents[1] / "web"
+    for pagina, marca in [("cita.html", 'id="cli-nombre"'), ("panel.html", 'id="google-boton"'),
+                          ("js/registro.js", 'id="registro-nombre"'), ("cuenta/activar.html", 'id="nueva"')]:
+        antes = (web / pagina).read_text(encoding="utf8").split(marca)[0]
+        for dato in ("Borrador", "Alexis Sanchez Portilla", "domicilio pendiente", "limitar", "/privacidad.html"):
+            assert dato in antes
+    aviso = (web / "privacidad.html").read_text(encoding="utf8")
+    assert "[PENDIENTE]" in aviso and "2026-12-29-borrador" in aviso

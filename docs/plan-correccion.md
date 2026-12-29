@@ -61,7 +61,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 9 | A08 | Preparado | test_respaldo.py. Falta almacenamiento independiente, cuotas y ensayo cronometrado en otra instancia. |
 | 9 | A09 | Preparado | test_operacion.py. Cron confirmado por el titular. Pendientes capacidad permanente y verificación externa. |
 | 9 | M22 | Preparado | test_operacion.py y test_bloque5.py. Faltan suplente, rebotes, renovación y alertas externas. |
-| 9 | A06 | Pendiente | — |
+| 9 | A06 | Borrador | Versión 2026-12-29-borrador en test_registro.py y navegador_api.py. Falta domicilio y validación de responsables y texto. |
 | 9 | A07 | Pendiente | — |
 | 9 | M23 | Pendiente | — |
 | 9 | B09 | Pendiente | — |

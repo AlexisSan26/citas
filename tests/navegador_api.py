@@ -450,6 +450,8 @@ def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
     pagina.goto(SITIO + "/panel.html")
     pagina.evaluate("mostrarRegistro('simulado')")
     pagina.keyboard.press("Tab")
+    expect(pagina.locator("#registro-negocio a").first).to_be_focused()
+    pagina.keyboard.press("Tab")
     expect(pagina.locator("#registro-nombre")).to_be_focused()
     revisar("registro")
     pagina.goto(SITIO + "/cita.html?n=" + negocio["slug"])
