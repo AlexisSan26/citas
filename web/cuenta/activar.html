@@ -14,7 +14,7 @@
     <section class="card login-card">
         <h1 class="h4 fw-bold">Activa tu cuenta</h1>
         <form id="activar">
-            <p class="small">Borrador · Alexis Sanchez Portilla (Sancodex), domicilio pendiente. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>. <a href="/privacidad.html#condiciones" target="_blank" rel="noopener noreferrer">Condiciones en revisión</a>.</p>
+            <p class="small">Borrador · Alexis Sanchez Portilla (Sancodex), domicilio pendiente. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>. <a href="/cuenta/condiciones-2026-12-29-borrador.html" target="_blank" rel="noopener noreferrer">Condiciones en revisión</a>.</p>
         <p>Elige tu contraseña para entrar a Agenda Ya.</p>
             <label for="nueva">Contraseña (mínimo 8 caracteres)</label>
             <input type="password" id="nueva" class="form-control mb-3" autocomplete="new-password" minlength="8" maxlength="72" required>
@@ -22,6 +22,7 @@
             <input type="password" id="repetir" class="form-control mb-3" autocomplete="new-password" required>
             <label class="mb-3"><input type="checkbox" id="acepto" required> He leído el
                 <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad en revisión</a></label>
+            <label class="mb-3"><input type="checkbox" id="condiciones-leidas" required> He leído las condiciones en revisión. La prueba no autoriza cobros.</label>
             <button type="submit" class="btn btn-dark w-100">Activar cuenta</button>
         </form>
         <p id="mensaje" class="mt-2" role="status"></p>
@@ -31,6 +32,6 @@
 <script src="/entorno.js"></script>
 <script src="/js/peticion.js"></script>
 <script src="/js/api.js"></script>
-<script src="/js/activar.js?v=029"></script>
+<script src="/js/activar.js?v=030"></script>
 </body>
 </html>

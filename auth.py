@@ -318,7 +318,7 @@ def register_yo_route(app):
                 "rol": user.rol,
                 "zona_horaria": user.zona_horaria,
                 "plan_vencido": user.plan_vencido,
-                "suscripcion": suscripciones.ficha(cursor, user.id_negocio, datetime.now(TZ_MX).date())
+                "suscripcion": suscripciones.ficha(cursor, user.id_negocio, datetime.now(TZ_MX).date(), user.id_usuario)
                 if user.rol == "dueno" and user.id_negocio else None,
                 "max_dias_adelante": DIAS_PANEL,
                 "publicado": bool(fila and fila["publicado"]),

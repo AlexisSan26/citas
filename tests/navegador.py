@@ -171,6 +171,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = {"id": 8, "slug": carga["slug"], "invitacion": "z" * 43}
         elif ruta == "/auth/activar":
             assert carga["invitacion"] == "z" * 43 and carga["acepta_privacidad"] is True
+            assert carga["confirma_condiciones"] is True and carga["condiciones_version"] == "2026-12-29-borrador"
             assert carga["aviso_version"] == "2026-12-29-borrador"
             datos = {"mensaje": "Cuenta activada"}
         elif ruta == "/admin/negocios":
@@ -684,6 +685,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     for campo in ("nueva", "repetir"):
         activar.locator("#" + campo).fill("solo-para-pruebas")
     activar.locator("#acepto").check()
+    assert not activar.locator("#activar").evaluate("f => f.checkValidity()")
+    activar.locator("#condiciones-leidas").check()
     activar.locator("#activar button").click()
     expect(activar.locator("#entrar")).to_be_visible()
     activar.close()

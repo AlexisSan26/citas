@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from contactos import VENTAS
 
 OFERTA = "2026-12-29"
+CONDICIONES = "2026-12-29-borrador"
 FUNDADOR = 169
 PRECIOS = {"solo": 199, "equipo": 279, "barberia": 379}
 
@@ -151,7 +152,18 @@ def cotizar(cursor, negocio, datos, hoy):
     return {"oferta_version": OFERTA, "desde": desde, "hasta": hasta, "importe": importe, "aplica_el": aplica}
 
 
+def faltan_condiciones(cursor, negocio, usuario=None):
+    if CONDICIONES.endswith("-borrador"):
+        return False
+    cursor.execute("""SELECT 1 FROM usuarios u JOIN condiciones_usuario c ON c.usuario_id=u.id
+        WHERE u.negocio_id=%s AND u.rol='dueno' AND u.activo=1 AND c.version=%s
+        AND c.accion='aceptacion' AND (%s IS NULL OR u.id=%s) LIMIT 1""", (negocio, CONDICIONES, usuario, usuario))
+    return not cursor.fetchone()
+
+
 def registrar_cobro(cursor, negocio, datos, operador, hoy):
+    if faltan_condiciones(cursor, negocio["id"]):
+        raise HTTPException(409, "Falta la aceptación del dueño de las condiciones actuales en su panel.")
     cursor.execute("SELECT id FROM cobros WHERE referencia=%s", (datos.referencia,))
     if cursor.fetchone():
         raise HTTPException(409, "La referencia ya está registrada. Consulta los recibos.")
@@ -179,7 +191,7 @@ def registrar_cobro(cursor, negocio, datos, operador, hoy):
     return {"leyenda": "Recibo interno. No es CFDI.", "recibo": recibo, "referencia": datos.referencia, **resumen}
 
 
-def ficha(cursor, negocio_id, hoy):
+def ficha(cursor, negocio_id, hoy, usuario):
     cursor.execute("""
         SELECT n.plan, n.vence_el, f.desde AS fundador_desde, f.perdido
         FROM negocios n LEFT JOIN fundadores f ON f.negocio_id=n.id WHERE n.id=%s
@@ -194,6 +206,7 @@ def ficha(cursor, negocio_id, hoy):
     descuento = fin and renovar == "solo" and inicio < fin and meses_disponibles(cursor, negocio_id)
     return {
         "plan": negocio["plan"], "nivel": NOMBRES[nivel], "cupo": CUPOS[nivel],
+        "condiciones_pendientes": CONDICIONES if faltan_condiciones(cursor, negocio_id, usuario) else None,
         "whatsapp_ventas": VENTAS, "renovar": NOMBRES[renovar], "mensualidad": FUNDADOR if descuento else PRECIOS[renovar],
         "cambios": [{"fecha": c["aplica_el"], "nivel": NOMBRES[c["nivel"]]} for c in cambios],
         "hoy": hoy, "vence_el": vence, "dias": dias,

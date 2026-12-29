@@ -3,11 +3,12 @@ import secrets
 from hashlib import sha256
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Depends
 from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field, ValidationError
 
 import auth
+import suscripciones
 from zonas import Zona
 from database import conectar_bd, cerrar_recursos, revertir_transaccion, es_error_bloqueo_mysql
 from models import NegocioNuevo, PasswordNueva
@@ -20,7 +21,43 @@ SERVICIOS = {"barberia": [("Corte", 120, 30), ("Corte y barba", 180, 60)],
              "otro": [("Servicio", 100, 30)]}
 
 
-class Registro(BaseModel):
+class Condiciones(BaseModel):
+    confirma_condiciones: bool = Field(strict=True)
+    condiciones_version: str = Field(max_length=32)
+
+
+def validar_condiciones(datos):
+    if not datos.confirma_condiciones:
+        raise HTTPException(400, "Revisa y confirma las condiciones por separado.")
+    if datos.condiciones_version != suscripciones.CONDICIONES:
+        raise HTTPException(409, "Las condiciones cambiaron. Recarga y revisa la versión actual.")
+
+
+def guardar_condiciones(cursor, usuario, origen):
+    version = suscripciones.CONDICIONES
+    accion = "lectura" if version.endswith("-borrador") else "aceptacion"
+    cursor.execute("""INSERT INTO condiciones_usuario (usuario_id, version, accion, origen, fecha_utc)
+                      VALUES (%s,%s,%s,%s,UTC_TIMESTAMP())""", (usuario, version, accion, origen))
+
+
+@router.post("/yo/condiciones")
+@auth.con_plan_vencido
+def confirmar_condiciones(datos: Condiciones, user=Depends(auth.get_current_user)):
+    if user.rol != "dueno":
+        raise HTTPException(403, "Solo el dueño puede confirmar las condiciones.")
+    validar_condiciones(datos)
+    with conectar_bd() as con, con.cursor() as cursor:
+        cursor.execute("SELECT id FROM usuarios WHERE id=%s AND negocio_id=%s AND activo=1 FOR UPDATE",
+                       (user.id_usuario, user.id_negocio))
+        if not cursor.fetchone():
+            raise HTTPException(403, "Sesión vencida")
+        if suscripciones.faltan_condiciones(cursor, user.id_negocio, user.id_usuario):
+            guardar_condiciones(cursor, user.id_usuario, "panel")
+            con.commit()
+        return {"mensaje": "Sin condiciones pendientes"}
+
+
+class Registro(Condiciones):
     zona_horaria: Zona
     credential: str = Field(min_length=20, max_length=4096)
     acepta_privacidad: bool = Field(strict=True)
@@ -40,6 +77,7 @@ def registrar(request: Request, datos: Registro):
         raise HTTPException(status_code=400, detail="Confirma que leíste la información de privacidad.")
     if datos.aviso_version != AVISO_VERSION:
         raise HTTPException(status_code=409, detail="El aviso cambió. Recarga y lee la versión actual.")
+    validar_condiciones(datos)
     if datos.web:
         raise HTTPException(status_code=400, detail="No se pudo crear el negocio")
     try:
@@ -81,6 +119,7 @@ def registrar(request: Request, datos: Registro):
         usuario = insertar("INSERT INTO usuarios (negocio_id, email, password_hash, google_sub, rol, "
                            "aviso_version, aviso_aceptado_utc) VALUES (%s, %s, %s, %s, 'dueno', %s, UTC_TIMESTAMP())",
                            (negocio, email, auth.pwd_context.hash(n.password), info["sub"], AVISO_VERSION))
+        guardar_condiciones(cursor, usuario, "registro")
         nombre = (info.get("given_name") or n.nombre)[:60]
         prestador = insertar("INSERT INTO prestadores (negocio_id, nombre) VALUES (%s, %s)", (negocio, nombre))
         for servicio, precio, minutos in SERVICIOS[n.tipo]:
@@ -103,7 +142,7 @@ def registrar(request: Request, datos: Registro):
     finally:
         cerrar_recursos(cursor, conexion)
 
-class Activacion(BaseModel):
+class Activacion(Condiciones):
     invitacion: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
     password: PasswordNueva
     acepta_privacidad: bool = Field(strict=True)
@@ -115,6 +154,7 @@ class Activacion(BaseModel):
 def activar_dueno(request: Request, datos: Activacion):
     if not datos.acepta_privacidad or datos.aviso_version != AVISO_VERSION:
         raise HTTPException(status_code=400, detail="Revisa la información de privacidad y confirma su lectura.")
+    validar_condiciones(datos)
     conexion = conectar_bd()
     cursor = None
     try:
@@ -135,6 +175,7 @@ def activar_dueno(request: Request, datos: Activacion):
         """, (auth.pwd_context.hash(datos.password), AVISO_VERSION, fila[0], huella))
         if cursor.rowcount != 1:
             raise error
+        guardar_condiciones(cursor, fila[0], "invitacion")
         cursor.execute("UPDATE negocios SET plan='prueba', vence_el=%s WHERE id=%s AND plan='invitacion'",
                        (datetime.now(auth.TZ_MX).date() + timedelta(days=14), fila[1]))
         conexion.commit()

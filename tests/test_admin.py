@@ -319,7 +319,7 @@ def test_admin_recibe_solo_cantidad_de_conflictos(client, admin, negocio, dueno,
 
 
 def _activacion(invitacion):
-    return {"invitacion": invitacion, "password": "secreta123", "acepta_privacidad": True,
+    return {"invitacion": invitacion, "password": "secreta123", "acepta_privacidad": True, "confirma_condiciones": True, "condiciones_version": "2026-12-29-borrador",
             "aviso_version": "2026-12-29-borrador"}
 
 
@@ -344,6 +344,7 @@ def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
     sql("UPDATE usuarios SET invitacion_vence_utc=UTC_TIMESTAMP() WHERE negocio_id=%s", (negocio,))
     assert client.post("/auth/activar", json=_activacion(renovada)).status_code == 410
     cuerpo = _activacion(client.post(url, headers=admin).json()["invitacion"])
+    assert client.post("/auth/activar", json=dict(cuerpo, confirma_condiciones=False)).status_code == 400
     assert client.post("/auth/activar", json=dict(cuerpo, acepta_privacidad=False)).status_code == 400
     with ThreadPoolExecutor(max_workers=2) as pool:
         estados = list(pool.map(lambda _: client.post("/auth/activar", json=cuerpo).status_code, range(2)))
@@ -352,4 +353,6 @@ def test_invitacion_caduca_y_solo_se_activa_una_vez(client, admin, sql):
     assert _login(client, datos).status_code == 200
     fila = sql("SELECT invitacion_hash, aviso_version, aviso_aceptado_utc FROM usuarios WHERE negocio_id=%s",
                (negocio,), uno=True)
+    evidencia = sql("SELECT accion, origen FROM condiciones_usuario c JOIN usuarios u ON u.id=c.usuario_id WHERE u.negocio_id=%s", (negocio,))
+    assert evidencia == [{"accion": "lectura", "origen": "invitacion"}]
     assert fila["invitacion_hash"] is None and fila["aviso_version"] == "2026-12-29-borrador" and fila["aviso_aceptado_utc"]

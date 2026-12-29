@@ -68,7 +68,7 @@ test("el JWT queda restringido a rutas privadas del origen exacto", async () => 
 test("el registro envía el estado de aceptación como booleano", async () => {
     let enviar, cuerpo;
     const control = { focus() {}, addEventListener() {}, classList: { add() {} } };
-    const formulario = { slug: control, querySelector: () => control, elements: { acepta_privacidad: { checked: true } },
+    const formulario = { slug: control, querySelector: () => control, elements: { confirma_condiciones: { checked: true }, acepta_privacidad: { checked: true } },
         addEventListener: (evento, fn) => { if (evento === "submit") enviar = fn; } };
     const contexto = {
         llenarZonas() {},
@@ -84,6 +84,8 @@ test("el registro envía el estado de aceptación como booleano", async () => {
         formulario.elements.acepta_privacidad.checked = checked;
         await enviar({ preventDefault() {} });
         assert.equal(cuerpo.acepta_privacidad, checked);
+        assert.equal(cuerpo.confirma_condiciones, true);
+        assert.equal(cuerpo.condiciones_version, "2026-12-29-borrador");
         assert.equal(cuerpo.aviso_version, "2026-12-29-borrador");
     }
 });

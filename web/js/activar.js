@@ -21,6 +21,7 @@
         try {
             await api("/auth/activar", "POST", {
                 invitacion, password, acepta_privacidad: document.getElementById("acepto").checked,
+                condiciones_version: "2026-12-29-borrador", confirma_condiciones: document.getElementById("condiciones-leidas").checked,
                 aviso_version: "2026-12-29-borrador",
             });
             invitacion = null;

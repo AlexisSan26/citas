@@ -251,6 +251,37 @@ async function iniciarSesion(evento) {
 }
 
 function pintarSuscripcion(plan) {
+    const aviso = document.getElementById("aviso-condiciones");
+    if (aviso) {
+        const version = plan?.condiciones_pendientes;
+        aviso.hidden = !version;
+        aviso.textContent = "";
+        if (version) {
+            const sesion = sesionCachePanel;
+            const enlace = document.createElement("a");
+            enlace.href = "/cuenta/condiciones-" + encodeURIComponent(version) + ".html";
+            enlace.target = "_blank";
+            enlace.rel = "noopener noreferrer";
+            enlace.textContent = "Revisar condiciones " + version;
+            const boton = document.createElement("button");
+            boton.type = "button";
+            boton.className = "btn btn-dark m-1";
+            boton.textContent = "Acepto estas condiciones";
+            boton.addEventListener("click", async () => {
+                if (!cachePanelVigente(sesion)) return;
+                boton.disabled = true;
+                try {
+                    await api("/yo/condiciones", "POST", { condiciones_version: version, confirma_condiciones: true });
+                    if (!cachePanelVigente(sesion) || sesion.suscripcion !== plan) return;
+                    plan.condiciones_pendientes = null;
+                    aviso.hidden = true;
+                } catch {
+                    if (cachePanelVigente(sesion)) aviso.textContent = "Recarga para comprobar si se registró tu aceptación.";
+                }
+            });
+            aviso.append("Antes de renovar, revisa los cambios. ", enlace, " ", boton);
+        }
+    }
     for (const id of ["detalle-plan", "aviso-suscripcion"]) {
         const caja = document.getElementById(id);
         if (!caja) continue;

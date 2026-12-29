@@ -12,7 +12,11 @@ def test_contactos_estaticos_y_ventas_independientes(monkeypatch):
     assert sync.generar("index.html", portada) == portada
     assert sync.generar("privacidad.html", aviso) == aviso
     assert f"https://wa.me/{contactos.VENTAS}" in portada
-    privacidad, soporte = aviso.split('<h2 id="condiciones">')
+    privacidad = aviso
+    nombre = f"cuenta/condiciones-{sync.CONDICIONES}.html"
+    soporte = (sync.WEB / nombre).read_text("utf8")
+    assert sync.generar(nombre, soporte) == soporte
+    assert nombre in privacidad and "Condiciones del servicio</h1>" in soporte
     assert f"mailto:{contactos.PRIVACIDAD}" in privacidad
     assert contactos.numero(contactos.WHATSAPP_PRIVACIDAD) in privacidad
     assert f"https://wa.me/{contactos.WHATSAPP_PRIVACIDAD}" in privacidad

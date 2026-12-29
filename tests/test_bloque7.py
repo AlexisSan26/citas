@@ -193,3 +193,33 @@ def test_a07_evidencia_y_tarifas(client, superadmin, negocio):
     assert recibo["oferta_version"] == OFERTA and recibo["metodo"] == "transferencia"
     assert recibo["verificado_utc"] and recibo["folio_aceptacion"] == "OK-1"
     assert "No es CFDI" in recibo["leyenda"]
+
+
+def test_a07_lectura_y_nueva_version_antes_del_cobro(client, monkeypatch, sql, superadmin):
+    from test_registro import _registrar
+    import suscripciones
+    assert _registrar(client, monkeypatch, confirma_condiciones=False).status_code == 400
+    assert _registrar(client, monkeypatch, condiciones_version="vieja").status_code == 409
+    r = _registrar(client, monkeypatch, email="condiciones@gmail.com", slug="condiciones-prueba", whatsapp="2281117993")
+    r.raise_for_status()
+    h = {"Authorization": "Bearer " + r.json()["access_token"]}
+    u = sql("SELECT id, negocio_id FROM usuarios WHERE email='condiciones@gmail.com'", uno=True)
+    consulta = "SELECT version, accion, origen, fecha_utc FROM condiciones_usuario WHERE usuario_id=%s ORDER BY version"
+    anterior = sql(consulta, (u["id"],))
+    assert len(anterior) == 1 and anterior[0]["accion"] == "lectura" and anterior[0]["fecha_utc"]
+    monkeypatch.setattr(suscripciones, "CONDICIONES", "prueba-aprobada")
+    def pendiente():
+        return client.get("/yo", headers=h).json()["suscripcion"]["condiciones_pendientes"]
+    assert pendiente() == "prueba-aprobada"
+    url = f"/admin/negocios/{u['negocio_id']}/cobros"
+    pago = _cobro(client, superadmin, u["negocio_id"], "nuevo-acuerdo")
+    assert client.post(url, headers=superadmin, json=pago).status_code == 409
+    datos = {"condiciones_version": "prueba-aprobada", "confirma_condiciones": True}
+    assert client.post("/yo/condiciones", headers=h, json=dict(datos, condiciones_version="vieja")).status_code == 409
+    for _ in range(2):
+        client.post("/yo/condiciones", headers=h, json=datos).raise_for_status()
+    assert not pendiente()
+    historial = sql(consulta, (u["id"],))
+    assert len(historial) == 2 and historial[0] == anterior[0]
+    assert historial[1]["accion"] == "aceptacion" and historial[1]["origen"] == "panel"
+    client.post(url, headers=superadmin, json=pago).raise_for_status()

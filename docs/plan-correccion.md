@@ -62,7 +62,7 @@ Auditoría v2 sobre `48be215`. Cada bloque parte de `main` actualizado en su pro
 | 9 | A09 | Preparado | test_operacion.py. Cron confirmado por el titular. Pendientes capacidad permanente y verificación externa. |
 | 9 | M22 | Preparado | test_operacion.py y test_bloque5.py. Faltan suplente, rebotes, renovación y alertas externas. |
 | 9 | A06 | Borrador | Versión 2026-12-29-borrador en test_registro.py y navegador_api.py. Falta domicilio y validación de responsables y texto. |
-| 9 | A07 | Borrador y controles | 029, test_bloque7.py y navegador_api.py. Falta revisar términos, domicilio, IVA y facturación. |
+| 9 | A07 | Borrador y controles | 029 y 030, test_bloque7.py y navegador_api.py. Falta revisar términos, domicilio, IVA y facturación. |
 | 9 | M23 | Preparado | test_privacidad.py y navegador_api.py. Ensayo en datos ficticios, verificación manual y revisión de copias pendientes. |
 | 9 | B09 | Corregido | test_contactos.py y navegador_api.py. Verificar destinos de cada entorno sin publicar el buzón operativo. |
 
@@ -123,7 +123,7 @@ Para reproducir las pruebas de presión y primera carga, consultar [operación](
 
 ## Bloque 9 · Operación y privacidad
 
-- Desde 028, verificar la copia y aplicar solo [029](../db/migraciones/029_evidencia_cobro.sql) antes de integrar. Comprobar el esquema exacto y actualizar primero la API y después la web. Ver [base de datos](base-de-datos.md) y [suscripciones](suscripciones.md).
+- Desde 028, verificar la copia y aplicar [029](../db/migraciones/029_evidencia_cobro.sql) y después [030](../db/migraciones/030_condiciones.sql) antes de integrar. Comprobar el esquema exacto y actualizar primero la API y después la web. Ver [base de datos](base-de-datos.md) y [suscripciones](suscripciones.md).
 - Aviso y condiciones en borrador. Faltan domicilio y revisión del responsable. IVA y facturación pendientes del contador. Los recibos internos no son CFDI. Confirmar la evidencia de aceptación de la oferta por separado.
 - [Operación](operacion.md) recoge las pruebas de correo y cron comunicadas por el titular. Verificar aparte la protección de main, el control del despliegue por SHA, proxies, cuotas, secretos y contactos en destino. Faltan custodia y almacenamiento independiente, simulacro cronometrado, suplente y entrega de alertas.
 - [Bajas](bajas.md) requiere revisión manual y expediente por caso. Sin eliminación automática. M08 mantiene la doble captura y la revisión manual, sin proveedor de códigos. M12 conserva el detalle de las notificaciones por decisión del titular. Quedan las pruebas de dispositivos y la revisión de proveedores.

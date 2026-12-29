@@ -455,7 +455,7 @@ def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
     pagina.keyboard.press("Tab")
     expect(pagina.locator("#registro-negocio a").first).to_be_focused()
     pagina.keyboard.press("Tab")
-    expect(pagina.locator('#registro-negocio a[href$="#condiciones"]')).to_be_focused()
+    expect(pagina.locator('#registro-negocio a[href*="/cuenta/condiciones-"]')).to_be_focused()
     pagina.keyboard.press("Tab")
     expect(pagina.locator("#registro-nombre")).to_be_focused()
     revisar("registro")
@@ -511,3 +511,24 @@ def test_m23_revision_manual(pagina, negocio, crear_usuario, sql):
     expect(pagina.locator("#lista")).to_contain_text("90 días")
     assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert sql("SELECT activo FROM negocios WHERE id=%s", (negocio["id"],), uno=True)["activo"]
+
+
+def test_a07_condiciones_independientes_y_version_nueva(pagina, dueno, monkeypatch):
+    import suscripciones
+    for tema in ("dark", "light"):
+        pagina.emulate_media(color_scheme=tema)
+        pagina.goto(SITIO + "/privacidad.html")
+        pagina.locator("#condiciones a").click()
+        expect(pagina.locator("h1")).to_have_text("Condiciones del servicio")
+        expect(pagina.locator("body")).to_contain_text(suscripciones.CONDICIONES)
+        assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    monkeypatch.setattr(suscripciones, "CONDICIONES", "version-simulada")
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    aviso = pagina.locator("#aviso-condiciones")
+    expect(aviso).to_contain_text("version-simulada")
+    aviso.locator("button").click()
+    expect(aviso).to_be_hidden()
+    pagina.reload()
+    expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
+    expect(aviso).to_be_hidden()

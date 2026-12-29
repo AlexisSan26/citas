@@ -22,9 +22,14 @@ sesiones_revocadas movimientos_cita intentos_reserva recuperacion_dueno factor_a
 limites_acceso cobros fundadores clics_portada primeras_reservas""".split()
 
 
+def tablas(datos):
+    # 028 y 029 permanecen disponibles para el ensayo previo a migrar.
+    return TABLAS + (["condiciones_usuario"] if "condiciones_usuario" in dict(datos["tablas"]) else [])
+
+
 def inventario(con):
     datos = esquema.estructura(con)
-    if dict(datos["tablas"]) != dict.fromkeys(TABLAS, "InnoDB"):
+    if dict(datos["tablas"]) != dict.fromkeys(tablas(datos), "InnoDB"):
         raise ValueError("La base no corresponde al inventario de Agenda Ya")
     with con.cursor() as cur:
         cur.execute("SELECT @@foreign_key_checks, @@unique_checks")
@@ -60,7 +65,7 @@ def copiar(con, archivo, clave):
 
             escribir(0, [esquema.huella(datos), ahora])
             i = 0
-            for tabla in TABLAS:
+            for tabla in tablas(datos):
                 for fila in filas(con, datos, tabla):
                     i += 1
                     escribir(i, [tabla, fila])
@@ -81,9 +86,9 @@ def restaurar(con, archivo, clave):
     con.start_transaction(isolation_level="SERIALIZABLE")
     try:
         datos = inventario(con)
-        sumas = {t: hashlib.sha256() for t in TABLAS}
+        sumas = {t: hashlib.sha256() for t in tablas(datos)}
         with con.cursor() as cur, archivo.open("rb") as entrada:
-            for tabla in TABLAS:
+            for tabla in tablas(datos):
                 cur.execute(f"SELECT 1 FROM {tabla} LIMIT 1 FOR UPDATE")
                 if cur.fetchone():
                     raise ValueError("El destino debe estar vacío")
@@ -109,7 +114,7 @@ def restaurar(con, archivo, clave):
                             valores)
             else:
                 raise ValueError("Copia incompleta")
-        for tabla in TABLAS:
+        for tabla in tablas(datos):
             real = hashlib.sha256()
             for fila in filas(con, datos, tabla):
                 real.update(json.dumps(fila).encode())
@@ -167,7 +172,7 @@ if __name__ == "__main__":
     p.add_argument("accion", choices=["copiar", "restaurar", "revisar"])
     p.add_argument("base")
     p.add_argument("archivo", type=Path)
-    p.add_argument("--esperada", type=int, choices=(28, esquema.VERSION), default=esquema.VERSION)
+    p.add_argument("--esperada", type=int, choices=(28, 29, esquema.VERSION), default=esquema.VERSION)
     a = p.parse_args()
     inicio = time.monotonic()
     try:
