@@ -1,7 +1,7 @@
 """Operación manual local al operador. Nunca se ejecuta al vencer ni desde la API."""
 import argparse
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import io
 import json
@@ -19,7 +19,9 @@ from zonas import local
 
 
 def datos(cur, negocio, alcance, ids):
-    cur.execute("""SELECT id,nombre,slug,whatsapp,direccion,zona_horaria,vence_el,plan,activo
+    cur.execute("""SELECT id,nombre,slug,whatsapp,direccion,zona_horaria,vence_el,plan,activo,
+                          tipo,plantilla,tema,color_principal,color_fondo,mensaje_bienvenida,instagram,
+                          publicado,publicado_el,creado_en
                    FROM negocios WHERE id=%s FOR UPDATE""", (negocio,))
     n = cur.fetchone()
     if not n or alcance not in ("cliente", "historial", "negocio"):
@@ -55,11 +57,17 @@ def datos(cur, negocio, alcance, ids):
                 ("usuarios", "id,email,rol", "id"), ("prestadores", "id,nombre,activo", "id"),
                 ("servicios", "id,padre_id,nombre,precio,duracion_min,activo", "id"),
                 ("prestador_servicios", "prestador_id,servicio_id", "prestador_id,servicio_id"),
-                ("servicio_extras", "id,servicio_id,nombre,precio,duracion_min,activo", "id"),
+                ("servicio_extras", "id,servicio_id,nombre,precio,duracion_min,activo,orden", "id"),
                 ("telefonos_bloqueados", "telefono,motivo", "id"),
-                ("cobros", "nivel,importe,meses,desde,hasta,fecha_pago,metodo", "id")]:
+                ("fundadores", "desde,perdido", "desde"),
+                ("cobros", "id AS recibo,nivel,importe,meses,desde,hasta,aplica_el,fecha_pago,metodo,"
+                 "oferta_version,verificado_utc,'Recibo interno. No es CFDI.' AS leyenda", "id")]:
             cur.execute(f"SELECT {campos} FROM {tabla} WHERE negocio_id=%s ORDER BY {orden} FOR UPDATE", (negocio,))
             resultado[tabla] = cur.fetchall()
+        cur.execute("""SELECT c.usuario_id,c.version,c.accion,c.origen,c.fecha_utc FROM condiciones_usuario c
+                       JOIN usuarios u ON u.id=c.usuario_id WHERE u.negocio_id=%s
+                       ORDER BY c.usuario_id,c.version FOR UPDATE""", (negocio,))
+        resultado["condiciones"] = cur.fetchall()
         for tabla in ("horarios", "bloqueos"):
             cur.execute(f"""SELECT h.* FROM {tabla} h JOIN prestadores p ON p.id=h.prestador_id
                             WHERE p.negocio_id=%s ORDER BY h.id FOR UPDATE""", (negocio,))
@@ -67,9 +75,16 @@ def datos(cur, negocio, alcance, ids):
     # Las imágenes y restricciones no se entregan al cliente. Incluir su estado
     # en la revisión para que un cambio invalide la autorización pendiente.
     if alcance == "negocio":
-        cur.execute("SELECT tipo,SHA2(datos,256) AS huella FROM imagenes WHERE negocio_id=%s ORDER BY tipo FOR UPDATE",
-                    (negocio,))
-        n["imagenes"] = cur.fetchall()
+        cur.execute("SELECT tipo,mime,datos FROM imagenes WHERE negocio_id=%s ORDER BY tipo FOR UPDATE", (negocio,))
+        imagenes = {}
+        for imagen in cur.fetchall():
+            extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(imagen["mime"])
+            if imagen["tipo"] not in ("logo", "portada") or not extension:
+                raise ValueError("Revisar imagen antes de entregar")
+            imagenes["imagenes/" + imagen["tipo"] + "." + extension] = imagen["datos"]
+        n["imagenes"] = imagenes
+        resultado["imagenes"] = [{"archivo": ruta, "sha256": sha256(datos).hexdigest()}
+                                 for ruta, datos in imagenes.items()]
     elif alcance == "cliente":
         cur.execute("SELECT id,motivo FROM telefonos_bloqueados WHERE negocio_id=%s AND telefono=%s FOR UPDATE",
                     (negocio, citas[0]["cliente_telefono"]))
@@ -82,9 +97,18 @@ def celda(valor):
     return "'" + texto if texto.lstrip().startswith(("=", "+", "-", "@")) or texto.startswith(("\t", "\r", "\n")) else texto
 
 
-def exportar(archivo, contenido, registros):
+def exportar(archivo, contenido, registros, imagenes):
     with archivo.open("xb") as salida, ZipFile(salida, "w", ZIP_DEFLATED) as zipfile:
         zipfile.writestr("datos.json", contenido)
+        zipfile.writestr("LEEME.txt",
+            "Agenda Ya · Exportación privada\n"
+            "datos.json contiene los registros del alcance verificado. Cada CSV contiene una tabla en UTF-8.\n"
+            "Los identificadores relacionan citas, extras y movimientos. Las horas de las citas son locales.\n"
+            "Los valores de texto que parecen fórmulas llevan una comilla de protección en el CSV.\n"
+            "Las imágenes propias, cuando existan y correspondan al alcance, están en imagenes/.\n"
+            "Los recibos son internos y no son CFDI. Protege esta copia y no la compartas públicamente.\n")
+        for ruta, datos in imagenes.items():
+            zipfile.writestr(ruta, datos)
         for nombre, filas in registros.items():
             if not filas:
                 continue
@@ -124,7 +148,7 @@ def suprimir(cur, n, alcance, citas):
     cur.execute("UPDATE fundadores SET perdido=1 WHERE negocio_id=%s", (negocio,))
 
 
-def tramitar(con, carpeta, folio, negocio, alcance, ids=(), *, verificado=False, aprobacion=None, entregado=False):
+def tramitar(con, carpeta, folio, negocio, alcance, ids=(), *, verificado=False, aprobacion=None, entregado=False, pausar=None):
     if not verificado or not re.fullmatch(r"[A-Za-z0-9_-]{4,48}", folio):
         raise ValueError("Verificar identidad y folio")
     if carpeta.stat().st_mode & 0o077:
@@ -135,28 +159,43 @@ def tramitar(con, carpeta, folio, negocio, alcance, ids=(), *, verificado=False,
     try:
         with con.cursor(dictionary=True) as cur:
             n, filas = datos(cur, negocio, alcance, ids)
+            if pausar is not None:
+                if (alcance != "negocio" or aprobacion is not None or entregado or pausar != n["slug"]
+                        or not n["activo"] or not n["publicado"]):
+                    raise ValueError("Verificar la publicación y la autorización de salida")
+                cur.execute("UPDATE negocios SET publicado=0 WHERE id=%s", (negocio,))
+                filas["negocio"][0]["publicado"] = 0
             contenido = json.dumps(filas, ensure_ascii=False, default=str, sort_keys=True).encode()
-            control = json.dumps([folio, negocio, alcance, n.get("imagenes"), n.get("bloqueo")], sort_keys=True)
+            control = json.dumps([folio, negocio, alcance, n.get("bloqueo")], sort_keys=True)
             resumen = sha256(control.encode() + contenido).hexdigest()
             caso = dict(folio=folio, negocio=negocio, alcance=alcance, huella=resumen, citas=len(filas["citas"]))
             def anotar(estado, modo="a"):
                 with registro.open(modo, encoding="utf8") as f:
-                    f.write(json.dumps(dict(caso, estado=estado, utc=datetime.now(timezone.utc).isoformat())) + "\n")
+                    ahora = datetime.now(timezone.utc)
+                    evento = dict(caso, estado=estado, utc=ahora.isoformat())
+                    if estado == "exportado" and alcance == "negocio":
+                        evento["revisar_salida_utc"] = (ahora + timedelta(days=30)).isoformat()
+                    f.write(json.dumps(evento) + "\n")
                     f.flush()
                     os.fsync(f.fileno())
             if aprobacion is None:
                 if registro.exists():
                     raise ValueError("Folio ya utilizado")
-                exportar(archivo, contenido, filas)
+                exportar(archivo, contenido, filas, n.get("imagenes", {}))
                 anotar("exportado", "x")
-                con.rollback()
+                if pausar is None:
+                    con.rollback()
+                else:
+                    con.commit()
+                    anotar("reservas públicas pausadas")
                 return caso
             anterior = json.loads(registro.read_text(encoding="utf8").splitlines()[-1])
-            if (not entregado or aprobacion != resumen or anterior["estado"] != "exportado"
+            if (not entregado or aprobacion != resumen or anterior["estado"] not in ("exportado", "reservas públicas pausadas")
                     or any(anterior[k] != v for k, v in caso.items())):
                 raise ValueError("Falta entrega, aprobación o cambió el caso")
             with ZipFile(archivo) as z:
-                if z.read("datos.json") != contenido:
+                if z.read("datos.json") != contenido or any(
+                        z.read(ruta) != datos for ruta, datos in n.get("imagenes", {}).items()):
                     raise ValueError("Exportación distinta")
             suprimir(cur, n, alcance, filas["citas"])
             anotar("aprobado, verificar resultado")
@@ -178,6 +217,7 @@ if __name__ == "__main__":
     p.add_argument("--cita", type=int, action="append", default=[])
     p.add_argument("--identidad-verificada", action="store_true", required=True)
     p.add_argument("--entrega-confirmada", action="store_true")
+    p.add_argument("--pausar-reservas", metavar="SLUG")
     p.add_argument("--aprobar-supresion")
     a = p.parse_args()
     os.umask(0o077)
@@ -187,6 +227,6 @@ if __name__ == "__main__":
             con.rollback()
             print(json.dumps(tramitar(con, a.directorio, a.folio, a.negocio, a.alcance, a.cita,
                                       verificado=a.identidad_verificada, aprobacion=a.aprobar_supresion,
-                                      entregado=a.entrega_confirmada)))
+                                      entregado=a.entrega_confirmada, pausar=a.pausar_reservas)))
     except Exception:
         raise SystemExit("Operación no confirmada. Revisar el expediente y la base antes de volver a actuar.") from None

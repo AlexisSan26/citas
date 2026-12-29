@@ -95,3 +95,36 @@ def test_m23_historial_excluye_citas_recientes(client, negocio, fecha_futura, sq
         tramitar(*argumentos, verificado=True, aprobacion=caso["huella"], entregado=True)
         assert not sql("SELECT id FROM citas WHERE id=%s", (viejo,))
         assert sql("SELECT id FROM citas WHERE id=%s", (reciente,))
+
+
+def test_m23_zip_imagenes_y_pausa_explicita(client, negocio, crear_negocio, sql, fecha_futura, tmp_path):
+    n = negocio["id"]
+    ajeno = crear_negocio()
+    tmp_path.chmod(0o700)
+    id_cita = cita(client, sql, negocio, fecha_futura)
+    token = sql("SELECT token FROM citas WHERE id=%s", (id_cita,), uno=True)["token"]
+    for negocio_id, contenido in [(n, b"propia"), (ajeno["id"], b"ajena")]:
+        sql("INSERT INTO imagenes (negocio_id,tipo,mime,datos) VALUES (%s,'logo','image/png',%s)",
+            (negocio_id, contenido))
+    with _conexion_admin() as con:
+        con.database = TEST_SCHEMA
+        def preparar(folio, **kwargs):
+            return tramitar(con, tmp_path, folio, n, "negocio", verificado=True, **kwargs)
+        preparar("sololectura")
+        with pytest.raises(ValueError):
+            preparar("invalido", pausar=ajeno["slug"])
+        assert client.get("/publico/" + negocio["slug"]).status_code == 200
+        preparar("salida", pausar=negocio["slug"])
+    with ZipFile(tmp_path / "salida.zip") as z:
+        assert z.read("imagenes/logo.png") == b"propia"
+        assert "no son CFDI" in z.read("LEEME.txt").decode()
+        datos = json.loads(z.read("datos.json"))
+        assert "color_principal" in datos["negocio"][0]
+        assert token.encode() not in z.read("datos.json")
+        assert len(datos["imagenes"]) == 1
+    evento = json.loads((tmp_path / "salida.jsonl").read_text().splitlines()[0])
+    assert "revisar_salida_utc" in evento
+    assert client.get("/publico/" + negocio["slug"]).status_code == 404
+    assert client.get("/publico/" + ajeno["slug"]).status_code == 200
+    assert client.get("/cita/" + token).status_code == 200
+    assert client.post("/cita/" + token + "/cancelar").status_code == 200

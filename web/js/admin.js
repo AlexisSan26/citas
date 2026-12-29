@@ -190,7 +190,7 @@ function pintarNegocios() {
             ${n.revisar_historial ? '<p class="small fw-bold">Revisar historial · citas de 24 meses o más.</p>' : ""}
             <details class="small my-2">
                 <summary>${n.citas} citas · Última creada ${n.ultima_cita_creada || "—"}</summary>
-                Alta ${n.alta} · Publicación ${n.publicado_el || (n.publicado ? "anterior, sin fecha" : "pendiente")}<br>
+                ID del negocio ${n.id} · Alta ${n.alta} · Publicación ${n.publicado_el || (n.publicado ? "anterior, sin fecha" : "pendiente")}<br>
                 Primera reserva pública ${n.primera_reserva_publica || "—"} · Primer pago ${n.primer_pago || "—"}
             </details>
             <div class="acciones">
