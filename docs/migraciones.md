@@ -30,3 +30,4 @@ Listado generado con `python -m db.inventario`. Primero consulta la [secuencia p
 - [026_cupos.sql](../db/migraciones/026_cupos.sql)
 - [027_metricas.sql](../db/migraciones/027_metricas.sql)
 - [028_zona_horaria.sql](../db/migraciones/028_zona_horaria.sql)
+- [029_evidencia_cobro.sql](../db/migraciones/029_evidencia_cobro.sql)

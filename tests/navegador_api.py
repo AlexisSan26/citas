@@ -391,7 +391,7 @@ def test_m16_renovar_en_panel(pagina, dueno, negocio, sql):
     pagina.goto(SITIO + "/panel.html")
     aviso = pagina.locator("#aviso-suscripcion")
     expect(aviso).to_contain_text(hoy.strftime("%d/%m/%Y"))
-    expect(aviso).to_contain_text("$349 MXN")
+    expect(aviso).to_contain_text("$379 MXN")
     assert aviso.locator("a").get_attribute("href").startswith("https://wa.me/527718889377?")
     expect(pagina.locator("#nav-nueva:visible, .agenda-crear:visible").first).to_be_visible()
 
@@ -399,7 +399,7 @@ def test_m16_renovar_en_panel(pagina, dueno, negocio, sql):
 def test_m17_precios_y_acciones(pagina):
     pagina.goto(SITIO + "/index.html")
     expect(pagina.locator("#fundador")).to_be_visible()
-    expect(pagina.locator(".tarifas strong")).to_have_text(["$179", "$249", "$349"])
+    expect(pagina.locator(".tarifas strong")).to_have_text(["$199", "$279", "$379"])
     for accion in ("probar", "demo"):
         boton = pagina.locator(f'.portada [data-clic="{accion}"]')
         boton.evaluate("a => a.addEventListener('click', e => e.preventDefault())")
@@ -420,12 +420,15 @@ def test_b01_buscar_y_cobrar(pagina, negocio, crear_usuario, sql):
     boton.click()
     pagina.locator("#cobro-nivel").select_option("equipo")
     pagina.locator("#cobro-ref").fill(f"ENSAYO-{negocio['id']}")
-    pagina.locator("#cobro-importe").fill("249")
+    pagina.locator("#cobro-metodo").select_option("mercado_pago")
+    pagina.locator("#cobro-aceptacion").fill("ACEPTA-1")
+    pagina.locator("#cobro-importe").fill("279")
     pagina.on("dialog", lambda d: d.accept())
     pagina.get_by_text("Revisar cobro").click()
     expect(pagina.locator("#cobro-msg")).to_contain_text("Recibo #")
+    expect(pagina.locator("#cobro-msg")).to_contain_text("No es CFDI")
     expect(pagina.locator("#lista")).to_contain_text("Equipo 2/3")
-    assert sql("SELECT importe FROM cobros WHERE negocio_id=%s", (negocio["id"],), uno=True)["importe"] == 249
+    assert sql("SELECT importe FROM cobros WHERE negocio_id=%s", (negocio["id"],), uno=True)["importe"] == 279
 
 
 def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
@@ -451,6 +454,8 @@ def test_m28_accesibilidad(pagina, negocio, dueno, fecha_futura, monkeypatch):
     pagina.evaluate("mostrarRegistro('simulado')")
     pagina.keyboard.press("Tab")
     expect(pagina.locator("#registro-negocio a").first).to_be_focused()
+    pagina.keyboard.press("Tab")
+    expect(pagina.locator('#registro-negocio a[href$="#condiciones"]')).to_be_focused()
     pagina.keyboard.press("Tab")
     expect(pagina.locator("#registro-nombre")).to_be_focused()
     revisar("registro")

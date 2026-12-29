@@ -138,12 +138,13 @@ if __name__ == "__main__":
     p.add_argument("accion", choices=["copiar", "restaurar"])
     p.add_argument("base")
     p.add_argument("archivo", type=Path)
+    p.add_argument("--esperada", type=int, choices=(28, esquema.VERSION), default=esquema.VERSION)
     a = p.parse_args()
     inicio = time.monotonic()
     try:
         clave = Path(os.environ["RESPALDO_CLAVE_ARCHIVO"]).read_bytes().strip()
         with conectar("ORIGEN" if a.accion == "copiar" else "DESTINO", a.base) as con:
-            esquema.verificar(con)
+            esquema.verificar(con, a.esperada)
             con.rollback()
             resultado = ({"filas": copiar(con, a.archivo, clave)} if a.accion == "copiar"
                          else restaurar(con, a.archivo, clave))

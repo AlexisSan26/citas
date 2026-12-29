@@ -7,7 +7,9 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-PRECIOS = {"solo": 179, "equipo": 249, "barberia": 349}
+OFERTA = "2026-12-29"
+FUNDADOR = 169
+PRECIOS = {"solo": 199, "equipo": 279, "barberia": 379}
 
 
 def sumar_meses(fecha, meses):
@@ -16,7 +18,7 @@ def sumar_meses(fecha, meses):
 
 
 CUPOS = {"solo": 1, "equipo": 3, "barberia": 5}
-NOMBRES = {"solo": "Solo", "equipo": "Equipo", "barberia": "Barbería"}
+NOMBRES = {"solo": "Solo", "equipo": "Equipo", "barberia": "Negocio"}
 
 
 def niveles(cursor, negocio_id, hoy):
@@ -95,6 +97,9 @@ class Cobro(Mensualidades):
     referencia: str = Field(min_length=1, max_length=100)
     importe: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     confirmado: Literal[True]
+    metodo: Literal["transferencia", "mercado_pago"]
+    oferta_version: str = Field(max_length=32)
+    folio_aceptacion: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     aplica_el: date
     desde: date
     hasta: date
@@ -140,8 +145,8 @@ def cotizar(cursor, negocio, datos, hoy):
     if fin and datos.nivel == "solo":
         # Un pago adelantado puede incluir meses dentro y fuera de la promoción.
         limite = min(meses_disponibles(cursor, negocio["id"]), datos.meses)
-        importe -= 30 * sum(sumar_meses(desde, i) < fin for i in range(limite))
-    return {"desde": desde, "hasta": hasta, "importe": importe, "aplica_el": aplica}
+        importe -= (PRECIOS["solo"] - FUNDADOR) * sum(sumar_meses(desde, i) < fin for i in range(limite))
+    return {"oferta_version": OFERTA, "desde": desde, "hasta": hasta, "importe": importe, "aplica_el": aplica}
 
 
 def registrar_cobro(cursor, negocio, datos, operador, hoy):
@@ -152,10 +157,11 @@ def registrar_cobro(cursor, negocio, datos, operador, hoy):
     if any(getattr(datos, k) != v for k, v in resumen.items()):
         raise HTTPException(409, "El periodo o importe no coincide. Revisa el cobro otra vez.")
     cursor.execute("""
-        INSERT INTO cobros (negocio_id, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id, aplica_el)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO cobros (negocio_id, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id, aplica_el,
+                            metodo, oferta_version, folio_aceptacion, verificado_utc)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,UTC_TIMESTAMP())
     """, (negocio["id"], datos.referencia, datos.importe, datos.nivel, datos.meses,
-          datos.desde, datos.hasta, hoy, operador, datos.aplica_el))
+          datos.desde, datos.hasta, hoy, operador, datos.aplica_el, datos.metodo, OFERTA, datos.folio_aceptacion))
     recibo = cursor.lastrowid
     if datos.fundador:
         # La clave primaria arbitra asignaciones concurrentes. Un lugar nunca se borra.
@@ -168,7 +174,7 @@ def registrar_cobro(cursor, negocio, datos, operador, hoy):
     elif negocio["fundador_desde"] and (datos.nivel != "solo" or not fin_descuento(negocio, hoy)):
         cursor.execute("UPDATE fundadores SET perdido=1 WHERE negocio_id=%s", (negocio["id"],))
     cursor.execute("UPDATE negocios SET plan='pagado', vence_el=%s WHERE id=%s", (datos.hasta, negocio["id"]))
-    return {"recibo": recibo, "referencia": datos.referencia, **resumen}
+    return {"leyenda": "Recibo interno. No es CFDI.", "recibo": recibo, "referencia": datos.referencia, **resumen}
 
 
 def ficha(cursor, negocio_id, hoy):
@@ -186,7 +192,7 @@ def ficha(cursor, negocio_id, hoy):
     descuento = fin and renovar == "solo" and inicio < fin and meses_disponibles(cursor, negocio_id)
     return {
         "plan": negocio["plan"], "nivel": NOMBRES[nivel], "cupo": CUPOS[nivel],
-        "renovar": NOMBRES[renovar], "mensualidad": 149 if descuento else PRECIOS[renovar],
+        "renovar": NOMBRES[renovar], "mensualidad": FUNDADOR if descuento else PRECIOS[renovar],
         "cambios": [{"fecha": c["aplica_el"], "nivel": NOMBRES[c["nivel"]]} for c in cambios],
         "hoy": hoy, "vence_el": vence, "dias": dias,
         "avisar": dias in (7, 3, 1) or (dias is not None and dias <= 0),

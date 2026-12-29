@@ -163,7 +163,7 @@ async function cargarNegocios(pagina = paginaActual) {
     }
 }
 
-const nombrePlan = nivel => ({ solo: "Solo", equipo: "Equipo", barberia: "Barbería" })[nivel] || "—";
+const nombrePlan = nivel => ({ solo: "Solo", equipo: "Equipo", barberia: "Negocio" })[nivel] || "—";
 
 function pintarNegocios() {
     if (!_negocios.length) {
@@ -304,7 +304,7 @@ function abrirVence(id) {
         : (!hayLugares ? "Los diez lugares de fundador ya se asignaron." : "");
     $("cobro-fundador").checked = false;
     $("cobro-meses").value = "1";
-    $("cobro-ref").value = $("cobro-importe").value = $("cobro-msg").textContent = "";
+    $("cobro-metodo").value = $("cobro-aceptacion").value = $("cobro-ref").value = $("cobro-importe").value = $("cobro-msg").textContent = "";
     abrirModal("modal-vence");
     cargarRecibos(id);
 }
@@ -316,7 +316,9 @@ async function cargarRecibos(id) {
         const filas = await api(`/admin/negocios/${id}/cobros`);
         if (_actual?.id !== id) return;
         lista.innerHTML = filas.map(r => `<p class="mt-2">#${r.recibo} · ${esc(r.referencia)} · $${esc(r.importe)} MXN
-            <br>${esc(r.nivel)} · ${r.desde} a ${r.hasta}<br>Pago ${r.fecha_pago} · Operador ${r.operador_id}</p>`).join("") || "Sin cobros.";
+            <br>${nombrePlan(r.nivel)} · ${r.desde} a ${r.hasta}<br>Pago ${r.fecha_pago} · Operador ${r.operador_id}
+            <br>${esc(r.metodo || "Método sin registrar")} · Oferta ${esc(r.oferta_version || "anterior")} · Folio ${esc(r.folio_aceptacion || "—")}
+            <br>Recibo interno. No es CFDI.</p>`).join("") || "Sin cobros.";
     } catch (e) {
         if (_actual?.id === id) lista.textContent = e.message;
     }
@@ -329,6 +331,12 @@ async function registrarCobro(boton) {
     const datos = { fundador: $("cobro-fundador").checked, nivel: $("cobro-nivel").value, meses: Number($("cobro-meses").value) };
     const referencia = $("cobro-ref").value.trim();
     const importe = Number($("cobro-importe").value);
+    const metodo = $("cobro-metodo").value;
+    const folio_aceptacion = $("cobro-aceptacion").value.trim();
+    if (!metodo || !/^[A-Za-z0-9_-]{1,64}$/.test(folio_aceptacion)) {
+        msg.textContent = "Elige el método e indica el folio con letras, números o guiones.";
+        return;
+    }
     boton.disabled = true;
     msg.textContent = "";
     try {
@@ -338,14 +346,14 @@ async function registrarCobro(boton) {
             msg.textContent = `Comprueba la referencia y el total de $${periodo.importe} MXN para ${datos.meses} mes(es).`;
             return;
         }
-        if (!confirm(`¿Verificaste el pago externo de ${negocio.nombre}?\n${referencia} · $${importe} MXN · ${datos.nivel}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}`)) return;
-        const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, confirmado: true });
+        if (!confirm(`¿Verificaste el pago de ${negocio.nombre} y su aceptación de la oferta ${periodo.oferta_version}?\n${metodo} · Folio ${folio_aceptacion}\n${referencia} · $${importe} MXN · ${nombrePlan(datos.nivel)}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}`)) return;
+        const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, metodo, folio_aceptacion, confirmado: true });
         if (_actual === negocio) {
-            msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}.`;
+            msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}. No es CFDI.`;
             $("cobro-fundador").checked = false;
             $("cobro-fundador").parentElement.hidden = true;
             $("vence-fecha").value = r.hasta;
-            $("cobro-ref").value = $("cobro-importe").value = "";
+            $("cobro-metodo").value = $("cobro-aceptacion").value = $("cobro-ref").value = $("cobro-importe").value = "";
             cargarRecibos(negocio.id);
         }
         await cargarNegocios();

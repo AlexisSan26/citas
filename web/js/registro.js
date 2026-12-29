@@ -7,7 +7,7 @@ function mostrarRegistro(credential) {
     f.innerHTML = `
         <h4 class="fw-bold text-center mb-1">Crea tu negocio</h4>
         <p class="text-center text-muted small">15 días de prueba gratis</p>
-        <p class="small">Borrador · Alexis Sanchez Portilla (Sancodex), domicilio pendiente. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>.</p>
+        <p class="small">Borrador · Alexis Sanchez Portilla (Sancodex), domicilio pendiente. Usamos tus datos de contacto, acceso y negocio para gestionar tu cuenta, dar soporte y prevenir abusos. <a href="/privacidad.html" target="_blank" rel="noopener noreferrer">Aviso integral y opciones para limitar su uso</a>. <a href="/privacidad.html#condiciones" target="_blank" rel="noopener noreferrer">Condiciones en revisión</a>.</p>
         <label class="form-label small" for="registro-nombre">Nombre del negocio</label>
         <input id="registro-nombre" aria-describedby="registro-msg" name="nombre" class="form-control mb-2" placeholder="Nombre del negocio" maxlength="120" required>
         <label class="form-label small" for="registro-tipo">Giro del negocio</label>

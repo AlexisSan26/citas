@@ -277,7 +277,8 @@ def recibos(id_negocio: int, user: TokenData = Depends(get_current_user)):
     _require_admin(user)
     with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
         cursor.execute("""
-            SELECT id AS recibo, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id, aplica_el
+            SELECT id AS recibo, referencia, importe, nivel, meses, desde, hasta, fecha_pago, operador_id, aplica_el,
+                   metodo, oferta_version, folio_aceptacion, verificado_utc, 'Recibo interno. No es CFDI.' AS leyenda
             FROM cobros WHERE negocio_id=%s ORDER BY id DESC LIMIT 20
         """, (id_negocio,))
         return cursor.fetchall()

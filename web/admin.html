@@ -96,7 +96,7 @@
         <input id="alta-repetir-whatsapp" class="form-control mb-2" inputmode="numeric" autocomplete="off">
         <label class="form-label" for="alta-email">Correo del dueño</label>
         <input type="email" id="alta-email" class="form-control mb-2" autocomplete="off" required>
-        <p class="small">Los 15 días de prueba de Barbería comienzan al aceptar la invitación.</p>
+        <p class="small">Los 15 días de prueba de Negocio comienzan al aceptar la invitación.</p>
         <div id="alta-msg" class="small text-danger mb-2"></div>
         <button type="submit" id="btn-alta" class="btn btn-dark w-100 mb-2">Dar de alta</button>
         <button type="button" class="btn btn-outline-secondary w-100" data-admin-click="cerrar-alta">Cancelar</button>
@@ -121,14 +121,23 @@
         <p class="vence-nombre text-muted"></p>
         <label for="cobro-nivel">Plan mensual</label>
         <select id="cobro-nivel" class="form-select mb-2">
-            <option value="solo">Solo · $179</option>
-            <option value="equipo">Equipo · $249</option>
-            <option value="barberia">Barbería · $349</option>
+            <option value="solo">Solo · $199</option>
+            <option value="equipo">Equipo · $279</option>
+            <option value="barberia">Negocio · $379</option>
         </select>
         <div id="info-fundador" class="small mb-2"></div>
-        <label class="mb-2"><input type="checkbox" id="cobro-fundador"> Asignar lugar de fundador en el primer pago de Solo · $149 al mes por 12 meses</label>
+        <label class="mb-2"><input type="checkbox" id="cobro-fundador"> Asignar lugar de fundador en el primer pago de Solo · $169 al mes por 12 meses</label>
         <label for="cobro-meses">Meses pagados</label>
         <input type="number" id="cobro-meses" min="1" value="1" class="form-control mb-2">
+        <label for="cobro-metodo">Método verificado</label>
+        <select id="cobro-metodo" class="form-select mb-2">
+            <option value="">Elige un método</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="mercado_pago">Mercado Pago</option>
+        </select>
+        <label for="cobro-aceptacion">Folio de aceptación externa de la oferta</label>
+        <input id="cobro-aceptacion" maxlength="64" class="form-control mb-2" autocomplete="off">
+        <p class="small">Verifica con el dueño plan, total, periodo y renovación manual. Usa solo el folio, sin datos personales. <a href="/privacidad.html#condiciones" target="_blank" rel="noopener">Condiciones en revisión</a>.</p>
         <label for="cobro-ref">Referencia única del pago externo</label>
         <input id="cobro-ref" maxlength="100" class="form-control mb-2" autocomplete="off">
         <label for="cobro-importe">Importe recibido en MXN</label>
@@ -226,7 +235,7 @@
 <script src="/entorno.js"></script>
 <script src="js/zonas.js?v=028"></script>
 <script src="/js/peticion.js"></script>
-<script src="js/admin.js?v=028"></script>
+<script src="js/admin.js?v=029"></script>
 <script src="js/admin-catalogo.js"></script>
 <script src="js/hora.js"></script>
 <script src="js/horarios.js"></script>

@@ -30,7 +30,7 @@ def _cobro(client, h, negocio_id, referencia, nivel="barberia", meses=1, **opcio
     datos = dict(nivel=nivel, meses=meses, **opciones)
     r = client.post(f"/admin/negocios/{negocio_id}/cotizar-cobro", headers=h, json=datos)
     assert r.status_code == 200, r.text
-    return dict(**datos, **r.json(), referencia=referencia, confirmado=True)
+    return dict(**datos, **r.json(), referencia=referencia, confirmado=True, metodo="transferencia", folio_aceptacion="OK-1")
 
 
 def test_a05_cobro_conciliado_y_referencia_unica(client, superadmin, negocio, sql, dueno):
@@ -42,7 +42,7 @@ def test_a05_cobro_conciliado_y_referencia_unica(client, superadmin, negocio, sq
     datos = _cobro(client, superadmin, id_n, "  externo-7001  ", meses=3)
     assert datos["desde"] == (futuro + timedelta(days=1)).isoformat()
     assert datos["hasta"] == sumar_meses(futuro, 3).isoformat()
-    assert datos["importe"] == 1047
+    assert datos["importe"] == 1137
     assert client.post(ruta, headers=dueno["headers"], json=datos).status_code == 403
     for cambio in [dict(confirmado=False), dict(importe=1), dict(referencia="  ")]:
         assert client.post(ruta, headers=superadmin, json={**datos, **cambio}).status_code in (409, 422)
@@ -97,14 +97,14 @@ def test_a04_fundador_no_se_recicla(client, superadmin, crear_negocio, sql):
         for i, n in enumerate(ids):
             sql("UPDATE prestadores SET activo=0 WHERE negocio_id=%s", (n,))
             if i < 10:
-                assert pagar(n, f"fundador-{i}", fundador=True) == 149
+                assert pagar(n, f"fundador-{i}", fundador=True) == 169
         assert client.get("/comercial/oferta").json() == {"fundador_disponible": False}
-        assert pagar(ids[0], "anualidades", meses=12) == 11*149 + 179
+        assert pagar(ids[0], "anualidades", meses=12) == 11*169 + 199
         for i, dias in [(1, 15), (2, 16)]:
             sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy - timedelta(days=dias), ids[i]))
-            assert pagar(ids[i], f"tarde-{dias}") == (149 if dias == 15 else 179)
-        assert pagar(ids[3], "subir", "equipo") == 249
-        assert pagar(ids[3], "volver") == 179
+            assert pagar(ids[i], f"tarde-{dias}") == (169 if dias == 15 else 199)
+        assert pagar(ids[3], "subir", "equipo") == 279
+        assert pagar(ids[3], "volver") == 199
         assert client.post(f"/admin/negocios/{ids[-1]}/cotizar-cobro", headers=superadmin,
                            json=dict(nivel="solo", meses=1, fundador=True)).status_code == 409
     finally:
@@ -127,7 +127,7 @@ def test_m16_quince_fechas_y_avisos(client, monkeypatch, superadmin, sql):
     for headers in [h, manual]:
         plan = client.get("/yo", headers=headers).json()["suscripcion"]
         assert plan["vence_el"] == (hoy + timedelta(days=14)).isoformat()
-        assert (plan["nivel"], plan["cupo"], plan["mensualidad"]) == ("Barbería", 5, 349)
+        assert (plan["nivel"], plan["cupo"], plan["mensualidad"]) == ("Negocio", 5, 379)
     for dias in [8, 7, 6, 3, 2, 1, 0, -1]:
         sql("UPDATE negocios SET vence_el=%s WHERE id=%s", (hoy + timedelta(days=dias), n))
         yo = client.get("/yo", headers=manual).json()
@@ -175,3 +175,21 @@ def test_b01_directorio_y_renovacion_entre_500(client, superadmin, sql):
     assert actualizado["primer_pago"] == hoy.isoformat()
     assert actualizado["nivel"] == "solo" and actualizado["vence_el"] == pago["hasta"]
     assert actualizado["cupo"] == 1 and actualizado["citas"] == 0
+
+
+def test_a07_evidencia_y_tarifas(client, superadmin, negocio):
+    from suscripciones import PRECIOS, NOMBRES, OFERTA
+    assert PRECIOS == {"solo": 199, "equipo": 279, "barberia": 379}
+    assert NOMBRES["barberia"] == "Negocio"
+    n = negocio["id"]
+    ruta = f"/admin/negocios/{n}/cobros"
+    datos = _cobro(client, superadmin, n, "manual-b9", meses=2)
+    assert datos["importe"] == 758 and datos["oferta_version"] == OFERTA
+    for cambio in [dict(metodo="otro"), dict(oferta_version="anterior"), dict(folio_aceptacion=" ")]:
+        assert client.post(ruta, headers=superadmin, json={**datos, **cambio}).status_code in (409, 422)
+    r = client.post(ruta, headers=superadmin, json=datos)
+    assert "No es CFDI" in r.json()["leyenda"]
+    recibo, = client.get(ruta, headers=superadmin).json()
+    assert recibo["oferta_version"] == OFERTA and recibo["metodo"] == "transferencia"
+    assert recibo["verificado_utc"] and recibo["folio_aceptacion"] == "OK-1"
+    assert "No es CFDI" in recibo["leyenda"]
