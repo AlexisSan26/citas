@@ -39,7 +39,9 @@ function pintarTarjetasCatalogo(lista, html) {
     if (foco && lista.contains(foco) && document.activeElement !== foco) foco.focus({ preventScroll: true });
     if (foco && !foco.isConnected && foco.dataset.panelAction) {
         const { panelAction, id } = foco.dataset;
-        lista.querySelector(`[data-panel-action="${panelAction}"][data-id="${id}"]`)?.focus({ preventScroll: true });
+        const controles = lista.querySelectorAll("[data-panel-action][data-id]");
+        const reemplazo = [...controles].find(el => el.dataset.panelAction === panelAction && el.dataset.id === id);
+        reemplazo?.focus({ preventScroll: true });
     }
     if (animar) for (const el of lista.children) {
         const rect = el.getBoundingClientRect();
