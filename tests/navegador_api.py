@@ -1120,3 +1120,50 @@ def test_cancelacion_publica_tras_cambiar_vista(pagina, negocio, client, fecha_f
     expect(pagina.locator("#mis-citas-lista")).to_contain_text("No tienes citas")
     assert not pagina.evaluate("_leerCitas(_slug)")
     expect(pagina.locator("#cita-estado")).to_have_text("Cita cancelada")
+
+
+def test_catalogo_no_cierra_otro_formulario(pagina, dueno, negocio):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+    pagina.evaluate("""() => {
+        escribirPanel = () => new Promise(ok => window.entregar = () => ok({}));
+    }""")
+    for tipo, prefijo, aviso in [("Servicio", "srv", "Servicio creado"), ("Variante", "var", "Variante creada"),
+                                  ("Extra", "ext", "Extra creado"), ("Prestador", "prest", "Listo")]:
+        abrir = "abrirForm" + tipo + ("(1)" if tipo in ("Variante", "Extra") else "()")
+        pagina.evaluate(abrir)
+        nombre = pagina.locator(f"#{prefijo}-nombre")
+        nombre.fill("Primero")
+        if tipo != "Prestador":
+            pagina.locator(f"#{prefijo}-precio").fill("100")
+        pagina.locator("#btn-guardar-" + tipo.lower()).click()
+        pagina.keyboard.press("Escape")
+        pagina.evaluate(abrir)
+        nombre.fill("Segundo")
+        pagina.evaluate("entregar()")
+        expect(pagina.locator("#toast")).to_contain_text(aviso)
+        expect(nombre).to_be_visible()
+        expect(nombre).to_have_value("Segundo")
+        pagina.keyboard.press("Escape")
+
+
+def test_catalogo_admin_avisa_sin_limpiar_otro_negocio(pagina):
+    _admin_con_escritura_pendiente(pagina)
+    pagina.evaluate("""() => {
+        cargarCatalogo = async () => {};
+        return abrirCatalogo(1);
+    }""")
+    for tipo in ("servicio", "prestador"):
+        pagina.evaluate("verSeccionCat('" + ("equipo" if tipo == "prestador" else "servicios") + "')")
+        pagina.evaluate("guardar" + tipo.capitalize() + "({preventDefault() {}}); void 0")
+        pagina.wait_for_function("!!window.entregar")
+        pagina.keyboard.press("Escape")
+        pagina.evaluate("abrirCatalogo(2)")
+        campo = pagina.locator("#srv-nombre")
+        campo.fill("Segundo negocio")
+        pagina.evaluate("mensaje => entregar({mensaje})", tipo + " guardado")
+        expect(pagina.locator("#toast")).to_have_text(tipo + " guardado")
+        expect(campo).to_have_value("Segundo negocio")
+        pagina.keyboard.press("Escape")
+        pagina.evaluate("abrirCatalogo(1)")

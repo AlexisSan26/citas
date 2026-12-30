@@ -117,22 +117,23 @@ async function guardarVariante() {
     boton.disabled = true;
     const sesion = sesionCachePanel;
     const original = _varianteOriginal;
-    const mismaEdicion = () => sesionCachePanel === sesion && original === _varianteOriginal;
+    const ventana = _ventanasPanel.at(-1);
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _varianteOriginal && _ventanasPanel.includes(ventana);
     try {
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/servicios", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-variante").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/variantes/${id}`, "PUT", actualizados);
         } else await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
-        if (!mismaEdicion()) return;
-        cerrarModal("modal-variante");
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) cerrarModal("modal-variante");
         mostrarToast(id ? "Variante actualizada" : "Variante creada");
         cargarServicios();
     } catch (e) {
-        if (mismaEdicion()) {
-            msg.textContent = e.message;
-            if (id && cachePanelVigente(sesion)) cargarServicios();
-        }
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) msg.textContent = e.message;
+        else mostrarToast(e.message, true);
+        if (id) cargarServicios();
     } finally {
         if (mismaEdicion()) boton.disabled = false;
     }
@@ -177,22 +178,23 @@ async function guardarExtra() {
     boton.disabled = true;
     const sesion = sesionCachePanel;
     const original = _extraOriginal;
-    const mismaEdicion = () => sesionCachePanel === sesion && original === _extraOriginal;
+    const ventana = _ventanasPanel.at(-1);
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _extraOriginal && _ventanasPanel.includes(ventana);
     try {
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/servicios/extras", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-extra").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/extras/${id}`, "PUT", actualizados);
         } else await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
-        if (!mismaEdicion()) return;
-        cerrarModal("modal-extra");
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) cerrarModal("modal-extra");
         mostrarToast(id ? "Extra actualizado" : "Extra creado");
         cargarServicios();
     } catch (e) {
-        if (mismaEdicion()) {
-            msg.textContent = e.message;
-            if (id && cachePanelVigente(sesion)) cargarServicios();
-        }
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) msg.textContent = e.message;
+        else mostrarToast(e.message, true);
+        if (id) cargarServicios();
     } finally {
         if (mismaEdicion()) boton.disabled = false;
     }
@@ -253,7 +255,8 @@ async function guardarServicio() {
     boton.disabled = true;
     const sesion = sesionCachePanel;
     const original = _servicioOriginal;
-    const mismaEdicion = () => sesionCachePanel === sesion && original === _servicioOriginal;
+    const ventana = _ventanasPanel.at(-1);
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _servicioOriginal && _ventanasPanel.includes(ventana);
     try {
         const datos = { nombre, precio, duracion_min: duracion, activo };
         if (id) {
@@ -261,15 +264,15 @@ async function guardarServicio() {
             if (!mismaEdicion() || !document.getElementById("modal-servicio").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/${id}`, "PUT", actualizados);
         } else await escribirPanel("/panel/servicios", "POST", datos);
-        if (!mismaEdicion()) return;
-        cerrarModal("modal-servicio");
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) cerrarModal("modal-servicio");
         mostrarToast(id ? "Servicio actualizado" : "Servicio creado");
         cargarServicios();
     } catch (e) {
-        if (mismaEdicion()) {
-            msg.textContent = e.message;
-            if (id && cachePanelVigente(sesion)) cargarServicios();
-        }
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) msg.textContent = e.message;
+        else mostrarToast(e.message, true);
+        if (id) cargarServicios();
     } finally {
         if (mismaEdicion()) boton.disabled = false;
     }

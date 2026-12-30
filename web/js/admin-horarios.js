@@ -31,17 +31,20 @@ async function guardarHorario() {
     const rangos = Object.entries(_horario).flatMap(([d, turnos]) =>
         turnos.map(t => ({ dia_semana: Number(d), hora_inicio: t.ini, hora_fin: t.fin })));
     $("btn-horario").disabled = true;
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
     const ruta = _horRuta;
     const negocio = _catNegocio.id;
     try {
         const r = await api(ruta, "PUT", { rangos, version_esperada: JSON.parse(_horServidor) });   // el servidor revisa que no se encimen
-        if (ruta !== _horRuta || negocio !== _catNegocio.id) return;
+        if (tokenAdmin !== sesion) return;
         mostrarToast(r.mensaje);
+        if (ruta !== _horRuta || negocio !== _catNegocio.id || !dialogosAdmin.includes(ventana)) return;
         cerrarModal("modal-horario");
         mostrarConflictosAdmin(r.cantidad_conflictos);
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (tokenAdmin === sesion) mostrarToast(e.message, true);
     } finally {
-        $("btn-horario").disabled = false;
+        if (dialogosAdmin.includes(ventana)) $("btn-horario").disabled = false;
     }
 }

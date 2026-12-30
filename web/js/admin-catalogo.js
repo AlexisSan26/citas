@@ -90,6 +90,10 @@ function editarServicio(id) {
 
 async function guardarServicio(evento) {
     evento.preventDefault();
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
+    const negocio = _catNegocio.id;
+    const editado = _srvId;
     const datos = {
         nombre: $("srv-nombre").value,
         precio: Number($("srv-precio").value),
@@ -101,11 +105,13 @@ async function guardarServicio(evento) {
         const r = _srvId
             ? await api(`${_rutaCat()}/servicios/${_srvId}`, "PUT", datos)
             : await api(`${_rutaCat()}/servicios`, "POST", datos);
+        if (tokenAdmin !== sesion) return;
         mostrarToast(r.mensaje);
-        limpiarServicio();
+        if (negocio !== _catNegocio.id || !dialogosAdmin.includes(ventana)) return;
+        if (_srvId === editado) limpiarServicio();
         await cargarCatalogo();
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (tokenAdmin === sesion) mostrarToast(e.message, true);
     } finally {
         $("btn-servicio").disabled = false;
     }
@@ -140,20 +146,24 @@ function editarPrestador(id) {
 
 async function guardarPrestador(evento) {
     evento.preventDefault();
-    const datos = { nombre: $("pre-nombre").value, activo: $("pre-activo").checked, servicio_ids: marcados() };
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
     const negocio = _catNegocio.id;
+    const editado = _preId;
+    const datos = { nombre: $("pre-nombre").value, activo: $("pre-activo").checked, servicio_ids: marcados() };
     $("btn-prestador").disabled = true;
     try {
         const r = _preId
             ? await api(`${_rutaCat()}/prestadores/${_preId}`, "PUT", datos)
             : await api(`${_rutaCat()}/prestadores`, "POST", datos);
-        if (negocio !== _catNegocio.id) return;
+        if (tokenAdmin !== sesion) return;
         mostrarToast(r.mensaje);
+        if (negocio !== _catNegocio.id || !dialogosAdmin.includes(ventana)) return;
         mostrarConflictosAdmin(r.cantidad_conflictos);
-        limpiarPrestador();
+        if (_preId === editado) limpiarPrestador();
         await cargarCatalogo();
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (tokenAdmin === sesion) mostrarToast(e.message, true);
     } finally {
         $("btn-prestador").disabled = false;
     }

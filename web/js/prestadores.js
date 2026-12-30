@@ -101,7 +101,8 @@ async function guardarPrestador() {
     boton.disabled = true;
     const sesion = sesionCachePanel;
     const original = _prestadorOriginal;
-    const mismaEdicion = () => sesionCachePanel === sesion && original === _prestadorOriginal;
+    const ventana = _ventanasPanel.at(-1);
+    const mismaEdicion = () => sesionCachePanel === sesion && original === _prestadorOriginal && _ventanasPanel.includes(ventana);
     try {
         const datos = { nombre, activo, servicio_ids };
         let r = {};
@@ -110,16 +111,16 @@ async function guardarPrestador() {
             if (!mismaEdicion() || !document.getElementById("modal-prestador").classList.contains("abierto")) return;
             r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", actualizados);
         } else await escribirPanel("/panel/prestadores", "POST", datos);
-        if (!mismaEdicion()) return;
-        cerrarModal("modal-prestador");
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) cerrarModal("modal-prestador");
         mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
         cargarPrestadores();
         mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
     } catch (e) {
-        if (mismaEdicion()) {
-            msg.textContent = e.message;
-            if (id && cachePanelVigente(sesion)) cargarPrestadores();
-        }
+        if (!cachePanelVigente(sesion)) return;
+        if (mismaEdicion()) msg.textContent = e.message;
+        else mostrarToast(e.message, true);
+        if (id) cargarPrestadores();
     } finally {
         if (mismaEdicion()) boton.disabled = false;
     }

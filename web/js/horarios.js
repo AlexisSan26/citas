@@ -316,14 +316,16 @@ async function guardarHorarios() {
             throw new Error("El horario cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Horarios para cargar la versión actual.");
         }
         const r = await escribirPanel(ruta, "PUT", { rangos, version_esperada: JSON.parse(_horServidor) });
-        if (req !== _horReq) return;
-        _horGuardado = firma;
-        _horServidor = JSON.stringify(rangos);
+        if (!cachePanelVigente(sesion)) return;
         leerCachePanel(ruta).catch(() => {});
         mostrarToast("Horario guardado. Las citas ya agendadas no cambian");
         mostrarAfectadas(r.citas_en_conflicto,
             "Quedaron fuera del horario nuevo y no se cancelaron. Toca «Ver» para moverlas o cancelarlas.");
-        _mostrarConflictos(r.citas_en_conflicto, "hor-aviso", "fuera del horario nuevo");
+        if (req === _horReq) {
+            _horGuardado = firma;
+            _horServidor = JSON.stringify(rangos);
+            _mostrarConflictos(r.citas_en_conflicto, "hor-aviso", "fuera del horario nuevo");
+        }
     } catch (e) {
         if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
