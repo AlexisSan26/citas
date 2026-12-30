@@ -31,6 +31,7 @@ function mostrarToast(mensaje, esError = false) {
 
 // El editor de horario se abre encima del catálogo.
 const dialogosAdmin = [];
+const invitacionesPendientes = [];
 
 function actualizarFondoAdmin() {
     const superior = dialogosAdmin.at(-1)?.modal;
@@ -42,6 +43,8 @@ function actualizarFondoAdmin() {
 function abrirModal(id) {
     const modal = $(id);
     if (modal.classList.contains("abierto")) return;
+    // Una invitación puede llegar después de abrir otro editor.
+    if (id === "modal-listo") document.body.append(modal);
     dialogosAdmin.push({ modal, origen: document.activeElement });
     modal.classList.add("abierto");
     actualizarFondoAdmin();
@@ -62,6 +65,7 @@ function cerrarModal(id) {
         if (origen.isConnected) origen.focus();
         else dialogosAdmin.at(-1)?.modal.querySelector("h5").focus();
     }
+    if (id === "modal-listo" && invitacionesPendientes.length) mostrarInvitacion(...invitacionesPendientes.shift());
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
@@ -97,6 +101,7 @@ function cerrarSesion(revocar = true) {
     const token = tokenAdmin;
     if (token && revocar) revocarSesion(token, fetch);
     tokenAdmin = null;
+    invitacionesPendientes.length = 0;
     ++lecturaLista;
     paginaActual = 1;
     _actual = null;
@@ -249,6 +254,8 @@ function verSlug() {
 
 async function guardarAlta(evento) {
     evento.preventDefault();
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
     $("alta-msg").textContent = "";
     $("btn-alta").disabled = true;
     const datos = {
@@ -262,17 +269,24 @@ async function guardarAlta(evento) {
     };
     try {
         const r = await api("/admin/negocios", "POST", datos);
-        cerrarModal("modal-alta");
+        if (tokenAdmin !== sesion) return;
+        if (dialogosAdmin.includes(ventana)) cerrarModal("modal-alta");
         mostrarInvitacion(datos, r.invitacion);
         await cargarNegocios();
     } catch (e) {
-        $("alta-msg").textContent = e.message;
+        if (tokenAdmin !== sesion) return;
+        if (dialogosAdmin.includes(ventana)) $("alta-msg").textContent = e.message;
+        else mostrarToast(e.message, true);
     } finally {
         $("btn-alta").disabled = false;
     }
 }
 
 function mostrarInvitacion(negocio, invitacion) {
+    if (dialogosAdmin.some(d => d.modal.id === "modal-listo")) {
+        invitacionesPendientes.push([negocio, invitacion]);
+        return;
+    }
     const local = window.location.hostname !== "agenda.sancodex.com";
     const origen = local ? window.location.origin : "https://agenda.sancodex.com";
     const panel = local ? "panel.html" : encodeURIComponent(negocio.slug.trim().toLowerCase());
@@ -283,6 +297,7 @@ function mostrarInvitacion(negocio, invitacion) {
 }
 
 async function renovarInvitacion(id, boton) {
+    const sesion = tokenAdmin;
     const negocio = _buscar(id);
     if (!negocio?.invitacion_pendiente) return;
     const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
@@ -291,9 +306,9 @@ async function renovarInvitacion(id, boton) {
     return guardarUnaVez(boton, async () => {
         try {
             const r = await api(`/admin/negocios/${id}/invitacion`, "POST");
-            if (vigente()) mostrarInvitacion(negocio, r.invitacion);
+            if (tokenAdmin === sesion) mostrarInvitacion(negocio, r.invitacion);
         } catch (e) {
-            if (vigente()) mostrarToast(e.message, true);
+            if (tokenAdmin === sesion) mostrarToast(e.message, true);
         }
     });
 }

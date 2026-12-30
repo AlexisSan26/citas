@@ -984,3 +984,53 @@ def test_enlace_renovado_al_cambiar_pantalla(pagina, dueno, client, negocio, fec
     expect(pagina.get_by_role("button", name="Copiar", exact=True)).to_be_visible()
     pagina.keyboard.press("Escape")
     expect(pagina.locator("#pantalla-servicios")).to_be_visible()
+
+
+def _admin_con_escritura_pendiente(pagina):
+    pagina.goto(SITIO + "/admin.html")
+    pagina.evaluate("""() => {
+        tokenAdmin = 'sesion-original';
+        const negocios = ['Norte', 'Sur'].map((nombre, i) => ({
+            id: i+1, slug: nombre.toLowerCase(), nombre, email: nombre+'@example.org',
+            activo: true, invitacion_pendiente: true, nivel: 'solo'
+        }));
+        api = async (ruta, metodo = 'GET') => {
+            if (ruta.startsWith('/admin/negocios?')) return {
+                negocios: structuredClone(negocios), pagina: 1, paginas: 1, total: 2, clics: {}, giros: []
+            };
+            if (metodo === 'GET') return [];
+            if (ruta.endsWith('/cotizar-cobro')) return {importe: 199, oferta_version: '1'};
+            return new Promise((ok, fallo) => {
+                window.entregar = resultado => {
+                    delete window.entregar;
+                    if (resultado.error) fallo(Error(resultado.error));
+                    else ok(resultado);
+                };
+            });
+        };
+        return cargarNegocios();
+    }""")
+
+
+def test_invitacion_tras_refrescar_lista(pagina):
+    _admin_con_escritura_pendiente(pagina)
+    renovar = pagina.locator('[data-admin-action="renovar-invitacion"][data-id="1"]')
+    for salir in (False, True):
+        renovar.click()
+        pagina.get_by_role("button", name="Crear invitación").click()
+        pagina.wait_for_function("!!window.entregar")
+        pagina.evaluate("cargarNegocios()")
+        if salir:
+            pagina.evaluate("cerrarSesion(false)")
+        else:
+            pagina.evaluate("abrirVence(2)")
+        pagina.evaluate("entregar({invitacion: 'invitacion-nueva'})")
+        if not salir:
+            texto = pagina.locator("#listo-texto")
+            expect(texto).to_be_visible()
+            assert "Norte" in texto.input_value() and "#invitacion=invitacion-nueva" in texto.input_value()
+            pagina.locator('[data-admin-click="cerrar-listo"]').click()
+            expect(pagina.locator("#modal-vence .vence-nombre")).to_have_text("Sur")
+            pagina.keyboard.press("Escape")
+        expect(pagina.locator("#modal-listo")).to_be_hidden()
+        expect(pagina.locator("#listo-texto")).to_have_value("")
