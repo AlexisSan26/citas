@@ -532,3 +532,39 @@ def test_a07_condiciones_independientes_y_version_nueva(pagina, dueno, monkeypat
     pagina.reload()
     expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
     expect(aviso).to_be_hidden()
+
+
+def test_resumen_desde_mas(pagina, dueno, negocio, sql):
+    from disponibilidad import ahora_mx
+    from test_resumen import insertar
+
+    hoy = ahora_mx().date()
+    insertar(sql, negocio, hoy, precio="320.50", nombre="Corte <Fade>")
+    insertar(sql, negocio, hoy, "activa", 210, persona="mario")
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
+    if pagina.locator("#nav-mas").is_visible():
+        pagina.locator("#nav-mas").click()
+    pagina.locator("#menu-resumen").click()
+    resumen = pagina.locator("#resumen-contenido")
+    expect(resumen.locator(".resumen-ventas")).to_contain_text("$320.50")
+    expect(resumen.locator(".resumen-pendientes")).to_contain_text("$210")
+    expect(resumen.locator(".resumen-pendientes")).to_contain_text("1 cita activa")
+    expect(resumen.locator("h2").first).to_have_text("Por barbero")
+    expect(resumen.locator("tbody tr")).to_have_count(2)
+    expect(resumen.locator("li span")).to_have_text("Corte <Fade>")
+    sql("UPDATE negocios SET tipo='unas' WHERE id=%s", (negocio["id"],))
+    pagina.evaluate("document.body.dataset.theme='dark'")
+    for periodo in ("semana", "mes", "hoy"):
+        boton = pagina.locator(f'.resumen-periodos [data-periodo="{periodo}"]')
+        boton.click()
+        expect(boton).to_have_attribute("aria-pressed", "true")
+        expect(resumen.locator(".resumen-ventas")).to_contain_text("$320.50")
+        expect(resumen.locator(".resumen-pendientes")).to_have_count(int(periodo == "hoy"))
+        assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if periodo == "semana":
+            expect(resumen.locator("h2").first).to_have_text("Por profesional")
+            sql("UPDATE prestadores SET activo=0 WHERE id=%s", (negocio["mario"],))
+        else:
+            expect(resumen.locator("table")).to_have_count(0)

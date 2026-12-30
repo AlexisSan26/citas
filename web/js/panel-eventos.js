@@ -8,6 +8,8 @@ document.addEventListener("click", event => {
         case "cerrar-sesion": cerrarSesion(); break;
         case "cerrar-menu": cerrarMenu(); break;
         case "ir-agenda": irA("agenda"); break;
+        case "ir-resumen": irA("resumen"); break;
+        case "resumen-periodo": cargarResumen(control.dataset.periodo); break;
         case "ir-recordatorios": irA("recordatorios"); break;
         case "ir-servicios": irA("servicios"); break;
         case "ir-prestadores": irA("prestadores"); break;

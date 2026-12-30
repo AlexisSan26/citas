@@ -13,7 +13,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous" rel="stylesheet">
     <link href="vendor/coloris-0.25.0/coloris.min.css" rel="stylesheet">
-    <link href="css/panel.css" rel="stylesheet">
+    <link href="css/panel.css?v=resumen" rel="stylesheet">
     <script src="js/tema-panel.js"></script>
 </head>
 <body>
@@ -72,6 +72,7 @@
             <button class="menu-item" id="menu-agenda" data-panel-click="ir-agenda"><i class="bi bi-calendar3" aria-hidden="true"></i><span>Agenda</span></button>
             <button class="menu-item" id="menu-recordatorios" data-panel-click="ir-recordatorios"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Recordatorios</span></button>
         </div>
+        <button class="menu-item" id="menu-resumen" data-panel-click="ir-resumen"><i class="bi bi-bar-chart" aria-hidden="true"></i><span>Resumen</span></button>
         <details class="menu-seccion">
             <summary><i class="bi bi-people" aria-hidden="true"></i>Catálogo y equipo<i class="bi bi-chevron-down menu-chevron" aria-hidden="true"></i></summary>
             <button class="menu-item" id="menu-servicios" data-panel-click="ir-servicios"><i class="bi bi-card-checklist" aria-hidden="true"></i><span>Servicios</span></button>
@@ -183,6 +184,15 @@
                 </section>
             </aside>
         </div>
+    </section>
+
+    <section id="pantalla-resumen" class="pantalla" aria-label="Resumen">
+        <div class="resumen-periodos" role="group" aria-label="Periodo del resumen">
+            <button data-panel-click="resumen-periodo" data-periodo="hoy" aria-pressed="true">Hoy</button>
+            <button data-panel-click="resumen-periodo" data-periodo="semana" aria-pressed="false">Semana</button>
+            <button data-panel-click="resumen-periodo" data-periodo="mes" aria-pressed="false">Mes</button>
+        </div>
+        <div id="resumen-contenido" aria-live="polite"></div>
     </section>
 
     <!-- Recordatorios -->
@@ -498,12 +508,13 @@
 <script src="js/api.js?v=028"></script>
 <script src="js/cache-panel.js?v=028"></script>
 <script src="js/sesion.js"></script>
-<script src="js/auth.js?v=030"></script>
+<script src="js/auth.js?v=030-resumen"></script>
 <script src="js/google.js"></script>
 <script src="js/registro.js?v=030-1"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script src="js/calendario-panel.js?v=028"></script>
 <script src="js/agenda.js?v=028"></script>
+<script src="js/resumen.js"></script>
 <script src="js/agendar.js"></script>
 <script src="js/hora.js"></script>
 <script src="js/avisar-cliente.js"></script>
@@ -518,7 +529,7 @@
 <script src="js/registrar-sw.js"></script>
 <script src="js/notificaciones.js"></script>
 <script src="js/google-init.js"></script>
-<script src="js/panel-eventos.js?v=028"></script>
+<script src="js/panel-eventos.js?v=028-resumen"></script>
 <script src="js/viewport-movil.js"></script>
 </body>
 </html>

@@ -199,7 +199,7 @@ function mostrarLogin() {
     ++_agendaReq;
     ++_horasLibresReq;
     for (const id of ["servicios-lista", "prestadores-lista", "horarios-prestador", "horarios-semana",
-                      "agenda-prestador", "agenda-lista", "agenda-horas-libres", "onboarding-lista", "publicar-msg",
+                      "resumen-contenido", "agenda-prestador", "agenda-lista", "agenda-horas-libres", "onboarding-lista", "publicar-msg",
                       "rec-lista", "telefonos-lista"]) {
         document.getElementById(id).textContent = "";
     }
@@ -398,6 +398,7 @@ function cerrarMenu() {
 // pantalla -> [título, función de su archivo que la carga]
 const PANTALLAS = {
     agenda:         ["Agenda", "abrirAgenda"],
+    resumen:        ["Resumen", "cargarResumen"],
     recordatorios:  ["Recordatorios", "abrirRecordatorios"],
     servicios:      ["Servicios", "cargarServicios"],
     prestadores:    ["Mi equipo", "cargarPrestadores"],

@@ -751,5 +751,53 @@ body[data-theme="dark"] input:focus-visible,body[data-theme="dark"] select:focus
 /* La agenda conserva el calendario y la cancelación al vencer el plan. */
 body:not(.plan-vencido) #aviso-plan-vencido,
 .plan-vencido :is(.agenda-crear, #agenda-prestador, .agenda-enlace-horas, #agenda-disponibles,
-    #onboarding-panel, #nav-nueva, #nav-recordatorios, #menu-recordatorios, #menu-avisos,
+    #onboarding-panel, #nav-nueva, #nav-recordatorios, #menu-recordatorios, #menu-resumen, #menu-avisos,
     #menu-panel details:not(:last-of-type), [data-panel-click="abrir-password"]) { display: none !important; }
+
+/* Resumen del dueño */
+#pantalla-resumen { max-width: 960px; margin: auto; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.resumen-periodos {
+    display: flex; max-width: 26rem; margin: 0 auto 1rem; padding: 4px;
+    border-radius: var(--radio-panel); background: var(--superficie); border: 1px solid var(--borde);
+}
+.resumen-periodos button {
+    flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent;
+    color: inherit; font-weight: 600;
+}
+.resumen-periodos button:hover { background: var(--azul-soft); }
+.resumen-periodos button[aria-pressed="true"] { background: var(--azul-600); color: white; }
+.resumen-fecha { text-wrap: balance; text-align: center; font-weight: 600; }
+.resumen-cifras, .resumen-detalles { display: grid; gap: .75rem; }
+.resumen-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.resumen-cifras > div, .resumen-detalles section {
+    background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-panel);
+    padding: .85rem; min-width: 0; overflow-wrap: anywhere; box-shadow: var(--sombra-suave);
+}
+.resumen-cifras > div { font-size: .9rem; display: flex; flex-direction: column; justify-content: space-between; }
+.resumen-cifras strong { display: block; margin-top: .25rem; font-size: clamp(1.15rem, 5.5vw, 1.65rem); }
+.resumen-cifras .resumen-ventas { background: var(--azul-soft); }
+.resumen-ventas strong { color: var(--azul); }
+.resumen-cifras .resumen-pendientes { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: .5rem; }
+.resumen-pendientes span { flex-shrink: 0; }
+.resumen-nota { font-size: .84rem; margin: .8rem 0 1rem; }
+.resumen-detalles h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: .75rem; }
+.resumen-detalles table { width: 100%; table-layout: fixed; font-size: .9rem; }
+.resumen-detalles :is(th, td) { padding: .6rem 0; text-align: right; }
+.resumen-detalles th:first-child { text-align: left; padding-right: .25rem; width: 38%; }
+.resumen-detalles th:nth-child(2) { width: 27%; }
+.resumen-detalles thead { font-size: .82rem; }
+.resumen-detalles tbody th { font-weight: 500; }
+.resumen-detalles ol { counter-reset: posicion; list-style: none; margin: 0; padding: 0; }
+.resumen-detalles li, .resumen-detalles tbody tr { border-top: 1px solid var(--borde); }
+.resumen-detalles li { counter-increment: posicion; display: flex; gap: .65rem; align-items: center; padding: .6rem 0; }
+.resumen-detalles li::before {
+    content: counter(posicion); flex: none; text-align: center; border-radius: 50%;
+    width: 1.65rem; line-height: 1.65rem; background: var(--azul-soft); color: var(--azul); font-weight: 700;
+}
+.resumen-detalles li strong { margin-left: auto; }
+@media (min-width: 760px) {
+    .resumen-cifras { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .resumen-cifras .resumen-pendientes { grid-row: 2; }
+    .resumen-detalles { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+    .resumen-cifras > div, .resumen-detalles section { padding: 1.2rem; }
+}
