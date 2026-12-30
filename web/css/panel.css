@@ -862,3 +862,29 @@ body:not(.plan-vencido) #aviso-plan-vencido,
 body:has(#toast.visible) #agenda-progreso { visibility: hidden; }
 .agenda-operacion { margin-top: .5rem; font-size: .875rem; font-weight: 600; }
 #agenda-lista { overflow-anchor: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+    #toast { transform: translate(-50%, 6px); transition: opacity 180ms, transform 180ms ease-out; }
+    #toast.visible { transform: translate(-50%, 0); }
+
+    .modal-fondo {
+        transition: opacity 180ms ease-out, display 180ms allow-discrete;
+    }
+    .modal-caja { transition: transform 180ms ease-out; }
+    .acciones-mas { transition: transform 160ms ease-out, opacity 160ms, display 160ms allow-discrete; }
+    .modal-fondo:not(.abierto), .acciones-mas.oculto {
+        opacity: 0;
+        pointer-events: none;
+        interactivity: inert;
+    }
+    .modal-fondo:not(.abierto) .modal-caja { transform: translateY(10px); }
+    .acciones-mas.oculto { transform: translateY(-5px); }
+    @starting-style {
+        .modal-fondo.abierto { opacity: 0; }
+        .modal-fondo.abierto .modal-caja { transform: translateY(10px); }
+        .acciones-mas:not(.oculto) { opacity: 0; transform: translateY(-5px); }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #toast, #menu-lateral, #menu-panel { transition: none; }
+}

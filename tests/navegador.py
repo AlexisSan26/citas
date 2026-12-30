@@ -763,6 +763,50 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx.close()
 
 
+def probar_movimiento(browser, ancho):
+    page = browser.new_page(viewport={"width": ancho, "height": 800}, reduced_motion="no-preference")
+    # Instalar los estilos antes de insertar los controles, como en las páginas reales.
+    for hoja in ("panel", "dialogos"):
+        page.add_style_tag(path=WEB / "css" / f"{hoja}.css")
+    page.evaluate("html => { document.body.innerHTML = html; }", """<button id="origen">Cambiar</button><div id="toast"></div>
+        <div class="modal-fondo"><div class="modal-caja">Formulario</div></div>
+        <div class="acciones acciones-mas oculto">Otras acciones</div>""")
+    page.add_script_tag(path=WEB / "js" / "dialogos.js")
+    for movimiento in ("no-preference", "reduce"):
+        page.emulate_media(reduced_motion=movimiento)
+        page.evaluate("document.body.dataset.theme = 'dark'")
+        resultados = page.evaluate("""async () => {
+            const cambios = [];
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await Promise.allSettled(document.getAnimations().map(a => a.finished));
+            async function medir(el, cambiar) {
+                void el.offsetHeight;
+                cambiar();
+                const animaciones = el.getAnimations({subtree: true});
+                const visibles = animaciones.filter(a => ['opacity', 'transform'].includes(a.transitionProperty));
+                cambios.push(visibles.map(a => a.effect.getTiming().duration));
+                await Promise.allSettled(animaciones.map(a => a.finished));
+            }
+            for (const [selector, clase] of [['.modal-fondo','abierto'], ['.acciones-mas','oculto'], ['#toast','visible']]) {
+                const el = document.querySelector(selector);
+                for (let i = 0; i < 2; ++i) await medir(el, () => el.classList.toggle(clase));
+            }
+            document.querySelector('#origen').focus();
+            const respuesta = pedirDecision({titulo:'Revisar', mensaje:'Ana · 10:00', accion:'Guardar'});
+            const dialogo = document.querySelector('dialog');
+            await medir(dialogo, () => {});
+            await medir(dialogo, () => dialogo.querySelector('.decision-accion').click());
+            return [cambios, await respuesta, document.activeElement.id];
+        }""")
+        tiempos, confirmado, foco = resultados
+        assert confirmado and foco == "origen"
+        if movimiento == "reduce":
+            assert not any(tiempos), tiempos
+        else:
+            assert all(tiempos) and all(150 <= t <= 250 for grupo in tiempos for t in grupo), tiempos
+    page.close()
+
+
 def probar_portada(browser):
     """B12: comprobar margen real de texto y acciones incluso con texto ampliado."""
     page = browser.new_page(service_workers="block")
@@ -802,6 +846,8 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv("TEST_CHROMIUM_BIN"))
         try:
+            for ancho in (360, 1440):
+                probar_movimiento(browser, ancho)
             probar_portada(browser)
             print("Portada verificada de 320 a 1440 px con texto hasta el 200 %")
             for ancho, alto, tactil in ((1440, 1000, False), (390, 844, True), (360, 800, True)):

@@ -36,3 +36,32 @@ body:has(.decision[open]) { overflow: hidden; }
     .decision { width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; }
     .decision-caja { padding: 1.15rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
 }
+
+/* El cierre libera el foco y los controles de inmediato. display y overlay
+   conservan la capa solo para pintar los últimos fotogramas. */
+@media (prefers-reduced-motion: no-preference) {
+    dialog.decision, #ap-editor-logo {
+        transition: opacity 180ms ease-out, transform 180ms ease-out,
+                    display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    dialog.decision::backdrop, #ap-editor-logo::backdrop {
+        transition: opacity 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    dialog:not([open]), dialog:not([open])::backdrop {
+        opacity: 0;
+        pointer-events: none;
+    }
+    dialog:not([open]) { transform: translateY(10px); }
+    @starting-style {
+        dialog[open] { opacity: 0; transform: translateY(10px); }
+        dialog[open]::backdrop { opacity: 0; }
+    }
+
+    button, a.boton, a.btn { transition: transform 150ms ease-out; }
+    button:enabled:active, a.boton:active, a.btn:active { transform: scale(.975); }
+    .vista.activa { animation: entrada-vista 180ms ease-out; }
+    @keyframes entrada-vista {
+        from { opacity: .8; transform: translateY(4px); }
+        to { opacity: 1; transform: none; }
+    }
+}

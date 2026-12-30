@@ -24,6 +24,7 @@ let cerrarDialogoActual = null;
 async function pedirDecision({ titulo, mensaje, accion, peligro = false, telefono, enlace,
     origen = document.activeElement, vigente = contextoDialogo() }) {
     if (cerrarDialogoActual || document.querySelector("dialog[open]") || !vigente()) return null;
+    document.querySelector("dialog.decision:not([open])")?.remove();
     const dialogo = document.createElement("dialog");
     dialogo.className = "decision";
     dialogo.setAttribute("aria-labelledby", "decision-titulo");
@@ -60,7 +61,10 @@ async function pedirDecision({ titulo, mensaje, accion, peligro = false, telefon
             if (cerrarDialogoActual !== terminar) return;
             cerrarDialogoActual = null;
             dialogo.close();
-            dialogo.remove();
+            dialogo.inert = true;
+            const salida = dialogo.getAnimations().map(a => a.finished);
+            if (salida.length) Promise.allSettled(salida).then(() => dialogo.remove());
+            else dialogo.remove();
             if (origen?.isConnected && vigente()) {
                 // Al cancelar, el finally habilita el botón y puede refrescar la lista.
                 if (origen.disabled) {
