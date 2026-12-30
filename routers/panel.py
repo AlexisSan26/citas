@@ -9,6 +9,7 @@ import secrets
 import io
 import hashlib
 from urllib.parse import quote
+from calendar import monthrange
 from datetime import date, datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, Request, Response, Depends, HTTPException, Query, UploadFile, File
@@ -295,6 +296,74 @@ def _citas_pendientes(cursor, id_negocio: int, prestador_id: int, zona=CENTRO) -
     return cursor.fetchall()
 
 # ─── Agenda ───────────────────────────────────────────────────────────────────
+@router.get("/resumen")
+def resumen(periodo: Literal["hoy", "semana", "mes"] = "hoy", user: TokenData = Depends(get_current_user)):
+    """Importes de agenda según la fecha local de la cita. No acredita pagos."""
+    _require_dueno(user)
+    hoy = local(ahora_mx(), user.zona_horaria).date()
+    desde = hasta = hoy
+    if periodo == "semana":
+        desde = hoy - timedelta(days=hoy.weekday())
+        hasta = desde + timedelta(days=6)
+    elif periodo == "mes":
+        desde = hoy.replace(day=1)
+        hasta = hoy.replace(day=monthrange(hoy.year, hoy.month)[1])
+
+    # El precio guardado incluye los extras. Cada cita se suma una sola vez.
+    rango = (user.id_negocio, desde, hasta)
+    with conectar_bd() as conexion, conexion.cursor(dictionary=True) as cursor:
+        cursor.execute("""
+            SELECT estado, COUNT(*) AS cantidad, SUM(precio) AS importe
+            FROM citas WHERE negocio_id=%s AND fecha BETWEEN %s AND %s GROUP BY estado
+        """, rango)
+        estados = {fila["estado"]: fila for fila in cursor.fetchall()}
+
+        # Incluye también a quien salió del equipo después de atender citas del periodo.
+        cursor.execute("""
+            SELECT n.tipo, p.nombre, COUNT(c.id) AS servicios, COALESCE(SUM(c.precio), 0) AS ventas
+            FROM prestadores p JOIN negocios n ON n.id=p.negocio_id
+            LEFT JOIN citas c ON c.negocio_id=p.negocio_id AND c.prestador_id=p.id
+                AND c.estado='completada' AND c.fecha BETWEEN %s AND %s
+            WHERE p.negocio_id=%s
+            GROUP BY n.tipo, p.id, p.nombre, p.activo
+            HAVING p.activo=1 OR COUNT(c.id)>0
+            ORDER BY ventas DESC, p.nombre, p.id
+        """, (desde, hasta, user.id_negocio))
+        equipo = cursor.fetchall()
+        tipo = equipo[0]["tipo"] if equipo else None
+        for persona in equipo:
+            del persona["tipo"]
+
+        # Cada variante tiene su propio id. Usa el último nombre registrado en el periodo.
+        cursor.execute("""
+            SELECT CONCAT_WS(' · ', raiz.nombre, COALESCE(c.servicio_nombre, s.nombre)) AS nombre, t.cantidad
+            FROM (
+                SELECT negocio_id, servicio_id, MAX(id) AS ultima, COUNT(*) AS cantidad
+                FROM citas WHERE negocio_id=%s AND fecha BETWEEN %s AND %s AND estado='completada'
+                GROUP BY negocio_id, servicio_id
+            ) t
+            JOIN citas c ON c.negocio_id=t.negocio_id AND c.id=t.ultima
+            JOIN servicios s ON s.negocio_id=t.negocio_id AND s.id=t.servicio_id
+            LEFT JOIN servicios raiz ON raiz.negocio_id=s.negocio_id AND raiz.id=s.padre_id
+            ORDER BY t.cantidad DESC, nombre, s.id LIMIT 3
+        """, rango)
+        pedidos = cursor.fetchall()
+
+    cero = {"cantidad": 0, "importe": 0}
+    completas = estados.get("completada", cero)
+    datos = {
+        "desde": desde, "hasta": hasta, "tipo": tipo,
+        "ventas": completas["importe"], "servicios": completas["cantidad"],
+        "cancelaciones": estados.get("cancelada", cero)["cantidad"],
+        "no_llegaron": estados.get("no_llego", cero)["cantidad"],
+        "profesionales": equipo if len(equipo) > 1 else [], "mas_pedidos": pedidos,
+    }
+    if periodo == "hoy":
+        activas = estados.get("activa", cero)
+        datos["por_cobrar"] = {"cantidad": activas["cantidad"], "importe": activas["importe"]}
+    return datos
+
+
 @router.get("/agenda")
 @con_plan_vencido
 def agenda(response: Response, fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
