@@ -56,18 +56,49 @@ function proyectarFichaPanel(datos) {
 }
 
 function fichaGuardadaPanel(sesion) {
-    if (!cachePanelVigente(sesion) || !sesion.clave) return null;
+    if (!cachePanelVigente(sesion)) return null;
+    return leerFichaLocal(sesion.token);
+}
+
+function leerFichaLocal(token) {
+    const usuario = usuarioCachePanel(token);
+    if (!usuario) return null;
     try {
-        const datos = JSON.parse(localStorage.getItem(sesion.clave));
-        return datos ? proyectarFichaPanel(datos) : null;
+        const datos = JSON.parse(localStorage.getItem(PREFIJO_FICHA_PANEL + usuario));
+        if (!datos || datos.id_negocio !== datosTokenPanel(token).id_negocio) return null;
+        return proyectarFichaPanel(datos);
     } catch (e) { return null; }
+}
+
+// Solo el logo de la ficha de esta cuenta, servido por la API de este entorno.
+function logoArranquePanel(ficha) {
+    const img = document.getElementById("logo-arranque");
+    const defecto = "icons/icon-192-v2.png";
+    const valido = typeof API_URL === "string" && typeof ficha?.logo_url === "string" && /^[a-z0-9-]+$/i.test(ficha?.slug || "") &&
+        /^\/publico\/[a-z0-9-]+\/imagen\/logo(?:\?v=[a-z0-9-]+)?$/i.test(ficha.logo_url) &&
+        ficha.logo_url.split("/")[2] === ficha.slug;
+    const src = valido ? API_URL + ficha.logo_url : defecto;
+    if (img.getAttribute("src") === src) return;
+    img.hidden = true;
+    img.alt = valido ? ficha.nombre_negocio : "Agenda Ya";
+    img.onload = () => { img.hidden = false; };
+    img.onerror = () => { if (valido) logoArranquePanel(null); };
+    img.src = src;
+}
+
+// Se ejecuta bajo el respaldo de arranque, antes de cargar los demás apartados.
+if (typeof document !== "undefined" && document.getElementById("logo-arranque")) {
+    let token;
+    try { token = localStorage.getItem(TOKEN_KEY); } catch {}
+    logoArranquePanel(datosTokenPanel(token)?.rol === "dueno" ? leerFichaLocal(token) : null);
 }
 
 function guardarFichaPanel(sesion, datos) {
     if (!cachePanelVigente(sesion)) return;
     sesion.ficha = proyectarFichaPanel(datos);
     if (!sesion.clave) return;
-    try { localStorage.setItem(sesion.clave, JSON.stringify(sesion.ficha)); } catch (e) {}
+    const id_negocio = datosTokenPanel(sesion.token)?.id_negocio;
+    try { localStorage.setItem(sesion.clave, JSON.stringify({ ...sesion.ficha, id_negocio })); } catch (e) {}
 }
 
 function datoCachePanel(ruta) {

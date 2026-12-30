@@ -528,7 +528,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert page.evaluate("window.textoCopiado") == SITIO + "/cita.html?n=salon"
     assert estado["peticiones_yo"] == 1
     assert page.evaluate("JSON.parse(localStorage.getItem('citas_ficha:1'))") == {
-        "nombre_negocio": "Estudio Norte", "slug": "salon", "logo_url": None,
+        "nombre_negocio": "Estudio Norte", "slug": "salon", "logo_url": None, "id_negocio": 7,
     }
 
     page.evaluate('irA("servicios")')

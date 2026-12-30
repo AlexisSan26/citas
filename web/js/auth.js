@@ -338,6 +338,7 @@ function pintarFichaPanel(yo) {
     document.body.classList.toggle("plan-vencido", !!yo && sesionCachePanel?.planVencido === true);
     document.getElementById("nombre-negocio").textContent = yo?.nombre_negocio || "Agenda Ya";
     document.title = yo?.nombre_negocio ? `${yo.nombre_negocio} · Agenda Ya` : "Agenda Ya";
+    if (!document.getElementById("pantalla-arranque").classList.contains("oculto")) logoArranquePanel(yo);
     ponerLogoNegocio(yo?.logo_url, yo?.slug);
     ponerNegocioEnDireccion(yo?.slug);
     if (!yo || document.body.dataset.pantalla === "enlace") abrirEnlace(yo);

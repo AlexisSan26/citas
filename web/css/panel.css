@@ -24,7 +24,7 @@ input, select, textarea { font-size: 16px !important; }
     background: #10243f;
     color: white;
 }
-#pantalla-arranque img { border-radius: 22px; }
+#pantalla-arranque img { border-radius: 22px; object-fit: cover; }
 #pantalla-arranque::after {
     content: "";
     position: absolute;

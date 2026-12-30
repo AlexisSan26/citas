@@ -1245,3 +1245,38 @@ def test_reabrir_panel_restaura_una_pantalla_valida(pagina, dueno):
     pagina.goto(SITIO + "/panel.html")
     expect(pagina.locator("#pantalla-agenda")).to_be_visible()
     expect(pagina.locator("#pantalla-login")).to_be_hidden()
+
+
+def test_logo_arranque_aislado_por_negocio(pagina, dueno, negocio):
+    _sesion(pagina, "citas_token", dueno)
+    logo = f"/publico/{negocio['slug']}/imagen/logo?v=prueba"
+    clave = f"citas_ficha:{dueno['id_usuario']}"
+    ficha = {"nombre_negocio": "Estudio Norte", "slug": negocio["slug"], "logo_url": logo}
+    for caso in ("propio", "otra_cuenta", "sin_imagen"):
+        ficha["id_negocio"] = negocio["id"] + int(caso == "otra_cuenta")
+        pagina.evaluate("([clave, datos]) => localStorage.setItem(clave, JSON.stringify(datos))", [clave, ficha])
+        pendientes = []
+
+        def demorar(route):
+            if route.request.method == "GET":
+                pendientes.append(route)
+            else:
+                route.fallback()
+
+        def imagen(route):
+            if caso == "sin_imagen":
+                return route.abort()
+            return route.fulfill(path=WEB / "icons" / "icon-192-v2.png")
+
+        pagina.route("**/yo", demorar)
+        pagina.route(f"http://{API}{logo}", imagen)
+        pagina.goto(SITIO + "/panel.html")
+        icono = pagina.locator("#logo-arranque")
+        expect(icono).to_be_visible()
+        expect(icono).to_have_attribute("src", f"http://{API}{logo}" if caso == "propio" else "icons/icon-192-v2.png")
+        assert icono.evaluate("el => el.naturalWidth > 0")
+        pagina.wait_for_function("typeof iniciarPanel === 'function'")
+        pendientes[0].fallback()
+        expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+        pagina.unroute("**/yo", demorar)
+        pagina.unroute(f"http://{API}{logo}", imagen)
