@@ -515,6 +515,7 @@ async function guardarCambiarPassword() {
 
 // ───────── Arranque ─────────
 document.addEventListener("DOMContentLoaded", () => {
+    if (document.getElementById("pantalla-arranque").classList.contains("oculto")) return;
     window.addEventListener("storage", sincronizarSesionEntrePestanas);
     iniciarPanel();
 });

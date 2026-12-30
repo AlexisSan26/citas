@@ -1196,3 +1196,35 @@ def test_confirmaciones_de_acceso_tras_cerrar_editor(pagina, dueno):
     pagina.evaluate("entregar({mensaje:'Sesiones cerradas'})")
     expect(pagina.locator("#pantalla-login")).to_be_visible()
     expect(pagina.locator("#login-msg")).to_have_text("Sesiones cerradas")
+
+
+def test_reintentar_recarga_panel_si_falta_un_script(pagina, dueno):
+    from navegador import cabeceras_csp
+    _sesion(pagina, "citas_token", dueno)
+    token = pagina.evaluate("localStorage.citas_token")
+    pagina.route("**/panel.html", lambda r: r.fulfill(path=WEB / "panel.html", headers=cabeceras_csp()))
+    for archivo in ("auth", "panel-eventos", "agenda"):
+        pagina.route(f"**/js/{archivo}.js*", lambda r: r.abort(), times=1)
+        pagina.goto(SITIO + "/panel.html")
+        expect(pagina.locator("#pantalla-error")).to_be_visible()
+        expect(pagina.locator("#pantalla-arranque:visible, #pantalla-login:visible")).to_have_count(0)
+        with pagina.expect_navigation():
+            pagina.locator("#pantalla-error").get_by_role("button", name="Reintentar").click()
+        assert pagina.evaluate("performance.getEntriesByType('navigation')[0].type") == "reload"
+        expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+        assert pagina.evaluate("localStorage.citas_token") == token
+
+
+def test_script_bloqueado_no_deja_el_logo_indefinidamente(pagina, dueno):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.clock.install()
+    pendientes = []
+    pagina.route("**/js/auth.js*", lambda r: pendientes.append(r), times=1)
+    pagina.goto(SITIO + "/panel.html", wait_until="commit")
+    pagina.wait_for_function("document.querySelector('script[src*=respaldo]') && document.querySelector('#barra')")
+    pagina.clock.fast_forward(20_100)
+    expect(pagina.locator("#pantalla-error")).to_be_visible()
+    pendientes[0].fulfill(path=WEB / "js" / "auth.js")
+    pagina.wait_for_load_state()
+    expect(pagina.locator("#pantalla-error")).to_be_visible()
+    expect(pagina.locator("#pantalla-arranque")).to_be_hidden()
