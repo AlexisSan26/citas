@@ -1,5 +1,5 @@
 // Pantalla de apariencia: datos y colores de la página pública, con vista previa en vivo.
-// El logo y la portada se suben en la Fase 3c; el slug (la dirección) lo asigna el administrador.
+// El logo se confirma en el editor. La portada se guarda al elegirla.
 const CAMPOS_AP = ["ap-nombre", "ap-whatsapp", "ap-mensaje", "ap-instagram", "ap-direccion",
                    "ap-plantilla", "ap-color-principal", "ap-color-fondo"];
 const FONDO_CLARO = "#ffffff";
@@ -312,9 +312,7 @@ async function _revisarImagenPanel(sesion, tipo) {
     return actual;
 }
 
-// ───────── Logo y portada (se guardan al elegir el archivo) ─────────
-const LADO_MAXIMO = { logo: 300, portada: 1080 };   // pixeles del lado más largo
-
+// ───────── Logo y portada ─────────
 function _pintarImagen(tipo, url) {
     _apImagenes[tipo] = url || null;
     _enviarVistaPrevia();
@@ -325,32 +323,147 @@ function _pintarImagen(tipo, url) {
     document.getElementById(`ap-${tipo}-quitar`).classList.toggle("d-none", !url);
 }
 
-// Reduce la foto en el celular antes de subirla (una foto de cámara pesa varios MB).
-function _reducirImagen(archivo, tipo) {
+async function _leerFoto(archivo) {
+    const foto = new Image();
+    const temporal = URL.createObjectURL(archivo);
+    try {
+        foto.src = temporal;
+        await foto.decode();
+        return foto;
+    } catch {
+        throw new Error("No se pudo leer la imagen. Usa JPG, PNG o WEBP.");
+    } finally {
+        URL.revokeObjectURL(temporal);
+    }
+}
+
+function _archivoLienzo(lienzo, formato) {
     return new Promise((resolver, rechazar) => {
-        const img = new Image();
-        const temporal = URL.createObjectURL(archivo);
-        img.onload = () => {
-            URL.revokeObjectURL(temporal);
-            const escala = Math.min(1, LADO_MAXIMO[tipo] / Math.max(img.width, img.height));
-            const lienzo = document.createElement("canvas");
-            lienzo.width = Math.round(img.width * escala);
-            lienzo.height = Math.round(img.height * escala);
-            lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
-            const listo = b => b ? resolver(b) : rechazar(new Error("No se pudo leer la imagen"));
-            // WebP pesa menos y conserva la transparencia. Si el navegador no lo sabe crear (algunos iPhone),
-            // se usa lo de siempre: PNG para el logo y JPG para la portada.
-            lienzo.toBlob(webp => {
-                if (webp && webp.type === "image/webp") return resolver(webp);
-                lienzo.toBlob(listo, tipo === "logo" ? "image/png" : "image/jpeg", 0.8);
-            }, "image/webp", 0.8);
-        };
-        img.onerror = () => {
-            URL.revokeObjectURL(temporal);
-            rechazar(new Error("No se pudo leer la imagen. Usa JPG, PNG o WEBP."));
-        };
-        img.src = temporal;
+        lienzo.toBlob(blob => blob ? resolver(blob) : rechazar(new Error("No se pudo preparar la imagen.")),
+            formato, 0.8);
     });
+}
+
+async function _reducirPortada(foto) {
+    const escala = Math.min(1, 1080 / Math.max(foto.width, foto.height));
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.max(1, Math.round(foto.width * escala));
+    lienzo.height = Math.max(1, Math.round(foto.height * escala));
+    lienzo.getContext("2d").drawImage(foto, 0, 0, lienzo.width, lienzo.height);
+    const webp = await _archivoLienzo(lienzo, "image/webp");
+    return webp.type === "image/webp" ? webp : _archivoLienzo(lienzo, "image/jpeg");
+}
+
+// Solo para el recorte pequeño (máximo 512 px). Exportarlo al confirmar evita
+// que el navegador posponga toBlob mientras el diálogo ya está oculto.
+function _pngLogo(lienzo) {
+    const base64 = lienzo.toDataURL("image/png").split(",")[1];
+    if (!base64) throw new Error("No se pudo preparar el logo.");
+    const datos = atob(base64);
+    const bytes = new Uint8Array(datos.length);
+    for (let i = 0; i < datos.length; i++) bytes[i] = datos.charCodeAt(i);
+    return new Blob([bytes], { type: "image/png" });
+}
+
+async function _editarLogo(foto) {
+    const editor = document.getElementById("ap-editor-logo");
+    const lienzo = document.getElementById("ap-recorte");
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    const muestras = editor.querySelectorAll(".ap-muestras canvas");
+    const zoom = document.getElementById("ap-zoom");
+    const brillo = document.getElementById("ap-brillo");
+    const eventos = new AbortController();
+    const opciones = { signal: eventos.signal };
+    const lado = lienzo.width;
+    let x = foto.width / 2, y = foto.height / 2, arrastre = null;
+    const corte = () => Math.min(foto.width, foto.height) * 100 / zoom.valueAsNumber;
+
+    function pintar() {
+        const l = corte();
+        x = Math.max(l / 2, Math.min(foto.width - l / 2, x));
+        y = Math.max(l / 2, Math.min(foto.height - l / 2, y));
+        ctx.clearRect(0, 0, lado, lado);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(foto, x - l / 2, y - l / 2, l, l, 0, 0, lado, lado);
+        // Aplicar el brillo al recorte original, sin acumular cambios ni alterar el alfa.
+        const factor = brillo.valueAsNumber / 100;
+        if (factor !== 1) {
+            const pixeles = ctx.getImageData(0, 0, lado, lado);
+            const datos = pixeles.data;
+            for (let i = 0; i < datos.length; i += 4) {
+                datos[i] *= factor;
+                datos[i + 1] *= factor;
+                datos[i + 2] *= factor;
+            }
+            ctx.putImageData(pixeles, 0, 0);
+        }
+        document.getElementById("ap-zoom-valor").value = zoom.value + "%";
+        document.getElementById("ap-brillo-valor").value = brillo.value + "%";
+        for (const vista of muestras) {
+            const mini = vista.getContext("2d");
+            mini.clearRect(0, 0, vista.width, vista.height);
+            // El círculo simula una máscara que solo deja visible la zona central.
+            const margen = vista === muestras[1] ? lado * 0.1 : 0;
+            mini.drawImage(lienzo, margen, margen, lado - margen * 2, lado - margen * 2,
+                0, 0, vista.width, vista.height);
+        }
+    }
+
+    function restablecer() {
+        x = foto.width / 2;
+        y = foto.height / 2;
+        zoom.value = brillo.value = "100";
+        pintar();
+    }
+
+    editor.addEventListener("input", pintar, opciones);
+    document.getElementById("ap-reiniciar").addEventListener("click", restablecer, opciones);
+    lienzo.addEventListener("pointerdown", e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        lienzo.setPointerCapture(e.pointerId);
+        arrastre = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }, opciones);
+    lienzo.addEventListener("pointermove", e => {
+        if (e.pointerId !== arrastre?.id) return;
+        const escala = corte() / lienzo.getBoundingClientRect().width;
+        x -= (e.clientX - arrastre.x) * escala;
+        y -= (e.clientY - arrastre.y) * escala;
+        arrastre.x = e.clientX;
+        arrastre.y = e.clientY;
+        pintar();
+    }, opciones);
+    lienzo.addEventListener("lostpointercapture", () => { arrastre = null; }, opciones);
+    lienzo.addEventListener("keydown", e => {
+        const paso = corte() / 40;
+        if (e.key === "ArrowLeft") x += paso;
+        else if (e.key === "ArrowRight") x -= paso;
+        else if (e.key === "ArrowUp") y += paso;
+        else if (e.key === "ArrowDown") y -= paso;
+        else return;
+        e.preventDefault();
+        pintar();
+    }, opciones);
+
+    try {
+        restablecer();
+        editor.returnValue = "cancelar";
+        editor.showModal();
+        await new Promise(resolve => editor.addEventListener("close", resolve, { once: true }));
+        if (editor.returnValue !== "guardar") return null;
+        document.getElementById("ap-logo-estado").textContent = "Guardando logo…";
+        const png = _pngLogo(lienzo);
+        if (png.size <= 1024 * 1024) return png;
+        // Un PNG con transparencia y mucho detalle puede rebasar el límite de 1 MB.
+        const chico = document.createElement("canvas");
+        chico.width = chico.height = 480;
+        chico.getContext("2d").drawImage(lienzo, 0, 0, 480, 480);
+        return _pngLogo(chico);
+    } finally {
+        eventos.abort();
+        for (const canvas of [lienzo, ...muestras]) {
+            canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+        }
+    }
 }
 
 async function subirImagen(tipo, campo) {
@@ -360,9 +473,12 @@ async function subirImagen(tipo, campo) {
     const quitar = document.getElementById(`ap-${tipo}-quitar`);
     campo.disabled = quitar.disabled = true;
     try {
+        const foto = await _leerFoto(archivo);
+        if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "apariencia") return;
+        const imagen = tipo === "logo" ? await _editarLogo(foto) : await _reducirPortada(foto);
+        if (!imagen || !cachePanelVigente(sesion)) return;
         const cuerpo = new FormData();
-        cuerpo.append("archivo", await _reducirImagen(archivo, tipo), tipo);
-        if (!cachePanelVigente(sesion)) return;
+        cuerpo.append("archivo", imagen, tipo);
         const actual = await _revisarImagenPanel(sesion, tipo);
         const ruta = `/panel/imagen/${tipo}`;
         const datos = await guardarCambioPanel(ruta, async () => {
@@ -378,6 +494,7 @@ async function subirImagen(tipo, campo) {
     } finally {
         campo.disabled = quitar.disabled = false;
         campo.value = "";
+        if (tipo === "logo") document.getElementById("ap-logo-estado").textContent = "";
     }
 }
 

@@ -46,9 +46,9 @@ for (const status of [200, 301, 302, 307, 308, 404, 503]) {
                 assert.match(html, /property="og:image" content="https:\/\/sintetica.example\/publico\/salon\/imagen\/logo\?v=abc"/);
                 assert.equal(manifest.name, payload.nombre);
                 assert.deepEqual(manifest.icons.map(i => i.src), [
-                    api + "/publico/salon/icono/192?v=abc",
-                    api + "/publico/salon/icono/512?v=abc",
-                    api + "/publico/salon/icono/512?v=abc&maskable=true"
+                    api + "/publico/salon/icono/192?v=abc&icono=2",
+                    api + "/publico/salon/icono/512?v=abc&icono=2",
+                    api + "/publico/salon/icono/512?v=abc&icono=2&maskable=true"
                 ]);
             } else {
                 assert.doesNotMatch(html, /og:image/);

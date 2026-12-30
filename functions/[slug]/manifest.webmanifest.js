@@ -28,9 +28,10 @@ export async function onRequest({ request, params, env }) {
     }
     if (!(negocio.logo_url || "").startsWith("/publico/")) return generico();
 
-    const version = new URL(negocio.logo_url, api).search;   // ?v= cambia al subir otro logo
+    const version = new URL(negocio.logo_url, api).searchParams;
+    version.set("icono", "2");   // Renueva también los iconos de los logos existentes.
     const icono = (lado, maskable) => ({
-        src: `${api}/publico/${encodeURIComponent(slug)}/icono/${lado}${version}${maskable ? (version ? "&" : "?") + "maskable=true" : ""}`,
+        src: `${api}/publico/${encodeURIComponent(slug)}/icono/${lado}?${version}${maskable ? "&maskable=true" : ""}`,
         sizes: `${lado}x${lado}`, type: "image/png", purpose: maskable ? "maskable" : "any",
     });
     return new Response(JSON.stringify({

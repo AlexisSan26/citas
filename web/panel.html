@@ -13,7 +13,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous" rel="stylesheet">
     <link href="vendor/coloris-0.25.0/coloris.min.css" rel="stylesheet">
-    <link href="css/panel.css?v=resumen" rel="stylesheet">
+    <link href="css/panel.css?v=iconos-2" rel="stylesheet">
     <script src="js/tema-panel.js"></script>
 </head>
 <body>
@@ -298,7 +298,7 @@
             <div class="ap-telefono">
                 <iframe id="ap-marco" data-src="/cita.html?vista_previa=1" title="Vista previa de tu página de citas, tal como la verán tus clientes"></iframe>
             </div>
-            <p class="small text-muted mt-2 mb-0">Así verán tu página tus clientes. Los cambios se ven aquí al instante y se publican al tocar «Guardar apariencia». El logo y la portada se guardan al elegirlos.</p>
+            <p class="small text-muted mt-2 mb-0">Así verán tu página tus clientes. Los cambios se ven aquí al instante y se publican al tocar «Guardar apariencia». El logo se guarda al confirmar el recorte y la portada al elegirla.</p>
             <p id="ap-contraste" class="small text-danger mt-2 mb-0" role="status"></p>
         </div>
         <div class="ap-forma">
@@ -343,9 +343,11 @@
             </div>
         </div>
         <div class="card p-3 ap-seccion oculto" id="ap-sec-imagenes">
-            <h6 class="fw-bold">Logo</h6>
+            <h6 class="fw-bold">Logo e ícono de la app</h6>
+            <p class="small">Elige una imagen para ajustar el encuadre y el brillo antes de guardarla.</p>
             <img id="ap-logo-vista" class="ap-logo-vista mb-2 d-none" alt="Logo actual">
             <input type="file" id="ap-logo-archivo" aria-label="Elegir logo" class="form-control mb-2" accept="image/jpeg,image/png,image/webp" data-panel-change="subir-logo">
+            <div id="ap-logo-estado" class="small" role="status"></div>
             <button id="ap-logo-quitar" class="btn btn-outline-danger btn-sm d-none" data-panel-click="quitar-logo">Quitar logo</button>
             <hr>
             <h6 class="fw-bold">Portada</h6>
@@ -361,6 +363,31 @@
 </main>
 
 <!-- ───────── Ventanas emergentes ───────── -->
+<dialog id="ap-editor-logo" aria-labelledby="ap-editor-titulo" aria-describedby="ap-editor-ayuda">
+    <form method="dialog">
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <h2 id="ap-editor-titulo" class="h5 fw-bold mb-0">Ajusta tu logo</h2>
+            <button class="btn btn-sm btn-outline-dark" type="button" id="ap-reiniciar">Restablecer</button>
+        </div>
+        <p class="small mt-2" id="ap-editor-ayuda">Arrastra la imagen o usa las flechas para centrar tu logo.</p>
+        <canvas id="ap-recorte" width="512" height="512" tabindex="0" autofocus aria-label="Encuadre del logo" aria-describedby="ap-editor-ayuda"></canvas>
+        <div class="ap-muestras">
+            <canvas width="128" height="128" aria-label="Ícono redondeado"></canvas>
+            <canvas width="128" height="128" aria-label="Ícono circular"></canvas>
+            <span class="small">Vista previa del ícono</span>
+        </div>
+        <label for="ap-zoom">Zoom <output for="ap-zoom" id="ap-zoom-valor"></output></label>
+        <input type="range" id="ap-zoom" min="100" max="400" value="100">
+        <label for="ap-brillo">Brillo <output for="ap-brillo" id="ap-brillo-valor"></output></label>
+        <input type="range" id="ap-brillo" min="70" max="140" value="100">
+        <p class="small mb-3">Se usará en tu página de citas y en la app.</p>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-dark flex-fill" value="cancelar">Cancelar</button>
+            <button class="btn btn-dark flex-fill" value="guardar">Guardar logo</button>
+        </div>
+    </form>
+</dialog>
+
 <div id="modal-servicio" class="modal-fondo">
     <div class="card modal-caja" role="dialog" aria-modal="true" aria-labelledby="srv-titulo" tabindex="-1">
         <h5 class="fw-bold mb-3" id="srv-titulo">Servicio</h5>
@@ -508,7 +535,7 @@
 <script src="js/api.js?v=028"></script>
 <script src="js/cache-panel.js?v=028"></script>
 <script src="js/sesion.js"></script>
-<script src="js/auth.js?v=030-resumen"></script>
+<script src="js/auth.js?v=030-iconos-2"></script>
 <script src="js/google.js"></script>
 <script src="js/registro.js?v=030-1"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -524,7 +551,7 @@
 <script src="js/horarios.js"></script>
 <script src="js/bloqueos.js?v=028"></script>
 <script src="js/telefonos.js"></script>
-<script src="js/apariencia.js?v=028"></script>
+<script src="js/apariencia.js?v=iconos-2"></script>
 <script src="js/enlace.js?v=028"></script>
 <script src="js/registrar-sw.js"></script>
 <script src="js/notificaciones.js"></script>

@@ -568,3 +568,85 @@ def test_resumen_desde_mas(pagina, dueno, negocio, sql):
             sql("UPDATE prestadores SET activo=0 WHERE id=%s", (negocio["mario"],))
         else:
             expect(resumen.locator("table")).to_have_count(0)
+
+
+def test_editor_logo_y_color_del_icono(pagina, dueno, negocio, client):
+    import io
+    from PIL import Image
+
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    expect(campo("#pantalla-login")).to_be_hidden()
+    pagina.evaluate('irA("apariencia")')
+    expect(campo("#btn-guardar-apariencia")).to_be_enabled()
+    campo('[data-seccion="imagenes"]').click()
+    foto = Image.new("RGB", (512, 1536), (10, 30, 50))
+    foto.paste((40, 80, 120), (0, 0, 512, 512))
+    datos = io.BytesIO()
+    foto.save(datos, "PNG")
+    archivo = {"name": "foto.png", "mimeType": "image/png", "buffer": datos.getvalue()}
+    entrada = campo("#ap-logo-archivo")
+    editor = campo("#ap-editor-logo")
+    recorte = campo("#ap-recorte")
+    ruta = f"/publico/{negocio['slug']}/icono/512?maskable=true"
+    pixel = "c => Array.from(c.getContext('2d').getImageData(256,256,1,1).data)"
+    entrada.set_input_files(archivo)
+    expect(editor).to_be_visible()
+    assert editor.evaluate("e => e.scrollWidth <= e.clientWidth")
+    assert recorte.evaluate(pixel) == [10, 30, 50, 255]
+    pagina.keyboard.press("Escape")
+    expect(entrada).to_be_enabled()
+    assert client.get(ruta).status_code == 404
+
+    pagina.evaluate("alternarTemaPanel()")
+    entrada.set_input_files(archivo)
+    expect(editor).to_be_visible()
+    campo("#ap-zoom").press("End")
+    expect(campo("#ap-zoom-valor")).to_have_text("400%")
+    campo("#ap-reiniciar").click()
+    expect(campo("#ap-zoom-valor")).to_have_text("100%")
+    caja = recorte.bounding_box()
+    x, y = caja["x"] + caja["width"] / 2, caja["y"] + 10
+    hasta = y + caja["height"] - 20
+    if pagina.viewport_size["width"] == 360:
+        tactil = pagina.context.new_cdp_session(pagina)
+        for tipo, puntos in (("touchStart", [{"x": x, "y": y}]),
+                             ("touchMove", [{"x": x, "y": hasta}]), ("touchEnd", [])):
+            tactil.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": puntos})
+        tactil.detach()
+    else:
+        pagina.mouse.move(x, y)
+        pagina.mouse.down()
+        pagina.mouse.move(x, hasta, steps=4)
+        pagina.mouse.up()
+    assert recorte.evaluate(pixel) == [40, 80, 120, 255]
+    campo("#ap-brillo").press("End")
+    expect(campo("#ap-brillo-valor")).to_have_text("140%")
+    assert recorte.evaluate(pixel) == [56, 112, 168, 255]
+    assert client.get(ruta).status_code == 404
+    with pagina.expect_response(lambda r: r.request.method == "PUT" and urlsplit(r.url).path == "/panel/imagen/logo") as subida:
+        editor.get_by_role("button", name="Guardar logo").click()
+    assert subida.value.ok
+    expect(campo("#toast")).to_have_text("Imagen guardada")
+    expect(editor).to_be_hidden()
+    assert "icono=2" in campo("#icono-apple").get_attribute("href")
+    with Image.open(io.BytesIO(client.get(ruta).content)) as icono:
+        assert icono.size == (512, 512)
+        assert icono.getpixel((256, 256)) == (56, 112, 168)
+        assert icono.getpixel((0, 0)) == (56, 112, 168)
+
+    # Volver a abrir el editor y cancelar conserva el archivo anterior.
+    antes = client.get(ruta).content
+    entrada.set_input_files(archivo)
+    expect(campo("#ap-brillo-valor")).to_have_text("100%")
+    editor.get_by_role("button", name="Cancelar").click()
+    expect(entrada).to_be_enabled()
+    assert client.get(ruta).content == antes
+
+    # La portada conserva su proporción y se guarda sin abrir el editor de logo.
+    campo("#ap-portada-archivo").set_input_files(archivo)
+    expect(campo("#ap-portada-vista")).to_be_visible()
+    expect(editor).to_be_hidden()
+    with Image.open(io.BytesIO(client.get(f"/publico/{negocio['slug']}/imagen/portada").content)) as portada:
+        assert portada.size == (360, 1080)

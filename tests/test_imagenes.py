@@ -265,3 +265,26 @@ def test_a03_imagen_de_borrador_solo_con_su_url_de_vista_previa(client, dueno, n
         assert client.get(subir()).status_code == 200
         assert client.get(url).status_code == 404
     assert client.get("/publico/" + negocio["slug"]).status_code == 404
+
+
+def test_iconos_de_negocio_llenan_el_cuadro_y_conservan_el_color(client, negocio, dueno):
+    # Una franja central entre dos bandas detecta tanto márgenes como deformación.
+    color = (11, 31, 51)
+    for ancho, alto in ((120, 360), (360, 120), (120, 120)):
+        foto = Image.new("RGB", (ancho, alto), "red")
+        x, y = (ancho - 120) // 2, (alto - 120) // 2
+        foto.paste(color, (x, y, x + 120, y + 120))
+        foto.paste((0, 196, 220), (x + 40, y + 40, x + 80, y + 80))
+        archivo = io.BytesIO()
+        foto.save(archivo, "PNG")
+        r = client.put("/panel/imagen/logo", headers=dueno["headers"],
+                       files={"archivo": ("logo.png", archivo.getvalue())})
+        assert r.status_code == 200
+        for lado, sufijo in ((192, ""), (512, ""), (512, "?maskable=true")):
+            respuesta = client.get(f"/publico/{negocio['slug']}/icono/{lado}{sufijo}")
+            assert respuesta.status_code == 200
+            with Image.open(io.BytesIO(respuesta.content)) as icono:
+                assert icono.mode == "RGB" and icono.size == (lado, lado)
+                for punto in ((0, 0), (0, lado - 1), (lado - 1, 0), (lado - 1, lado - 1)):
+                    assert icono.getpixel(punto) == color
+                assert icono.getpixel((lado // 2, lado // 2)) == (0, 196, 220)

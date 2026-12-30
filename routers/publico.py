@@ -293,17 +293,19 @@ def ver_imagen(request: Request, slug: str, tipo: Literal["logo", "portada"]):
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
-def _icono_cuadrado(datos: bytes, lado: int, maskable: bool) -> bytes:
-    """Centra el logo en un cuadro blanco y lo entrega como PNG, para el icono de la app."""
-    logo = Image.open(io.BytesIO(datos)).convert("RGBA")
-    # El icono «maskable» de Android se recorta: el logo va más chico para que no pierda orillas
-    maximo = int(lado * (0.7 if maskable else 1))
-    escala = maximo / max(logo.size)
-    logo = logo.resize((max(1, round(logo.width * escala)), max(1, round(logo.height * escala))), Image.LANCZOS)
-    cuadro = Image.new("RGBA", (lado, lado), "white")
-    cuadro.alpha_composite(logo, ((lado - logo.width) // 2, (lado - logo.height) // 2))
+def _icono_cuadrado(datos: bytes, lado: int) -> bytes:
+    """El teléfono aplica su propia máscara. Los logos anteriores se recortan al centro."""
+    with Image.open(io.BytesIO(datos)) as original:
+        ancho, alto = original.size
+        corte = min(ancho, alto)
+        x, y = (ancho - corte) // 2, (alto - corte) // 2
+        logo = original.crop((x, y, x + corte, y + corte)).convert("RGBA")
+    logo = logo.resize((lado, lado), Image.Resampling.LANCZOS)
+    # El blanco solo rellena los píxeles transparentes del archivo.
+    cuadro = Image.new("RGB", (lado, lado), "white")
+    cuadro.paste(logo, mask=logo.getchannel("A"))
     salida = io.BytesIO()
-    cuadro.convert("RGB").save(salida, "PNG")
+    cuadro.save(salida, "PNG")
     return salida.getvalue()
 
 
@@ -322,7 +324,7 @@ def ver_icono(request: Request, slug: str, lado: Literal["192", "512"], maskable
     if not imagen:
         raise HTTPException(status_code=404, detail="Imagen no encontrada")
     try:
-        png = _icono_cuadrado(bytes(imagen['datos']), int(lado), maskable)
+        png = _icono_cuadrado(bytes(imagen['datos']), int(lado))
     except (OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(status_code=404, detail="Imagen no válida")
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})

@@ -80,7 +80,7 @@ test("el manifiesto abre el negocio con y sin logo y si la API falla", async t =
         assert.equal(m.id, "/salon");
         assert.equal(m.scope, "/");
         assert.equal(m.icons.length, 3);
-        if (datos?.logo_url) assert.match(m.icons[2].src, /icono\/512\?v=1&maskable=true$/);
+        if (datos?.logo_url) assert.match(m.icons[2].src, /icono\/512\?v=1&icono=2&maskable=true$/);
         t.mock.restoreAll();
     }
 });
