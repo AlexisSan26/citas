@@ -390,7 +390,7 @@ def test_arranque_con_yo_demorado(pagina, dueno, resultado):
         expect(arranque).to_be_hidden()
         assert pagina.evaluate("localStorage.citas_token") == token
         campo('[data-panel-click="reintentar"]').click()
-    expect(campo("#pantalla-agenda")).to_be_visible()
+    expect(campo("#pantalla-servicios")).to_be_visible()
     expect(arranque).to_be_hidden()
     expect(login).to_be_hidden()
     assert not pagina.evaluate("loginExpuesto")
@@ -1228,3 +1228,20 @@ def test_script_bloqueado_no_deja_el_logo_indefinidamente(pagina, dueno):
     pagina.wait_for_load_state()
     expect(pagina.locator("#pantalla-error")).to_be_visible()
     expect(pagina.locator("#pantalla-arranque")).to_be_hidden()
+
+
+def test_reabrir_panel_restaura_una_pantalla_valida(pagina, dueno):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+    pagina.evaluate("irA('recordatorios')")
+    expect(pagina.locator("#pantalla-recordatorios")).to_be_visible()
+    pagina.goto(SITIO + "/privacidad.html")
+    pagina.goto(SITIO + "/panel.html")
+    assert pagina.evaluate("performance.getEntriesByType('navigation')[0].type") == "navigate"
+    expect(pagina.locator("#pantalla-recordatorios")).to_be_visible()
+    pagina.goto(SITIO + "/privacidad.html")
+    pagina.evaluate("localStorage.setItem('citas_pantalla', 'login')")
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+    expect(pagina.locator("#pantalla-login")).to_be_hidden()

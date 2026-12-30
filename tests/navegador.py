@@ -601,9 +601,9 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     google = page.get_by_role("button", name="Google simulado")
     estado["google_registrado"] = True
     google.click()
-    expect(page.locator("#pantalla-agenda")).to_be_visible()
+    expect(page.locator("#pantalla-horarios")).to_be_visible()
     expect(page.locator("#pantalla-arranque")).to_be_hidden()
-    page.evaluate("cerrarSesion()")
+    page.evaluate("cerrarSesion(); localStorage.removeItem('citas_pantalla')")
     estado["google_registrado"] = False
     google.click()
     giro = page.get_by_role("combobox", name="Giro del negocio")

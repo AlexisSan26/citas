@@ -344,7 +344,6 @@ function pintarFichaPanel(yo) {
 }
 
 async function iniciarPanel(reintento = false) {
-    const desdeLogin = !document.getElementById("pantalla-login").classList.contains("oculto");
     mostrarAccesoPanel("arranque");
     let sesion;
     try {
@@ -369,9 +368,7 @@ async function iniciarPanel(reintento = false) {
         mostrarAccesoPanel();
         if (sesion.planVencido) return irA("agenda");
         if (typeof sincronizarAvisos === "function") sincronizarAvisos();
-        // Al abrir la app se entra a la agenda. Una recarga conserva el apartado abierto.
-        const recarga = performance.getEntriesByType("navigation")[0]?.type === "reload";
-        const pantalla = recarga && !desdeLogin ? localStorage.getItem("citas_pantalla") : "agenda";
+        const pantalla = localStorage.getItem("citas_pantalla");
         return irA(Object.hasOwn(PANTALLAS, pantalla) ? pantalla : "agenda");
     } catch (e) {
         // Un 401 ya descartó la sesión y abrió el login. No taparlo con Reintentar.
