@@ -86,11 +86,11 @@ async function abrirBloqueos() {
     };
     const guardado = pintarCachePanel(["/panel/prestadores"], pintar);
     elegirTipoBloqueo(_bloqTipo);
-    cargarBloqueos();
     try {
-        const equipo = await leerCachePanel("/panel/prestadores");
+        const [equipo] = await Promise.all([leerCachePanel("/panel/prestadores"), cargarBloqueos()]);
         if (cachePanelVigente(sesion)) pintar(equipo);
     } catch (e) {
+        if (sesion.arrancando) throw e;
         if (!guardado && cachePanelVigente(sesion)) mostrarToast(e.message, true);
     }
 }
@@ -109,6 +109,7 @@ async function cargarBloqueos() {
         _bloqueos = bloqueos;
         lista.innerHTML = _htmlBloqueos();
     } catch (e) {
+        if (vigente() && sesion.arrancando) throw e;
         if (vigente()) lista.innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
     }
 }

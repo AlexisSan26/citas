@@ -1270,7 +1270,8 @@ def test_logo_arranque_aislado_por_negocio(pagina, dueno, negocio):
 
         pagina.route("**/yo", demorar)
         pagina.route(f"http://{API}{logo}", imagen)
-        pagina.goto(SITIO + "/panel.html")
+        with pagina.expect_request(lambda r: r.method == "GET" and urlsplit(r.url).path == "/yo"):
+            pagina.goto(SITIO + "/panel.html")
         icono = pagina.locator("#logo-arranque")
         expect(icono).to_be_visible()
         expect(icono).to_have_attribute("src", f"http://{API}{logo}" if caso == "propio" else "icons/icon-192-v2.png")
@@ -1280,3 +1281,55 @@ def test_logo_arranque_aislado_por_negocio(pagina, dueno, negocio):
         expect(pagina.locator("#pantalla-agenda")).to_be_visible()
         pagina.unroute("**/yo", demorar)
         pagina.unroute(f"http://{API}{logo}", imagen)
+
+
+def test_arranque_espera_solo_el_contenido_inicial(pagina, dueno, negocio):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.add_init_script("""(() => {
+        const enviar = window.fetch;
+        window.fetch = async (url, ...args) => {
+            if (new URL(url, location.href).pathname === localStorage.pausar) {
+                await new Promise(ok => { window.continuarArranque = ok; });
+            }
+            return enviar.call(window, url, ...args);
+        };
+    })()""")
+    arranque = pagina.locator("#pantalla-arranque")
+    for nombre, ruta in [
+        ("agenda", "agenda"), ("resumen", "resumen"), ("recordatorios", "recordatorios"),
+        ("servicios", "servicios/extras"), ("prestadores", "prestadores"),
+        ("horarios", f"prestadores/{negocio['luis']}/horarios"), ("bloqueos", "bloqueos"),
+        ("telefonos", "telefonos_bloqueados"), ("apariencia", "apariencia"),
+        ("agenda", "servicios"),  # El filtro es secundario, no debe retener las citas.
+    ]:
+        pagina.evaluate("([p, r]) => { localStorage.citas_pantalla = p; localStorage.pausar = '/panel/' + r; }",
+                        [nombre, ruta])
+        pagina.goto(SITIO + "/panel.html")
+        pagina.wait_for_function("!!window.continuarArranque")
+        pantalla = pagina.locator("#pantalla-" + nombre)
+        if ruta == "servicios":
+            expect(pantalla).to_be_visible()
+        else:
+            expect(arranque).to_be_visible()
+            expect(pantalla).to_be_hidden()
+        expect(pagina.locator("#pantalla-login")).to_be_hidden()
+        pagina.evaluate("continuarArranque()")
+        expect(pantalla).to_be_visible()
+        expect(arranque).to_be_hidden()
+        contenido = pagina.locator("#agenda-lista") if nombre == "agenda" else pantalla
+        assert "Cargando" not in contenido.inner_text()
+        assert "Reintentar" not in contenido.inner_text()
+
+
+def test_arranque_reintenta_apartado_sin_perder_sesion(pagina, dueno):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.evaluate("localStorage.citas_pantalla = 'apariencia'")
+    pagina.route("**/panel/apariencia", lambda r: r.abort(), times=1)
+    pagina.goto(SITIO + "/panel.html")
+    error = pagina.locator("#pantalla-error")
+    expect(error).to_be_visible()
+    expect(pagina.locator("#pantalla-arranque")).to_be_hidden()
+    assert pagina.evaluate("localStorage.citas_token") == dueno["headers"]["Authorization"].split()[1]
+    error.get_by_role("button", name="Reintentar").click()
+    expect(pagina.locator("#pantalla-apariencia")).to_be_visible()
+    expect(error).to_be_hidden()

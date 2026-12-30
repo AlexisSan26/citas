@@ -30,7 +30,7 @@ async function abrirHorarios() {
     const preseleccion = _horPreseleccion;
     const elegido = preseleccion || sel.value;
     _horPreseleccion = "";
-    let pintados;
+    let pintados, semana;
     const pintar = prestadores => {
         const pintadosAntes = pintados;
         pintados = prestadores;
@@ -50,7 +50,7 @@ async function abrirHorarios() {
             document.getElementById("horarios-semana").innerHTML =
                 '<div class="vacio">Primero agrega a alguien en la pantalla «Mi equipo».</div>';
         } else if (!anterior || sel.value !== _horEditando || !hayCambiosHorarios()) {
-            cargarHorarios();
+            semana = cargarHorarios();
         }
     };
     if (!pintarCachePanel(["/panel/prestadores"], pintar) && !hayCambiosHorarios()) {
@@ -62,8 +62,12 @@ async function abrirHorarios() {
         if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "horarios") return;
         if (!pintados || JSON.stringify(pintados) !== JSON.stringify(prestadores)) pintar(prestadores);
     } catch (e) {
-        if (!pintados && cachePanelVigente(sesion)) document.getElementById("horarios-semana").textContent = e.message;
+        if (!pintados && cachePanelVigente(sesion)) {
+            if (sesion.arrancando) throw e;
+            document.getElementById("horarios-semana").textContent = e.message;
+        }
     }
+    return semana;
 }
 
 async function cargarHorarios() {
@@ -110,6 +114,7 @@ async function cargarHorarios() {
     } catch (e) {
         if (!vigente()) return;
         if (guardado || _horServidor) mostrarToast(e.message, true);
+        else if (sesion.arrancando) throw e;
         else cont.textContent = e.message;
     }
 }

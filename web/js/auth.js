@@ -149,7 +149,7 @@ async function validarRenovacionPanel(sesion, token) {
             }
             cargarAgenda({ trasCambio: true });
         }
-        mostrarAccesoPanel();
+        if (!sesion.arrancando) mostrarAccesoPanel();
     } catch (e) {
         if (vigente()) mostrarErrorArranque(e);
     }
@@ -366,11 +366,18 @@ async function iniciarPanel(reintento = false) {
         const yo = await leerCachePanel("/yo", { forzar: true });
         if (!cachePanelVigente(sesion)) return;
         pintarFichaPanel(yo);
-        mostrarAccesoPanel();
-        if (sesion.planVencido) return irA("agenda");
-        if (typeof sincronizarAvisos === "function") sincronizarAvisos();
+        if (!sesion.planVencido && typeof sincronizarAvisos === "function") sincronizarAvisos();
         const pantalla = localStorage.getItem("citas_pantalla");
-        return irA(Object.hasOwn(PANTALLAS, pantalla) ? pantalla : "agenda");
+        const destino = !sesion.planVencido && Object.hasOwn(PANTALLAS, pantalla) ? pantalla : "agenda";
+        // La pantalla se prepara detrás del arranque. Una respuesta 401 puede haber abierto el login.
+        sesion.arrancando = true;
+        try {
+            await irA(destino, true);
+        } finally {
+            sesion.arrancando = false;
+        }
+        if (cachePanelVigente(sesion) && !sesion.renovacionPendiente &&
+            !document.getElementById("pantalla-arranque").classList.contains("oculto")) mostrarAccesoPanel();
     } catch (e) {
         // Un 401 ya descartó la sesión y abrió el login. No taparlo con Reintentar.
         if (sesion && sesion !== sesionCachePanel) return;
@@ -424,7 +431,7 @@ const PANTALLAS = {
     enlace:         ["Mi enlace", "abrirEnlace"],
 };
 
-async function irA(nombre) {
+async function irA(nombre, inicio = false) {
     const [titulo, cargador] = PANTALLAS[nombre];
     const anterior = document.body.dataset.pantalla;
     if (anterior !== nombre && anterior === "apariencia" && hayCambiosApariencia()) {
@@ -461,7 +468,11 @@ async function irA(nombre) {
     try { localStorage.setItem("citas_pantalla", nombre); } catch (e) {}
     cerrarMenu();
     window.scrollTo(0, 0);
-    if (typeof window[cargador] === "function") window[cargador]();
+    if (typeof window[cargador] === "function") {
+        const carga = window[cargador]();
+        // Mi enlace ya tiene la dirección de /yo. Su QR se genera en segundo plano.
+        if (inicio && nombre !== "enlace") await carga;
+    }
     return true;
 }
 

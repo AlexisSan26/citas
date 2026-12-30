@@ -105,6 +105,7 @@ async function abrirApariencia() {
         controles.forEach(el => { el.disabled = false; });
         boton.disabled = _apGuardando;
     } catch (e) {
+        if (vigente() && sesion.arrancando) throw e;
         if (vigente()) mostrarToast(e.message, true);
     }
 }

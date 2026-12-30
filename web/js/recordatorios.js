@@ -5,7 +5,7 @@ let _recFecha = "";
 let _citasRecordatorios = [];
 
 function abrirRecordatorios() {
-    cargarRecordatorios(_recOffset);
+    return cargarRecordatorios(_recOffset);
 }
 
 async function cargarRecordatorios(offset, silencioso = false) {

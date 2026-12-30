@@ -20,15 +20,20 @@ function _fechaAgenda() {
     return document.getElementById("agenda-fecha").value || hoyMX();
 }
 
-async function abrirAgenda() {
+function abrirAgenda() {
     const campo = document.getElementById("agenda-fecha");
     const sesion = sesionCachePanel;
     if (!sesion.fechaManual || !campo.value) campo.value = hoyMX();
     if (sesion.planVencido) document.getElementById("agenda-prestador").value = "";
     alternarCalendarioAgenda(false, false);
     limpiarHorasAgenda();
-    cargarAgenda({ actualizarHoras: false });
-    if (sesion.planVencido) return;
+    const citas = cargarAgenda({ actualizarHoras: false });
+    // El filtro y la disponibilidad se cargan en paralelo sin retener las citas.
+    if (!sesion.planVencido) cargarFiltrosAgenda(sesion);
+    return citas;
+}
+
+async function cargarFiltrosAgenda(sesion) {
     const rutas = ["/panel/prestadores", "/panel/servicios"];
     const filtro = document.getElementById("agenda-prestador");
     let pintado;
@@ -497,7 +502,7 @@ async function cancelarCitaPanel(id) {
 const SEGUNDOS_ACTUALIZAR = 45;
 
 function _sePuedeActualizar() {
-    return !document.hidden && !document.querySelector("dialog[open]")
+    return !document.hidden && !sesionCachePanel?.arrancando && !document.querySelector("dialog[open]")
         && document.body.dataset.pantalla === "agenda"
         && document.getElementById("pantalla-login").classList.contains("oculto")
         && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"));   // no mover nada bajo una ventana
