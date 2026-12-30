@@ -64,7 +64,7 @@ def test_reconfirmar_precio(pagina, panel, client, negocio, dueno, fecha_futura,
     if panel:
         _sesion(pagina, "citas_token", dueno)
         pagina.goto(SITIO + "/panel.html")
-        expect(campo("#pantalla-login")).to_be_hidden()
+        expect(campo("#pantalla-agenda")).to_be_visible()
         pagina.evaluate("abrirNuevaCita()")
         campo(f'#cit-dias [data-fecha="{fecha_futura}"]').click()
         campo("#cit-nombre").fill("Ana")
@@ -158,6 +158,7 @@ def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fech
     pagina.goto(SITIO + "/panel.html")
     campo = pagina.locator
     expect(campo("#aviso-plan-vencido")).to_be_visible()
+    expect(campo("#pantalla-arranque:visible, #pantalla-login:visible")).to_have_count(0)
     expect(campo("#nav-nueva")).to_be_hidden()
     campo("#agenda-fecha").fill(fecha_futura)
     cancelar = campo('[data-panel-action="agenda-cancelar"]')
@@ -328,6 +329,72 @@ def test_a14_prueba_efimera(pagina, negocio, fecha_futura, monkeypatch):
     campo("#paso-datos #verificacion-confirmar:has(+ #btn-confirmar) button").click()
     expect(campo("#listo-resumen")).to_contain_text("Ana")
     assert pagina.evaluate("!JSON.stringify(sessionStorage).includes('efimera')")
+
+
+@pytest.mark.parametrize("resultado", ["valida", "401", "sin_red", "demora"])
+def test_arranque_con_yo_demorado(pagina, dueno, resultado):
+    _sesion(pagina, "citas_token", dueno)
+    token = pagina.evaluate("localStorage.citas_token")
+    pagina.evaluate("localStorage.setItem('citas_pantalla', 'servicios')")
+    pagina.clock.install()
+    # Observar desde el primer nodo, antes de que se ejecute el inicio del panel.
+    pagina.add_init_script("""(() => {
+        window.loginExpuesto = false;
+        const observar = new MutationObserver(registros => {
+            const login = document.getElementById("pantalla-login");
+            if (!login) return;
+            if (!login.classList.contains("oculto") || registros.some(r =>
+                r.target === login && r.oldValue && !r.oldValue.split(" ").includes("oculto"))) {
+                window.loginExpuesto = true;
+                observar.disconnect();
+            }
+        });
+        observar.observe(document, {subtree:true, childList:true, attributeFilter:["class"], attributeOldValue:true});
+    })()""")
+    pendientes = []
+
+    def demorar_primera(route):
+        if route.request.method == "GET" and not pendientes:
+            pendientes.append(route)
+            return
+        route.fallback()
+
+    pagina.route("**/yo", demorar_primera)
+    with pagina.expect_request(lambda r: r.method == "GET" and urlsplit(r.url).path == "/yo"):
+        pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    arranque = campo("#pantalla-arranque")
+    login = campo("#pantalla-login")
+    expect(arranque).to_be_visible()
+    expect(arranque).to_have_css("background-color", "rgb(16, 36, 63)")
+    expect(arranque.get_by_role("img", name="Agenda Ya")).to_be_visible()
+    expect(login).to_be_hidden()
+    assert not pagina.evaluate("loginExpuesto")
+
+    if resultado == "401":
+        pendientes[0].fulfill(status=401, headers={"Access-Control-Allow-Origin": SITIO}, json={})
+        expect(login).to_be_visible()
+        expect(arranque).to_be_hidden()
+        expect(campo("#pantalla-error")).to_be_hidden()
+        assert pagina.evaluate("localStorage.getItem('citas_token')") is None
+        return
+    if resultado == "valida":
+        pendientes[0].fallback()
+    else:
+        if resultado == "demora":
+            pagina.clock.fast_forward(20_100)
+            expect(campo("#error-msg")).to_contain_text("tardó demasiado")
+        else:
+            pendientes[0].abort()
+        expect(campo("#pantalla-error")).to_be_visible()
+        expect(arranque).to_be_hidden()
+        assert pagina.evaluate("localStorage.citas_token") == token
+        campo('[data-panel-click="reintentar"]').click()
+    expect(campo("#pantalla-agenda")).to_be_visible()
+    expect(arranque).to_be_hidden()
+    expect(login).to_be_hidden()
+    assert not pagina.evaluate("loginExpuesto")
+    assert pagina.evaluate("localStorage.citas_token") == token
 
 
 def test_m07_reintentar_lectura_de_agenda_con_aviso(pagina, client, negocio, dueno, fecha_futura, monkeypatch):
@@ -578,7 +645,7 @@ def test_editor_logo_y_color_del_icono(pagina, dueno, negocio, client):
     _sesion(pagina, "citas_token", dueno)
     pagina.goto(SITIO + "/panel.html")
     campo = pagina.locator
-    expect(campo("#pantalla-login")).to_be_hidden()
+    expect(campo("#pantalla-agenda")).to_be_visible()
     pagina.evaluate('irA("apariencia")')
     expect(campo("#btn-guardar-apariencia")).to_be_enabled()
     campo('[data-seccion="imagenes"]').click()

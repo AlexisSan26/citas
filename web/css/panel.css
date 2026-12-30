@@ -14,6 +14,32 @@ input, select, textarea { font-size: 16px !important; }
 
 .oculto { display: none !important; }
 
+/* Continuar el fondo de la app instalada mientras se valida la sesión. */
+#pantalla-arranque {
+    position: fixed;
+    inset: 0;
+    z-index: 9600;
+    display: grid;
+    place-items: center;
+    background: #10243f;
+    color: white;
+}
+#pantalla-arranque img { border-radius: 22px; }
+#pantalla-arranque::after {
+    content: "";
+    position: absolute;
+    top: calc(50% + 72px);
+    width: 32px;
+    height: 3px;
+    border-radius: 3px;
+    background: #83d9fa;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #pantalla-arranque::after { animation: cargando-panel 1s ease-in-out infinite alternate; }
+    @keyframes cargando-panel { from { opacity: .4; transform: scaleX(.5); } to { opacity: 1; transform: scaleX(1.4); } }
+}
+#pantalla-arranque:not(.oculto) ~ :is(#barra, #menu-lateral, #barra-inferior, #contenido) { display: none; }
+
 /* ───────── Login ───────── */
 .login-fondo {
     position: fixed; inset: 0; z-index: 9000;

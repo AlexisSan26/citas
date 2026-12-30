@@ -149,7 +149,7 @@ async function validarRenovacionPanel(sesion, token) {
             }
             cargarAgenda({ trasCambio: true });
         }
-        document.getElementById("pantalla-error").classList.add("oculto");
+        mostrarAccesoPanel();
     } catch (e) {
         if (vigente()) mostrarErrorArranque(e);
     }
@@ -166,23 +166,31 @@ function sincronizarSesionEntrePestanas(e) {
     }
     // Un cierre o un cambio de cuenta descarta los datos del dueño anterior.
     sesionCachePanel = null;
-    mostrarLogin();
+    mostrarAccesoPanel("arranque");
+    limpiarPanel();
     location.reload();
 }
 
-function rolDelToken() {
-    return datosTokenPanel(localStorage.getItem(TOKEN_KEY))?.rol || null;
+// Sin una capa de acceso visible, queda a la vista la pantalla del negocio.
+function mostrarAccesoPanel(estado) {
+    for (const nombre of ["arranque", "login", "error"]) {
+        document.getElementById("pantalla-" + nombre).classList.toggle("oculto", nombre !== estado);
+    }
 }
 
 function mostrarLogin() {
+    mostrarAccesoPanel("login");
+    limpiarPanel();
+    if (typeof prepararBotonGoogle === "function") prepararBotonGoogle();
+}
+
+function limpiarPanel() {
     if (typeof cerrarDialogoActual === "function") cerrarDialogoActual();
     document.getElementById("ap-editor-logo")?.close?.("cancelar");
     if (_ventanasPanel.length) {
         _ventanasPanel.length = 0;
         aislarVentanaPanel();
     }
-    document.getElementById("pantalla-error").classList.add("oculto");
-    document.getElementById("pantalla-login").classList.remove("oculto");
     document.getElementById("login-pass").value = "";
     pintarFichaPanel(null);
     _servicios = _extras = _prestadores = _serviciosDePrestadores = [];
@@ -335,53 +343,50 @@ function pintarFichaPanel(yo) {
     if (!yo || document.body.dataset.pantalla === "enlace") abrirEnlace(yo);
 }
 
-async function iniciarPanel() {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token || rolDelToken() !== "dueno") {
-        cerrarCachePanel();
-        mostrarLogin();
-        return;
-    }
-    if (sesionCachePanel && sesionCachePanel.token !== token) mostrarLogin();
-    const sesion = iniciarCachePanel(token);
-    pintarFichaPanel(fichaPanel() || fichaGuardadaPanel(sesion));
+async function iniciarPanel(reintento = false) {
+    const desdeLogin = !document.getElementById("pantalla-login").classList.contains("oculto");
+    mostrarAccesoPanel("arranque");
+    let sesion;
     try {
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (!token || datosTokenPanel(token)?.rol !== "dueno") {
+            cerrarCachePanel();
+            mostrarLogin();
+            return;
+        }
+        const anterior = sesionCachePanel;
+        if (reintento && (anterior?.renovacionPendiente === token ||
+            anterior?.token !== token && esRenovacionPanel(anterior, token))) {
+            return validarRenovacionPanel(anterior, token);
+        }
+        if (anterior && anterior.token !== token) limpiarPanel();
+        sesion = iniciarCachePanel(token);
+        pintarFichaPanel(fichaPanel() || fichaGuardadaPanel(sesion));
+        // peticionJSON aborta la lectura de /yo a los 20 s, incluido el cuerpo.
         const yo = await leerCachePanel("/yo", { forzar: true });
         if (!cachePanelVigente(sesion)) return;
         pintarFichaPanel(yo);
+        mostrarAccesoPanel();
+        if (sesion.planVencido) return irA("agenda");
+        if (typeof sincronizarAvisos === "function") sincronizarAvisos();
+        // Al abrir la app se entra a la agenda. Una recarga conserva el apartado abierto.
+        const recarga = performance.getEntriesByType("navigation")[0]?.type === "reload";
+        const pantalla = recarga && !desdeLogin ? localStorage.getItem("citas_pantalla") : "agenda";
+        return irA(Object.hasOwn(PANTALLAS, pantalla) ? pantalla : "agenda");
     } catch (e) {
-        if (!cachePanelVigente(sesion)) return;   // el 401 ya mandó al login
+        // Un 401 ya descartó la sesión y abrió el login. No taparlo con Reintentar.
+        if (sesion && sesion !== sesionCachePanel) return;
         mostrarErrorArranque(e);
-        return;
     }
-    document.getElementById("pantalla-error").classList.add("oculto");
-    document.getElementById("pantalla-login").classList.add("oculto");
-    if (sesion.planVencido) {
-        irA("agenda");
-        return;
-    }
-    if (typeof sincronizarAvisos === "function") sincronizarAvisos();
-    let pantalla = "agenda";
-    try { pantalla = localStorage.getItem("citas_pantalla") || "agenda"; } catch (e) {}
-    irA(document.getElementById("pantalla-" + pantalla) ? pantalla : "agenda");
 }
 
-// Si el panel no pudo arrancar por la red, el servidor dormido o la suscripción, no se manda al login:
-// se explica el motivo y se deja reintentar.
 function mostrarErrorArranque(e) {
     document.getElementById("error-msg").textContent = e.message;
-    document.getElementById("pantalla-error").classList.remove("oculto");
+    mostrarAccesoPanel("error");
 }
 
 function reintentarPanel() {
-    document.getElementById("pantalla-error").classList.add("oculto");
-    const token = localStorage.getItem(TOKEN_KEY);
-    const sesion = sesionCachePanel;
-    if (sesion?.renovacionPendiente === token || sesion?.token !== token && esRenovacionPanel(sesion, token)) {
-        validarRenovacionPanel(sesion, token);
-        return;
-    }
-    iniciarPanel();
+    return iniciarPanel(true);
 }
 
 // En producción la barra de direcciones muestra /nombre-del-negocio.

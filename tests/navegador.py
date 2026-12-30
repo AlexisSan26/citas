@@ -112,6 +112,7 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
                 window.google = {accounts: {id: {
                     initialize({callback}) { this.continuar = callback; },
                     renderButton(el) {
+                        if (!el.getClientRects().length) throw Error("Google se intentó dibujar con el login oculto");
                         const boton = document.createElement("button");
                         boton.textContent = "Google simulado";
                         boton.onclick = () => this.continuar({credential: "identidad-simulada"});
@@ -160,7 +161,13 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             datos = cita
         elif ruta == "/auth/google":
             assert carga == {"credential": "identidad-simulada"}
-            return route.fulfill(status=404, headers=headers, json={})
+            if not estado.get("google_registrado"):
+                return route.fulfill(status=404, headers=headers, json={})
+            datos = {"access_token": JWT_DUENO}
+        elif ruta == "/auth/google/registro":
+            assert carga["credential"] == "identidad-simulada" and carga["slug"] == "salon"
+            assert carga["acepta_privacidad"] and carga["confirma_condiciones"]
+            datos = {"access_token": JWT_DUENO}
         elif ruta == "/login":
             if carga["email"] == "error@example.org":
                 return route.fulfill(status=401, json={"detail": "Datos incorrectos."}, headers=headers)
@@ -576,6 +583,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     estado["sesion_expirada"] = True
     page.evaluate("iniciarPanel()")
     expect(page.locator("#pantalla-login")).to_be_visible()
+    expect(page.locator("#pantalla-arranque")).to_be_hidden()
+    expect(page.get_by_role("button", name="Google simulado")).to_be_visible()
     assert page.evaluate("localStorage.getItem('citas_ficha:1')") is None
     assert page.evaluate("localStorage.getItem('citas_token')") is None
     estado["sesion_expirada"] = False
@@ -585,8 +594,18 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         page.evaluate("cerrarSesion()")
     assert salida.value.headers["authorization"] == "Bearer " + JWT_DUENO
     assert page.evaluate("localStorage.getItem('citas_token')") is None
+    page.reload()
+    expect(page.locator("#pantalla-arranque")).to_be_hidden()
+    expect(page.locator("#pantalla-login")).to_be_visible()
     verificar_error_acceso(page)
-    page.get_by_role("button", name="Google simulado").click()
+    google = page.get_by_role("button", name="Google simulado")
+    estado["google_registrado"] = True
+    google.click()
+    expect(page.locator("#pantalla-agenda")).to_be_visible()
+    expect(page.locator("#pantalla-arranque")).to_be_hidden()
+    page.evaluate("cerrarSesion()")
+    estado["google_registrado"] = False
+    google.click()
     giro = page.get_by_role("combobox", name="Giro del negocio")
     expect(giro).to_be_visible()
     expect(page.locator('label[for="registro-tipo"]')).to_be_visible()
@@ -605,6 +624,18 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         assert registro.evaluate("el => el.scrollWidth <= el.clientWidth")
         assert giro.evaluate("el => el.form.scrollWidth <= el.form.clientWidth && el.form.parentElement.scrollWidth <= innerWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#registro-nombre").fill("Estudio Norte")
+    page.locator("#registro-tipo").select_option("barberia")
+    page.locator("#registro-zona").select_option("America/Mexico_City")
+    page.locator("#registro-whatsapp").fill("2281112233")
+    page.locator("#registro-repetir_whatsapp").fill("2281112233")
+    page.locator("#registro-slug").fill("salon")
+    for nombre in ("acepta_privacidad", "confirma_condiciones"):
+        page.locator(f'input[name="{nombre}"]').check()
+    page.get_by_role("button", name="Crear mi negocio", exact=True).click()
+    expect(page.locator("#pantalla-agenda")).to_be_visible()
+    expect(page.locator("#pantalla-arranque")).to_be_hidden()
+    expect(page.locator("#pantalla-login")).to_be_hidden()
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
     expect(decision).to_contain_text("11:30")

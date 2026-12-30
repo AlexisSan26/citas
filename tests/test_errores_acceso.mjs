@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 function entorno() {
     const nodos = {};
-    const campo = id => nodos[id] ??= {value:"prueba", classList: {remove() {}}};
+    const campo = id => nodos[id] ??= {value:"prueba", classList: {toggle() {}}};
     const ctx = vm.createContext({
         API_URL: "https://api.example", AbortController, setTimeout, clearTimeout,
         document: {getElementById: campo, addEventListener() {}}, window: {addEventListener() {}}

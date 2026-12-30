@@ -397,7 +397,7 @@ test("un /yo de renovación anterior al guardado vuelve a consultar y conserva l
     const renovado = token(1) + "nuevo";
     const nueva = { ...ficha, nombre_negocio: "Guardado", logo_url: "/publico/norte/imagen/logo?v=2" };
     Object.assign(caso.contexto, {
-        document: { addEventListener() {}, getElementById: () => ({ classList: { add() {} } }) },
+        document: { addEventListener() {}, getElementById: () => ({ classList: { toggle() {} } }) },
         nueva,
     });
     caso.ejecutar(readFileSync(new URL("../web/js/auth.js", import.meta.url), "utf8"));
