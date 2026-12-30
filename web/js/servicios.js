@@ -8,7 +8,13 @@ let _extraOriginal = null;
 // Servicios y Mi equipo mantienen la última lista de esta sesión durante el refresco.
 function conRegistroGuardado(registros, cambio) {
     const resto = registros.filter(r => r.id !== cambio.id);
-    return [...resto, cambio].sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, "es"));
+    // Conservar el orden de la API también mientras llega la lectura de verificación.
+    return [...resto, cambio].sort((a, b) => {
+        const prioridad = cambio.servicio_id
+            ? a.servicio_id - b.servicio_id || (a.orden ?? 0) - (b.orden ?? 0)
+            : Number(b.activo) - Number(a.activo);
+        return prioridad || a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" });
+    });
 }
 
 function pintarTarjetasCatalogo(lista, html) {

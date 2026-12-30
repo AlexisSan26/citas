@@ -425,3 +425,18 @@ test("A11: el reenvío fallido espera al usuario y consulta antes de volver a en
     assert.equal(ui.correr("_pendiente()"), null);
     assert.equal(llamadas.length, 4);
 });
+
+test("el extra recién guardado conserva su lugar por servicio, orden y nombre aunque se desactive", () => {
+    const { contexto } = interfaz(["servicios"]);
+    const extras = [
+        { id: 1, servicio_id: 4, nombre: "Barba", orden: 0, activo: true },
+        { id: 2, servicio_id: 4, nombre: "Masaje", orden: 0, activo: true },
+        { id: 3, servicio_id: 4, nombre: "Aceite", orden: 1, activo: true },
+        { id: 4, servicio_id: 5, nombre: "Agua", orden: 0, activo: true },
+    ];
+    const guardados = contexto.conRegistroGuardado(extras, { ...extras[0], activo: false });
+    assert.deepEqual(Array.from(guardados, e => e.id), [1, 2, 3, 4]);
+    assert.equal(guardados[0].activo, false);
+    const nuevos = contexto.conRegistroGuardado(guardados, { id: 5, servicio_id: 4, nombre: "Gel", activo: true });
+    assert.deepEqual(Array.from(nuevos, e => e.id), [1, 5, 2, 3, 4]);
+});
