@@ -255,8 +255,10 @@ async function guardarApariencia() {
             throw new Error("La apariencia cambió en otro dispositivo. Conserva tus cambios y vuelve a abrir Apariencia para cargar la versión actual.");
         }
         if (datos.whatsapp && "52" + datos.whatsapp !== actual.whatsapp) {
-            const repetir = prompt("Repite los 10 dígitos del nuevo WhatsApp del negocio.");
-            if (repetir === null) return;
+            const vigente = contextoDialogo(() => [_apServidor, _firmaFormularioAp()]);
+            const repetir = await pedirDecision({ titulo: "Confirmar WhatsApp", accion: "Guardar cambios",
+                mensaje: "Repite los 10 dígitos del nuevo WhatsApp del negocio.", telefono: "", origen: boton, vigente });
+            if (repetir === null || !vigente()) return;
             if (repetir.replace(/\D/g, "") !== datos.whatsapp) throw new Error("Los números de WhatsApp no coinciden.");
         }
         const logoAntes = _apImagenes.logo;
@@ -536,7 +538,10 @@ async function cambiarZona(boton) {
             if (!aviso) throw e;
             if (!cachePanelVigente(sesion) || document.body.dataset.pantalla !== "apariencia") return;
             const revision = aviso.revisar.length ? "\nRevisa estas horas por el cambio estacional · " + aviso.revisar.join(", ") : "";
-            if (!confirm(`Hay ${aviso.cantidad} citas pendientes. Conservarán su fecha y hora local. Avisa a tus clientes.${revision}\n¿Cambiar a ${ZONAS_MX[zona]}?`)) return;
+            const vigente = contextoDialogo(() => [selector.value, sesion.zona]);
+            if (!await pedirDecision({ titulo: `¿Cambiar a ${ZONAS_MX[zona]}?`, accion: "Cambiar zona", vigente, origen: boton,
+                mensaje: `Hay ${aviso.cantidad} citas pendientes. Conservarán su fecha y hora local. Avisa a tus clientes.${revision}` })
+                || !vigente() || selector.value !== zona) return;
             await guardar(aviso.confirmar);
         }
         if (!cachePanelVigente(sesion)) return;

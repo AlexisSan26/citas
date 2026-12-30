@@ -32,6 +32,7 @@ window.fetch = async (url, options = {}) => {
 
 // Atajo para el panel: devuelve el JSON o lanza un Error con el mensaje del servidor.
 async function api(ruta, metodo = "GET", cuerpo = null) {
+    const retiro = metodo === "PUT" && /\/(servicios|prestadores)\//.test(ruta) ? contextoRetiro(ruta) : null;
     const sesionInicial = localStorage.getItem(TOKEN_KEY);
     const opciones = { method: metodo };
     if (cuerpo !== null) {
@@ -43,7 +44,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         throw Object.assign(new Error("Confirma el cambio de zona."), { cambioZona: datos.detail });
     }
     if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_RETIRO" && metodo === "PUT") {
-        return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
+        return await confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial, retiro);
     }
     if (!res.ok) {
         // El error lleva el código HTTP (e.status) para distinguir una caída del servidor (502/503) de otros fallos

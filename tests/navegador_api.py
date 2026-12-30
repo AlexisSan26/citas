@@ -153,7 +153,6 @@ def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fech
             "hora": hora, "cliente_nombre": "Ana", "cliente_telefono": "2281112233"})
         tokens.append(reserva.json()["token"])
     sql("UPDATE negocios SET vence_el='2020-01-01' WHERE id=%s", (negocio["id"],))
-    pagina.on("dialog", lambda dialog: dialog.accept())
     _sesion(pagina, "citas_token", dueno)
     pagina.evaluate("localStorage.setItem('citas_pantalla', 'servicios')")
     pagina.goto(SITIO + "/panel.html")
@@ -168,6 +167,7 @@ def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fech
     texto = descarga.value.path().read_text()
     assert "Ana" in texto and all(t not in texto for t in tokens)
     cancelar.first.click()
+    pagina.locator("dialog.decision").get_by_text("Cancelar cita", exact=True).click()
     expect(cancelar).to_have_count(1)
     assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth")
     pagina.evaluate("([slug,t]) => localStorage.setItem('mis_citas_'+slug,JSON.stringify(t))", [slug, tokens])
@@ -177,6 +177,7 @@ def test_a02_agenda_y_mis_citas_tras_vencer(pagina, client, negocio, dueno, fech
     expect(campo("#cita-resumen")).to_contain_text("Ana")
     expect(campo('[data-accion="abrir-reprogramar"]')).to_be_hidden()
     campo('[data-accion="cancelar-cita"]').click()
+    pagina.locator("dialog.decision").get_by_text("Cancelar cita", exact=True).click()
     expect(campo("#cita-estado")).to_have_text("Cita cancelada")
     expect(campo("#cita-nueva")).to_have_count(0)
 
@@ -423,8 +424,8 @@ def test_b01_buscar_y_cobrar(pagina, negocio, crear_usuario, sql):
     pagina.locator("#cobro-metodo").select_option("mercado_pago")
     pagina.locator("#cobro-aceptacion").fill("ACEPTA-1")
     pagina.locator("#cobro-importe").fill("279")
-    pagina.on("dialog", lambda d: d.accept())
     pagina.get_by_text("Revisar cobro").click()
+    pagina.locator("dialog.decision").get_by_text("Registrar cobro", exact=True).click()
     expect(pagina.locator("#cobro-msg")).to_contain_text("Recibo #")
     expect(pagina.locator("#cobro-msg")).to_contain_text("No es CFDI")
     expect(pagina.locator("#lista")).to_contain_text("Equipo 2/3")
@@ -660,7 +661,6 @@ def test_agenda_estados_concurrentes_y_respuesta_perdida(pagina, dueno, negocio,
     ayer = ahora_mx().date() - timedelta(days=1)
     a, b, c = [insertar(sql, negocio, ayer, "activa", hora=h) for h in ("09:00", "10:00", "11:00")]
     insertar(sql, negocio, ayer, hora="12:00")
-    pagina.on("dialog", lambda d: d.accept())
     _sesion(pagina, "citas_token", dueno)
     pagina.goto(SITIO + "/panel.html")
     campo = pagina.locator
@@ -671,7 +671,6 @@ def test_agenda_estados_concurrentes_y_respuesta_perdida(pagina, dueno, negocio,
     tarjeta = lambda id: campo(f'[data-cita-id="{id}"]')
     tarjeta(c).get_by_role("button", name="Más").click()
     pagina.evaluate("""([a,b,c]) => {
-        window.confirm = () => true;
         window.original = document.querySelector('[data-cita-id="' + c + '"]');
         window.escrituras = 0;
         window.sinLectura = false;
@@ -710,7 +709,8 @@ def test_agenda_estados_concurrentes_y_respuesta_perdida(pagina, dueno, negocio,
     expect(tarjeta(b).get_by_role("button", name="Completar")).to_be_enabled()
     pagina.evaluate("actualizarAgenda()")
     expect(tarjeta(a)).to_contain_text("Guardando")
-    pagina.evaluate("id => cambiarEstadoCita(id, 'no_llego')", b)
+    pagina.evaluate("id => { cambiarEstadoCita(id, 'no_llego'); }", b)
+    pagina.locator("dialog.decision").get_by_text("Marcar inasistencia").click()
     expect(tarjeta(b)).to_contain_text("No llegó")
     pagina.evaluate("rechazar()")
     expect(tarjeta(a).get_by_role("button", name="Completar")).to_be_visible()
@@ -787,7 +787,6 @@ def test_agenda_verificar_alta_y_cambiar_dia_durante_cancelacion(pagina, dueno, 
     pagina.wait_for_function("f => sesionCachePanel.vistaAgenda === f + '/'", arg=fecha_futura)
     pagina.evaluate("""() => {
         const original = api;
-        window.confirm = () => true;
         window.altas = 0;
         window.sinRed = false;
         api = async (ruta, metodo, datos) => {
@@ -816,6 +815,7 @@ def test_agenda_verificar_alta_y_cambiar_dia_durante_cancelacion(pagina, dueno, 
     assert pagina.evaluate("altas") == 1
     campo('[data-panel-action="agenda-ver-mas"]').click()
     campo('[data-panel-action="agenda-cancelar"]').click()
+    pagina.locator("dialog.decision").get_by_text("Cancelar cita", exact=True).click()
     expect(campo(".agenda-historial")).to_contain_text("Guardando")
     campo('[data-panel-click="dia-siguiente"]').click()
     expect(campo("#agenda-lista")).to_contain_text("No hay citas")

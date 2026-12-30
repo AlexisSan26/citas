@@ -279,7 +279,15 @@ async function guardarCita() {
     if (!cita && nombre.length < 2) { msg.textContent = "Escribe el nombre del cliente."; return; }
 
     const confirmarHoy = !!cita?.fecha && cita.fecha === hoyMX() && (cita.fecha !== fecha || cita.hora_inicio !== hora);
-    if (confirmarHoy && !confirm(`¿Mover la cita de ${cliente} de hoy a las ${cita.hora_inicio} al ${fecha} a las ${hora}?`)) return;
+    if (confirmarHoy) {
+        const vigente = contextoDialogo(() => [
+            _citaMover, _citasAgenda.find(c => c.id === cita.id), sesionCachePanel.vistaAgenda,
+            _campo("cit-fecha").value, _campo("cit-hora").value, _horasCitaReq,
+        ]);
+        if (!await pedirDecision({ titulo: "Mover cita de hoy", accion: "Mover cita", vigente,
+            mensaje: `${cliente} · Hoy a las ${cita.hora_inicio}\nNueva cita · ${fecha} a las ${hora}` })
+            || !vigente() || !mismaSesion() || !mismaVentana() || boton.disabled) return;
+    }
     const peticion = _horasCitaReq;
     const prestador = cita?.prestador_id ?? Number(_campo("cit-prestador").value);
     const servicio = cita?.servicio_id ?? Number(_campo("cit-servicio").value);

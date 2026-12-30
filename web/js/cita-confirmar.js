@@ -300,10 +300,12 @@ $("cli-telefono").addEventListener("keydown", e => { if (e.key === "Enter") conf
 
 async function copiarMiEnlace() {
     const url = $("listo-enlace").href;
+    const vigente = contextoDialogo(() => $("listo-enlace").href);
     try {
         await navigator.clipboard.writeText(url);
-        $("btn-copiar").textContent = "¡Enlace copiado!";
+        if (vigente()) $("btn-copiar").textContent = "¡Enlace copiado!";
     } catch (e) {
-        prompt("Copia tu enlace:", url);
+        if (vigente()) await pedirDecision({ titulo: "Copiar enlace", mensaje: "Guarda este enlace para consultar tu cita.",
+            enlace: url, origen: $("btn-copiar"), vigente });
     }
 }

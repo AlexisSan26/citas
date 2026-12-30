@@ -72,12 +72,19 @@ async function bloquearDesdeFormulario() {
 async function bloquearDesdeCita(id) {
     const cita = _citasAgenda.find(c => c.id === id);
     if (!cita || !cita.cliente_telefono) return;
-    if (!confirm(`¿Bloquear el ${_formatoTelefono(cita.cliente_telefono)}? Podrá ver y cancelar sus citas. No podrá agendar ni moverlas. Tú podrás cambiar la hora desde el panel.`)) return;
+    const vigente = contextoCita(id);
+    if (!await pedirDecision({ titulo: "Bloquear número", accion: "Bloquear número", peligro: true, vigente,
+        mensaje: `${datosCitaDialogo(cita)} · ${_formatoTelefono(cita.cliente_telefono)}\nPodrá ver y cancelar sus citas. Solo tú podrás moverlas. No podrá agendar.` })
+        || !vigente()) return;
     await bloquearTelefono(cita.cliente_telefono, `Cita de ${cita.cliente_nombre}`.slice(0, 120));
 }
 
 async function desbloquearTelefono(id) {
-    if (!confirm("¿Desbloquear este número? Podrá volver a agendar.")) return;
+    const registro = _telefonosBloqueados.find(t => t.id === id);
+    if (!registro) return;
+    const vigente = contextoDialogo(() => _telefonosBloqueados.find(t => t.id === id));
+    if (!await pedirDecision({ titulo: "Desbloquear número", accion: "Desbloquear", vigente,
+        mensaje: `El ${_formatoTelefono(registro.telefono)} podrá volver a agendar.` }) || !vigente()) return;
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) return;
     try {

@@ -65,6 +65,7 @@ function cerrarModal(id) {
 }
 
 async function api(ruta, metodo = "GET", cuerpo = null) {
+    const retiro = metodo === "PUT" && /\/(servicios|prestadores)\//.test(ruta) ? contextoRetiro(ruta) : null;
     const sesionInicial = tokenAdmin;
     const opciones = { redirect: "error", method: metodo, headers: {} };
     const token = tokenAdmin;
@@ -79,7 +80,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
         throw new Error(datos.detail || "Sesión expirada");
     }
     if (res.status === 409 && datos.detail?.codigo === "CONFIRMAR_RETIRO" && metodo === "PUT") {
-        return confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial);
+        return await confirmarRetiro(ruta, cuerpo, datos.detail, sesionInicial, retiro);
     }
     if (!res.ok) {
         const detalle = Array.isArray(datos.detail)
@@ -92,6 +93,7 @@ async function api(ruta, metodo = "GET", cuerpo = null) {
 
 // ───────── Sesión ─────────
 function cerrarSesion(revocar = true) {
+    if (typeof cerrarDialogoActual === "function") cerrarDialogoActual();
     const token = tokenAdmin;
     if (token && revocar) revocarSesion(token, fetch);
     tokenAdmin = null;
@@ -209,12 +211,16 @@ const _buscar = id => _negocios.find(n => n.id === id);
 
 async function cambiarActivo(id) {
     const n = _buscar(id);
-    if (n.activo && !confirm(`¿Desactivar ${n.nombre}? Su página y su panel dejarán de funcionar.`)) return;
+    if (!n) return;
+    const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
+    if (n.activo && (!await pedirDecision({ titulo: `¿Desactivar ${n.nombre}?`, accion: "Desactivar", peligro: true,
+        mensaje: "Su página y su panel dejarán de funcionar.", vigente }) || !vigente())) return;
     try {
         const r = await api(`/admin/negocios/${id}/activo`, "PUT", { activo: !n.activo });
+        if (!vigente()) return;
         mostrarToast(r.mensaje);
         await cargarNegocios();
-    } catch (e) { mostrarToast(e.message, true); }
+    } catch (e) { if (vigente()) mostrarToast(e.message, true); }
 }
 
 // ───────── Alta ─────────
@@ -275,12 +281,16 @@ function mostrarInvitacion(negocio, invitacion) {
 }
 
 async function renovarInvitacion(id) {
-    if (!confirm("La invitación anterior dejará de funcionar. ¿Crear otra?")) return;
+    const negocio = _buscar(id);
+    if (!negocio?.invitacion_pendiente) return;
+    const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
+    if (!await pedirDecision({ titulo: `Renovar invitación de ${negocio.nombre}`, accion: "Crear invitación",
+        mensaje: "La invitación anterior dejará de funcionar.", vigente }) || !vigente()) return;
     try {
         const r = await api(`/admin/negocios/${id}/invitacion`, "POST");
-        mostrarInvitacion(_buscar(id), r.invitacion);
+        if (vigente()) mostrarInvitacion(negocio, r.invitacion);
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (vigente()) mostrarToast(e.message, true);
     }
 }
 
@@ -333,6 +343,7 @@ async function cargarRecibos(id) {
 
 async function registrarCobro(boton) {
     const negocio = _actual;
+    const vigente = contextoDialogo(() => [_actual, valoresEditor($("modal-vence"))]);
     const ruta = `/admin/negocios/${negocio.id}`;
     const msg = $("cobro-msg");
     const datos = { fundador: $("cobro-fundador").checked, nivel: $("cobro-nivel").value, meses: Number($("cobro-meses").value) };
@@ -348,12 +359,13 @@ async function registrarCobro(boton) {
     msg.textContent = "";
     try {
         const periodo = await api(ruta + "/cotizar-cobro", "POST", datos);
-        if (_actual !== negocio || !$("modal-vence").classList.contains("abierto")) return;
+        if (!vigente() || _actual !== negocio || !$("modal-vence").classList.contains("abierto")) return;
         if (!referencia || importe !== periodo.importe) {
             msg.textContent = `Comprueba la referencia y el total de $${periodo.importe} MXN para ${datos.meses} mes(es).`;
             return;
         }
-        if (!confirm(`¿Verificaste el pago de ${negocio.nombre} y su aceptación de la oferta ${periodo.oferta_version}?\n${metodo} · Folio ${folio_aceptacion}\n${referencia} · $${importe} MXN · ${nombrePlan(datos.nivel)}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}`)) return;
+        if (!await pedirDecision({ titulo: "Revisar cobro", accion: "Registrar cobro", vigente, origen: boton,
+            mensaje: `¿Verificaste el pago de ${negocio.nombre} y su aceptación de la oferta ${periodo.oferta_version}?\n${metodo} · Folio ${folio_aceptacion}\n${referencia} · $${importe} MXN · ${nombrePlan(datos.nivel)}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}` }) || !vigente()) return;
         const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, metodo, folio_aceptacion, confirmado: true });
         if (_actual === negocio) {
             msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}. No es CFDI.`;
@@ -376,9 +388,11 @@ async function guardarVence() {
     const negocio = _actual;
     const vence_el = $("vence-fecha").value;
     if (!vence_el) { $("cobro-msg").textContent = "Elige el último día de cortesía."; return; }
-    if (!confirm(`¿Dar cortesía a ${_actual.nombre} hasta ${vence_el}, sin registrar un pago?`)) return;
+    const vigente = contextoDialogo(() => [_actual, $("vence-fecha").value]);
+    if (!await pedirDecision({ titulo: "Dar cortesía", accion: "Dar cortesía", vigente,
+        mensaje: `${negocio.nombre} tendrá acceso hasta ${vence_el} sin registrar un pago.` }) || !vigente()) return;
     try {
-        const r = await api(`/admin/negocios/${_actual.id}/vence`, "PUT", { vence_el });
+        const r = await api(`/admin/negocios/${negocio.id}/vence`, "PUT", { vence_el });
         if (_actual !== negocio) return;
         cerrarModal("modal-vence");
         mostrarToast(r.mensaje);

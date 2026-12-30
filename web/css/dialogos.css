@@ -1,0 +1,38 @@
+body:has(.decision[open]) { overflow: hidden; }
+.decision {
+    width: min(92%, 440px);
+    max-width: 100%;
+    max-height: 90dvh;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: var(--superficie, var(--tarjeta));
+    color: var(--tinta, var(--texto));
+    box-shadow: 0 16px 56px #08152f33;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+.decision::backdrop { background: rgb(8 18 38 / 52%); }
+.decision-caja { padding: 1.35rem; }
+.decision h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
+.decision p { white-space: pre-line; margin: .75rem 0 0; }
+.decision input, .decision button {
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--borde, var(--linea));
+    background: transparent;
+    border-radius: 11px;
+    min-height: 46px;
+    padding: .6rem .85rem;
+}
+.decision input { width: 100%; margin: 1rem 0 .3rem; }
+.decision-botones { display: flex; flex-wrap: wrap-reverse; gap: .65rem; margin-top: 1.3rem; }
+.decision button { flex: 1 1 auto; font-weight: 600; cursor: pointer; }
+.decision .decision-accion { color: #fff; background: #2159cf; border-color: transparent; }
+.decision .destructiva { background: #b42330; }
+.decision :focus-visible { outline: 2px solid var(--tinta, var(--texto)); outline-offset: 3px; }
+@media (max-width: 575.98px) {
+    .decision { width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+    .decision-caja { padding: 1.15rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+}

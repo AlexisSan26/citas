@@ -84,7 +84,6 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page = ctx.new_page()
     page.set_default_timeout(5000)
     page.clock.set_fixed_time(datetime(2032, 2, 10, 15, tzinfo=timezone.utc))
-    page.on("dialog", lambda dialog: dialog.accept())
     errores = []
     page.on("pageerror", lambda error: errores.append(str(error)))
     cita = {}
@@ -213,6 +212,11 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
             estado.setdefault(ruta.split("/")[-1][:-1], []).append(carga["precio"])
             datos = {"id": 9}
         elif ruta == "/panel/servicios/1" and r.method == "PUT":
+            if "retiro" in estado:
+                estado["retiro"].append(carga.get("confirmar_afectadas"))
+                if not carga.pop("confirmar_afectadas", None):
+                    return route.fulfill(status=409, headers=headers, json={"detail": {
+                        "codigo": "CONFIRMAR_RETIRO", "cantidad": 1, "citas": ["Ana · 11:30"], "firma": "firma-1"}})
             estado["servicio"].update(carga)
             datos = {"mensaje": "Servicio actualizado"}
         elif ruta == "/panel/apariencia":
@@ -276,6 +280,15 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     page.locator("#btn-confirmar").click()
     expect(page.get_by_role("heading", name="Cita confirmada")).to_be_visible()
 
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: async () => { throw new Error('Sin permiso'); } } })""")
+    page.locator("#btn-copiar").click()
+    copia = page.locator("dialog.decision")
+    expect(copia.get_by_role("textbox")).to_have_value(page.locator("#listo-enlace").get_attribute("href"))
+    copia.get_by_role("button", name="Copiar").click()
+    expect(copia.get_by_role("status")).to_contain_text("Mantén presionado")
+    copia.get_by_text("Volver").click()
+    expect(page.locator("#btn-copiar")).to_be_focused()
     page.locator("#listo-enlace").click()
     page.get_by_role("button", name="Cambiar la hora").click()
     expect(page.locator("#rep-tira-dias button")).to_have_count(30)
@@ -373,6 +386,26 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     mas = page.locator('[data-panel-action="agenda-ver-mas"]').first
     mas.click()
     cancelar = page.locator('[data-panel-action="agenda-cancelar"]').first
+    decision = page.locator("dialog.decision[open]")
+    cancelar.click()
+    expect(decision).to_contain_text("Ana")
+    expect(decision).to_contain_text(cita["hora_inicio"])
+    expect(decision.get_by_text("Volver")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(decision.get_by_text("Cancelar cita")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(decision.get_by_text("Volver")).to_be_focused()
+    assert page.evaluate('pedirDecision({titulo:"Otra", accion:"Otra"})') is None
+    page.keyboard.press("Escape")
+    expect(cancelar).to_be_focused()
+    cancelar.click()
+    page.mouse.click(3, 3)
+    expect(decision).to_have_count(0)
+    expect(cancelar).to_be_focused()
+    cancelar.click()
+    page.evaluate("() => { _citasAgenda[0].version = 42; }")
+    decision.get_by_text("Cancelar cita").click()
+    expect(cancelar).to_be_enabled()
     cancelar.focus()
     cita["cliente_nombre"] = "Ana María"
     page.clock.set_fixed_time(datetime(2032, 2, 11, 6, 1, tzinfo=timezone.utc))
@@ -433,8 +466,24 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#srv-precio")).to_have_value("100")
     estado["servicio"].update(precio=180, duracion_min=45)
     page.locator("#srv-nombre").fill("Corte nuevo")
-    page.locator("#btn-guardar-servicio").click()
+    estado["retiro"] = []
+    guardar_servicio = page.locator("#btn-guardar-servicio")
+    guardar_servicio.click()
+    expect(decision).to_contain_text("Ana · 11:30")
+    page.keyboard.press("Escape")
+    expect(page.locator("#modal-servicio")).to_be_visible()
+    expect(guardar_servicio).to_be_focused()
+    guardar_servicio.click()
+    expect(decision).to_be_visible()
+    page.evaluate("document.querySelector('#srv-nombre').value = 'Otro'")
+    decision.get_by_text("Guardar cambio").click()
+    expect(guardar_servicio).to_be_enabled()
+    assert estado["retiro"] == [None, None]
+    page.locator("#srv-nombre").fill("Corte nuevo")
+    guardar_servicio.click()
+    decision.get_by_text("Guardar cambio").click()
     expect(page.locator("#toast")).to_have_text("Servicio actualizado")
+    assert estado.pop("retiro") == [None, None, None, "firma-1"]
     assert estado["servicio"] == dict(RAIZ, nombre="Corte nuevo", precio=180, duracion_min=45)
 
 
@@ -505,7 +554,14 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     expect(page.locator("#ap-nombre")).to_have_value("Borrador")
     assert escrituras == ["/panel/apariencia"] * 2
 
-    page.evaluate('irA("horarios")')
+    page.locator("#nav-nueva").evaluate("b => b.click()")
+    decision = page.locator("dialog.decision[open]")
+    expect(decision).to_contain_text("Cambios sin guardar")
+    page.keyboard.press("Escape")
+    expect(page.locator("#modal-cita")).to_be_hidden()
+    expect(page.locator("#ap-nombre")).to_have_value("Borrador")
+    page.evaluate('() => { irA("horarios"); }')
+    decision.get_by_text("Salir sin guardar").click()
     guardar_horario = page.locator("#btn-guardar-horarios")
     expect(guardar_horario).to_be_enabled()
     expect(page.locator("#horarios-semana").get_by_role("heading", level=2)).to_have_count(3)
@@ -551,6 +607,10 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.goto(SITIO + f"/cita.html?n=salon#t={TOKEN}")
     page.get_by_role("button", name="Cancelar mi cita").click()
+    expect(decision).to_contain_text("11:30")
+    if tactil:
+        assert decision.evaluate("el => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 2")
+    decision.get_by_text("Cancelar cita").click()
     expect(page.locator("#cita-estado")).to_have_text("Cita cancelada")
     page.evaluate("localStorage.setItem('citas_admin_token', 'admin-de-prueba')")
     page.goto(SITIO + "/admin.html")

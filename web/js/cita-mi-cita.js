@@ -78,15 +78,20 @@ function _pintarMiCita() {
 
 // ───────── Cancelar ─────────
 async function cancelarMiCita() {
-    if (!confirm("¿Seguro que quieres cancelar tu cita? Esta hora quedará libre para otros clientes.")) return;
+    if (!_cita || _cita.estado !== "activa" || _yaEmpezo(_cita)) return;
+    const vigente = contextoDialogo(() => [_token, _slug, _cita]);
+    if (!await pedirDecision({ titulo: "¿Cancelar tu cita?", accion: "Cancelar cita", peligro: true, vigente,
+        mensaje: datosCitaDialogo(_cita) + "\nEsta hora quedará libre para otros clientes." })
+        || !vigente() || _yaEmpezo(_cita)) return;
     try {
         await apiPublica(`/cita/${_token}/cancelar`, "POST");
+        if (!vigente()) return;
         _quitarMiCita(_slug, _token);
         _cita = { estado: "cancelada", slug: _slug, permite_reprogramar: _cita.permite_reprogramar };
         _pintarMiCita();
         if (_cita.permite_reprogramar !== false) _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
     } catch (e) {
-        _mensajeCita(e.message, true);
+        if (vigente()) _mensajeCita(e.message, true);
     }
 }
 

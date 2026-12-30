@@ -394,7 +394,8 @@ async function cambiarEstadoCita(id, estado) {
     const cambios = cambiosAgenda();
     if (!cita || cambios.has(id)) return;
     const cliente = cita.cliente_nombre;
-    if (estado === "no_llego" && !confirm(`¿Marcar a ${cliente} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
+    if (estado === "no_llego" && !await confirmarEstado(cita, "Marcar como no llegó", "Marcar inasistencia",
+        "Después solo podrás cambiarla a «completada».")) return;
     const vista = sesionCachePanel.vistaAgenda;
     const estabaActiva = cita.estado === "activa";
     cambios.set(id, { estado, vista });
@@ -429,20 +430,28 @@ async function renovarEnlaceCita(id, boton, corregir = false) {
     const sesion = sesionCachePanel;
     const cita = _citasAgenda.find(c => c.id === id);
     if (!cita || boton.disabled) return;
+    const vigente = contextoCita(id);
+    const detalle = datosCitaDialogo(cita);
     let datos = null;
     if (corregir) {
-        const numero = prompt(`WhatsApp de ${cita.cliente_nombre}. Verifica con el cliente y escribe los 10 dígitos correctos.`, cita.cliente_telefono);
-        if (numero === null) return;
+        const numero = await pedirDecision({ titulo: "Corregir WhatsApp", accion: "Revisar cambio",
+            mensaje: detalle + "\nVerifica los 10 dígitos con el cliente.", telefono: cita.cliente_telefono || "", vigente, origen: boton });
+        if (numero === null || !vigente()) return;
         const telefono = numero.replace(/\D/g, "");
         if (telefono.length !== 10) return mostrarToast("Escribe los 10 dígitos del WhatsApp.", true);
         datos = { telefono, token_actual: cita.token };
     }
     const cambio = datos ? `Cambiar el WhatsApp de ${cita.cliente_nombre} a +52 ${datos.telefono}. ` : "";
-    if (!confirm(cambio + "El enlace anterior dejará de funcionar. ¿Generar uno nuevo para el cliente?")) return;
+    if (!await pedirDecision({ titulo: "Renovar enlace privado", accion: "Generar enlace", vigente, origen: boton,
+        mensaje: detalle + "\n" + cambio + "El enlace anterior dejará de funcionar." }) || !vigente()) return;
     boton.disabled = true;
     try {
         const { slug, token } = await api(`/panel/citas/${id}/renovar-enlace`, "POST", datos);
         if (!cachePanelVigente(sesion)) return;
+        if (!vigente()) {
+            cargarAgenda({ trasCambio: true, actualizarHoras: false });
+            return;
+        }
         _citasRecordatorios = [];
         document.getElementById("rec-lista").replaceChildren();
         if (document.body.dataset.pantalla === "recordatorios") abrirRecordatorios();
@@ -452,9 +461,10 @@ async function renovarEnlaceCita(id, boton, corregir = false) {
             await navigator.clipboard.writeText(url.href);
             mostrarToast("Enlace renovado y copiado. Compártelo solo con el cliente.");
         } catch {
-            prompt("Copia el nuevo enlace privado para el cliente", url.href);
+            if (vigente()) await pedirDecision({ titulo: "Enlace renovado", mensaje: detalle + "\nCompártelo solo con el cliente.",
+                enlace: url.href, origen: boton, vigente });
         }
-        cargarAgenda({ trasCambio: true, actualizarHoras: false });
+        if (cachePanelVigente(sesion)) cargarAgenda({ trasCambio: true, actualizarHoras: false });
     } catch (e) {
         mostrarToast(e.message, true);
     } finally {
@@ -462,14 +472,26 @@ async function renovarEnlaceCita(id, boton, corregir = false) {
     }
 }
 
-function completarCita(id) {
-    const cita = _citasAgenda.find(c => c.id === id);
-    if (confirm(`¿Marcar la cita de ${cita ? cita.cliente_nombre : "este cliente"} como completada?`)) cambiarEstadoCita(id, "completada");
+function contextoCita(id) {
+    return contextoDialogo(() => [sesionCachePanel.vistaAgenda, _citasAgenda.find(c => c.id === id), cambiosAgenda().has(id)]);
 }
 
-function cancelarCitaPanel(id) {
-    if (!confirm("¿Cancelar esta cita? La hora quedará libre para otros clientes.")) return;
-    cambiarEstadoCita(id, "cancelada");
+async function confirmarEstado(cita, titulo, accion, aviso = "", peligro = false) {
+    const vigente = contextoCita(cita.id);
+    const mensaje = [datosCitaDialogo(cita), aviso].filter(Boolean).join("\n");
+    return await pedirDecision({ titulo, mensaje, accion, peligro, vigente }) && vigente();
+}
+
+async function completarCita(id) {
+    const cita = _citasAgenda.find(c => c.id === id);
+    if (cita && await confirmarEstado(cita, "Completar cita", "Marcar completada")) return cambiarEstadoCita(id, "completada");
+}
+
+async function cancelarCitaPanel(id) {
+    const cita = _citasAgenda.find(c => c.id === id);
+    if (!cita || !await confirmarEstado(cita, "¿Cancelar esta cita?", "Cancelar cita",
+        "La hora quedará libre para otros clientes.", true)) return;
+    return cambiarEstadoCita(id, "cancelada");
 }
 
 // ───────── La agenda se actualiza sola ─────────
@@ -477,7 +499,7 @@ function cancelarCitaPanel(id) {
 const SEGUNDOS_ACTUALIZAR = 45;
 
 function _sePuedeActualizar() {
-    return !document.hidden
+    return !document.hidden && !document.querySelector("dialog[open]")
         && document.body.dataset.pantalla === "agenda"
         && document.getElementById("pantalla-login").classList.contains("oculto")
         && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"));   // no mover nada bajo una ventana

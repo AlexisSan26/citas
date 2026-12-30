@@ -1,5 +1,5 @@
 // Eventos estáticos del panel: acciones permitidas explícitamente, sin ejecutar código desde HTML.
-document.addEventListener("click", event => {
+document.addEventListener("click", async event => {
     const control = event.target.closest("[data-panel-click]");
     if (!control) return;
 
@@ -23,8 +23,7 @@ document.addEventListener("click", event => {
         case "alternar-avisos": alternarAvisos(); break;
         case "abrir-password": abrirCambiarPassword(); break;
         case "nueva-cita-nav":
-            irA("agenda");
-            abrirNuevaCita();
+            if (await irA("agenda") && document.body.dataset.pantalla === "agenda") abrirNuevaCita();
             break;
         case "toggle-menu": toggleMenu(); break;
         case "dia-anterior": moverDiaAgenda(-1); break;

@@ -70,9 +70,14 @@ async function cargarHorarios() {
     const sel = document.getElementById("horarios-prestador");
     const id = sel.value;
     if (!id || _horGuardando) return;
-    if (id !== _horEditando && hayCambiosHorarios() && !confirm("Tienes cambios sin guardar en Horarios. ¿Cambiar de persona sin guardar?")) {
+    if (id !== _horEditando && hayCambiosHorarios()) {
+        // Mientras se decide, el selector sigue correspondiendo al borrador visible.
         sel.value = _horEditando;
-        return;
+        const vigente = contextoDialogo(() => [_horReq, _horEditando, sel.value, _horGuardado, _firmaHorario()]);
+        if (!await pedirDecision({ titulo: "Cambios sin guardar en Horarios", accion: "Cambiar sin guardar",
+            mensaje: "Si cambias de persona, perderás los cambios de este horario.", peligro: true, vigente, origen: sel })
+            || !vigente() || _horGuardando || ![...sel.options].some(o => o.value === id)) return;
+        sel.value = id;
     }
     if (id !== _horEditando) {
         _horGuardado = _horServidor = null;

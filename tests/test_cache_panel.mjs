@@ -239,7 +239,7 @@ test("desactivar equipo conserva asignaciones vigentes y evita repetir un cambio
     Object.assign(caso.contexto, {
         mostrarToast: () => {},
         mostrarAfectadas: () => {},
-        confirm: () => true,
+        contextoDialogo: () => () => true, pedirDecision: async () => true,
         mostrado: antiguo,
         async api(ruta, metodo, cuerpo) {
             if (metodo === "PUT") {

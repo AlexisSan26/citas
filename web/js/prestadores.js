@@ -131,7 +131,11 @@ const AVISO_DESACTIVADO = "Siguen agendadas. Toca «Ver» para cancelarlas y avi
 async function alternarPrestador(id) {
     const mostrado = _prestadores.find(x => x.id === id);
     if (!mostrado) return;
-    if (mostrado.activo && !confirm(`¿Desactivar a ${mostrado.nombre}? Dejará de aparecer para agendar citas nuevas.`)) return;
+    if (mostrado.activo) {
+        const vigente = contextoDialogo(() => _prestadores.find(x => x.id === id));
+        if (!await pedirDecision({ titulo: `¿Desactivar a ${mostrado.nombre}?`, accion: "Desactivar", peligro: true,
+            mensaje: "Dejará de aparecer para agendar citas nuevas.", vigente }) || !vigente()) return;
+    }
     const sesion = sesionCachePanel;
     const activo = !mostrado.activo;
     try {

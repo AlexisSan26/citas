@@ -235,7 +235,7 @@ test("A01: al guardar A, una respuesta tardía no cierra B ni prepara su aviso",
             cliente_telefono: "228111222" + id, hora_inicio: "10:00", fecha: "2030-02-03",
             prestador_id: 1, servicio_id: 1, servicio: "Corte" }));
         Object.assign(contexto, {
-            _citasAgenda: citas, confirm: () => true, hoyMX: () => "2030-02-03", htmlTiraDias: () => "",
+            _citasAgenda: citas, contextoDialogo: () => () => true, pedirDecision: async () => true, hoyMX: () => "2030-02-03", htmlTiraDias: () => "",
             sesionCachePanel: {token: "uno"}, cachePanelVigente: s => s === contexto.sesionCachePanel,
             mostrarToast() {}, hora12: String, fichaPanel: () => null,
             api: async ruta => {
@@ -249,6 +249,7 @@ test("A01: al guardar A, una respuesta tardía no cierra B ni prepara su aviso",
         contexto.abrirMoverCita(1);
         elemento("cit-hora").value = "11:00";
         const respuesta = contexto.guardarCita();
+        await Promise.resolve();  // ya se confirmó y la escritura está en curso
         if (cambio === "sesion") contexto.sesionCachePanel = {token: "dos"};
         else if (cambio !== "ninguno") {
             contexto.cerrarModal("modal-cita");

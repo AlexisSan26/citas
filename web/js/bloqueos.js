@@ -181,7 +181,12 @@ function _mostrarConflictos(citas, avisoId = "bloq-aviso", motivo = "dentro de e
 }
 
 async function quitarBloqueo(id) {
-    if (!confirm("¿Quitar este día libre? Esas horas volverán a estar disponibles para los clientes.")) return;
+    const bloqueo = _bloqueos.find(b => b.id === id);
+    if (!bloqueo) return;
+    const vigente = contextoDialogo(() => _bloqueos.find(b => b.id === id));
+    if (!await pedirDecision({ titulo: "¿Quitar este día libre?", accion: "Quitar día libre", peligro: true, vigente,
+        mensaje: `${bloqueo.prestador} · ${_cuando(bloqueo.inicio, bloqueo.fin)}\nEsas horas volverán a estar disponibles.` })
+        || !vigente()) return;
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) return;
     try {

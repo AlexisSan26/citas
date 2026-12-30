@@ -175,6 +175,7 @@ function rolDelToken() {
 }
 
 function mostrarLogin() {
+    if (typeof cerrarDialogoActual === "function") cerrarDialogoActual();
     document.getElementById("ap-editor-logo")?.close?.("cancelar");
     if (_ventanasPanel.length) {
         _ventanasPanel.length = 0;
@@ -420,15 +421,19 @@ const PANTALLAS = {
     enlace:         ["Mi enlace", "abrirEnlace"],
 };
 
-function irA(nombre) {
+async function irA(nombre) {
     const [titulo, cargador] = PANTALLAS[nombre];
     const anterior = document.body.dataset.pantalla;
     if (anterior !== nombre && anterior === "apariencia" && hayCambiosApariencia()) {
-        if (!confirm("Tienes cambios sin guardar en Apariencia. ¿Salir sin guardar?")) { cerrarMenu(); return; }
+        const vigente = contextoDialogo(() => [_apServidor, _apGuardado, _firmaFormularioAp()]);
+        if (!await pedirDecision({ titulo: "Cambios sin guardar en Apariencia", accion: "Salir sin guardar",
+            mensaje: "Si sales, perderás los cambios que hiciste.", peligro: true, vigente }) || !vigente()) return false;
         _pintarFormularioAp(_apServidor);
     }
     if (anterior !== nombre && anterior === "horarios" && hayCambiosHorarios()) {
-        if (!confirm("Tienes cambios sin guardar en Horarios. ¿Salir sin guardar?")) { cerrarMenu(); return; }
+        const vigente = contextoDialogo(() => [_horEditando, _horGuardado, _firmaHorario()]);
+        if (!await pedirDecision({ titulo: "Cambios sin guardar en Horarios", accion: "Salir sin guardar",
+            mensaje: "Si sales, perderás los cambios que hiciste.", peligro: true, vigente }) || !vigente()) return false;
         _horGuardado = _horServidor = null;
     }
     document.querySelectorAll(".pantalla").forEach(p => p.classList.remove("activa"));
@@ -453,7 +458,8 @@ function irA(nombre) {
     try { localStorage.setItem("citas_pantalla", nombre); } catch (e) {}
     cerrarMenu();
     window.scrollTo(0, 0);
-    if (typeof window[cargador] === "function") window[cargador]();  // los archivos de cada pantalla llegan en los siguientes pasos
+    if (typeof window[cargador] === "function") window[cargador]();
+    return true;
 }
 
 // ───────── Cambiar contraseña ─────────
