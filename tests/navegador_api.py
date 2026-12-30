@@ -1073,3 +1073,50 @@ def test_activo_y_cortesia_con_otro_editor(pagina):
             expect(campo("#vence-fecha")).to_have_value("2032-01-01")
             expect(campo("#cobro-msg")).to_be_empty()
             pagina.keyboard.press("Escape")
+
+
+def test_cobro_tardio_no_modifica_otro_negocio(pagina):
+    _admin_con_escritura_pendiente(pagina)
+    campo = pagina.locator
+    for fallo in (False, True):
+        pagina.evaluate("abrirVence(1)")
+        campo("#cobro-ref").fill("PAGO-1")
+        campo("#cobro-metodo").select_option("mercado_pago")
+        campo("#cobro-aceptacion").fill("ACEPTA-1")
+        campo("#cobro-importe").fill("199")
+        campo('[data-admin-click="registrar-cobro"]').click()
+        campo("dialog.decision .decision-accion").click()
+        pagina.wait_for_function("!!window.entregar")
+        pagina.keyboard.press("Escape")
+        pagina.evaluate("abrirVence(2)")
+        campo("#cobro-ref").fill("PAGO-2")
+        lectura = pagina.evaluate("lecturaLista")
+        pagina.evaluate("r => entregar(r)", {"error": "Falló el pago"} if fallo else
+                        {"recibo": 17, "importe": 199, "hasta": "2031-01-01"})
+        expect(campo("#toast")).to_contain_text("Norte · " + ("Falló el pago" if fallo else "Recibo #17"))
+        assert pagina.evaluate("lecturaLista") == lectura + int(not fallo)
+        expect(campo("#cobro-msg")).to_be_empty()
+        expect(campo("#cobro-ref")).to_have_value("PAGO-2")
+        pagina.keyboard.press("Escape")
+
+
+def test_cancelacion_publica_tras_cambiar_vista(pagina, negocio, client, fecha_futura):
+    from test_bloque5 import reserva
+    slug = negocio["slug"]
+    token = client.post(f"/publico/{slug}/agendar", json=reserva(negocio, fecha_futura)).json()["token"]
+    pagina.goto(SITIO + f"/cita.html?n={slug}#t={token}")
+    pagina.get_by_role("button", name="Cancelar mi cita").click()
+    pagina.evaluate("""() => {
+        const enviar = apiPublica;
+        apiPublica = async (...args) => {
+            const r = await enviar(...args);
+            if (args[0].endsWith('/cancelar')) await new Promise(ok => window.entregar = ok);
+            return r;
+        };
+    }""")
+    pagina.locator("dialog.decision .decision-accion").click()
+    pagina.wait_for_function("!!window.entregar")
+    pagina.evaluate("mostrarVista('vista-mis-citas'); entregar()")
+    expect(pagina.locator("#mis-citas-lista")).to_contain_text("No tienes citas")
+    assert not pagina.evaluate("_leerCitas(_slug)")
+    expect(pagina.locator("#cita-estado")).to_have_text("Cita cancelada")

@@ -79,20 +79,24 @@ function _pintarMiCita() {
 // ───────── Cancelar ─────────
 async function cancelarMiCita(boton = document.querySelector('[data-accion="cancelar-cita"]')) {
     if (!_cita || _cita.estado !== "activa" || _yaEmpezo(_cita)) return;
+    const token = _token;
+    const slug = _slug;
     const vigente = contextoDialogo(() => [_token, _slug, _cita]);
     if (!await pedirDecision({ origen: boton, titulo: "¿Cancelar tu cita?", accion: "Cancelar cita", peligro: true, vigente,
         mensaje: datosCitaDialogo(_cita) + "\nEsta hora quedará libre para otros clientes." })
         || !vigente() || _yaEmpezo(_cita)) return;
     return guardarUnaVez(boton, async () => {
         try {
-            await apiPublica(`/cita/${_token}/cancelar`, "POST");
-            if (!vigente()) return;
-            _quitarMiCita(_slug, _token);
+            await apiPublica(`/cita/${token}/cancelar`, "POST");
+            _quitarMiCita(slug, token);
+            if (_token !== token || _slug !== slug) return;
+            actualizarBotonMisCitas();
+            if ($("vista-mis-citas").classList.contains("activa")) abrirMisCitas();
             _cita = { estado: "cancelada", slug: _slug, permite_reprogramar: _cita.permite_reprogramar };
             _pintarMiCita();
             if (_cita.permite_reprogramar !== false) _mensajeCita("Tu cita fue cancelada. Si quieres, puedes agendar otra.");
         } catch (e) {
-            if (vigente()) _mensajeCita(e.message, true);
+            if (_token === token && _slug === slug) _mensajeCita(e.message, true);
         }
     });
 }

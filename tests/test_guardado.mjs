@@ -49,7 +49,7 @@ for (const [archivo, funcion, conId] of [
             telefonos: "_telefonosBloqueados = [registro];",
             servicios: "_servicios = [registro];",
             prestadores: "_prestadores = [registro];",
-            "cita-mi-cita": '_cita = registro; _token = "prueba"; _yaEmpezo = () => false;',
+            "cita-mi-cita": 'let _slug = "local"; _cita = registro; _token = "prueba"; _yaEmpezo = () => false;',
             admin: "_negocios = [registro]; _actual = registro;",
         }[archivo], entorno);
         let envios = 0;
@@ -71,3 +71,21 @@ for (const [archivo, funcion, conId] of [
         assert.equal(boton.textContent, "Guardar");
     });
 }
+
+test("la cancelación tardía solo quita el enlace enviado, incluso si ya se abrió otra cita", async () => {
+    const quitadas = [];
+    const espera = Promise.withResolvers();
+    const entorno = vm.createContext({
+        _slug: "norte", contextoDialogo: () => () => true, datosCitaDialogo: () => "", pedirDecision: async () => true,
+        apiPublica: () => espera.promise, _quitarMiCita: (...args) => quitadas.push(args),
+    });
+    vm.runInContext(script("guardado") + "\n" + script("cita-mi-cita"), entorno);
+    vm.runInContext('_token = "A"; _cita = {estado:"activa"}; _yaEmpezo = () => false;', entorno);
+    const envio = entorno.cancelarMiCita(control());
+    await new Promise(resolve => setImmediate(resolve));
+    vm.runInContext('_token = "B"; _cita = {estado:"activa", cliente_nombre:"Ana"};', entorno);
+    espera.resolve();
+    await envio;
+    assert.deepEqual(quitadas, [["norte", "A"]]);
+    assert.equal(vm.runInContext('_cita.estado', entorno), "activa");
+});

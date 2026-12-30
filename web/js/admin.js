@@ -363,6 +363,9 @@ async function cargarRecibos(id) {
 
 async function registrarCobro(boton) {
     const negocio = _actual;
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
+    const mismoEditor = () => dialogosAdmin.includes(ventana) && _actual?.id === negocio.id;
     const vigente = contextoDialogo(() => [_actual, valoresEditor($("modal-vence"))]);
     const ruta = `/admin/negocios/${negocio.id}`;
     const msg = $("cobro-msg");
@@ -387,20 +390,24 @@ async function registrarCobro(boton) {
         if (!await pedirDecision({ titulo: "Revisar cobro", accion: "Registrar cobro", vigente, origen: boton,
             mensaje: `¿Verificaste el pago de ${negocio.nombre} y su aceptación de la oferta ${periodo.oferta_version}?\n${metodo} · Folio ${folio_aceptacion}\n${referencia} · $${importe} MXN · ${nombrePlan(datos.nivel)}\nDel ${periodo.desde} al ${periodo.hasta} · Cupo desde ${periodo.aplica_el}` }) || !vigente()) return;
         const r = await api(ruta + "/cobros", "POST", { ...datos, ...periodo, referencia, metodo, folio_aceptacion, confirmado: true });
-        if (_actual === negocio) {
-            msg.textContent = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}. No es CFDI.`;
+        if (tokenAdmin !== sesion) return;
+        const recibo = `Recibo #${r.recibo} · $${r.importe} MXN · vence el ${r.hasta}. No es CFDI.`;
+        if (mismoEditor()) {
+            msg.textContent = recibo;
             $("cobro-fundador").checked = false;
             $("cobro-fundador").parentElement.hidden = true;
             $("vence-fecha").value = r.hasta;
             $("cobro-metodo").value = $("cobro-aceptacion").value = $("cobro-ref").value = $("cobro-importe").value = "";
             cargarRecibos(negocio.id);
-        }
+        } else mostrarToast(negocio.nombre + " · " + recibo);
         await cargarNegocios();
     } catch (e) {
-        if (_actual === negocio) {
-            msg.textContent = e.message + " Revisa los recibos antes de volver a registrar.";
+        if (tokenAdmin !== sesion) return;
+        const error = e.message + " Revisa los recibos antes de volver a registrar.";
+        if (mismoEditor()) {
+            msg.textContent = error;
             cargarRecibos(negocio.id);
-        }
+        } else mostrarToast(negocio.nombre + " · " + error, true);
     } finally { boton.disabled = false; }
 }
 
