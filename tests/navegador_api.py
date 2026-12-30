@@ -826,3 +826,22 @@ def test_agenda_verificar_alta_y_cambiar_dia_durante_cancelacion(pagina, dueno, 
     expect(campo("#agenda-lista")).to_contain_text("No hay citas")
     expect(campo("#modal-avisar")).to_be_hidden()
     assert sql("SELECT estado FROM citas WHERE negocio_id=%s", (negocio["id"],)) == [{"estado": "cancelada"}]
+
+
+def test_agenda_recupera_primera_lectura_fallida(pagina, dueno, negocio, sql):
+    from disponibilidad import ahora_mx
+    from test_resumen import insertar
+
+    cita = insertar(sql, negocio, ahora_mx().date(), "activa")
+    _sesion(pagina, "citas_token", dueno)
+    ruta = "**/panel/agenda?**"
+    pagina.route(ruta, lambda r: r.abort("internetdisconnected"))
+    pagina.goto(SITIO + "/panel.html")
+    lista = pagina.locator("#agenda-lista")
+    reintentar = lista.get_by_role("button", name="Reintentar")
+    expect(reintentar).to_be_visible()
+
+    pagina.unroute(ruta)
+    pagina.evaluate("actualizarAgenda()")
+    expect(lista.locator(f'[data-cita-id="{cita}"]')).to_be_visible()
+    expect(reintentar).to_have_count(0)

@@ -575,7 +575,6 @@ async function actualizarAgenda() {
         }
     }
     if (!sesionCachePanel.fechaManual && _fechaAgenda() !== hoyMX()) return hoyAgenda();
-    if (!sesionCachePanel.vistaAgenda) return;
     const fecha = _fechaAgenda();
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = _agendaReq;
