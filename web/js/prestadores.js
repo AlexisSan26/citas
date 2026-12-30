@@ -7,22 +7,13 @@ async function _traerServiciosParaPrestadores() {
     _serviciosDePrestadores = await leerCachePanel("/panel/servicios");
 }
 
-async function cargarPrestadores() {
-    const lista = document.getElementById("prestadores-lista");
-    const sesion = sesionCachePanel;
-    const rutas = ["/panel/prestadores", "/panel/servicios"];
+function cargarPrestadores(cambio) {
     const pintar = (prestadores, servicios) => {
         [_prestadores, _serviciosDePrestadores] = [prestadores, servicios];
-        lista.innerHTML = _htmlPrestadores();
+        pintarTarjetasCatalogo(document.getElementById("prestadores-lista"), _htmlPrestadores());
     };
-    const guardado = pintarCachePanel(rutas, pintar);
-    if (!guardado) lista.innerHTML = '<div class="vacio">Cargando…</div>';
-    try {
-        const datos = await leerVariosCachePanel(rutas);
-        if (cachePanelVigente(sesion) && (!guardado || datos[0] !== _prestadores || datos[1] !== _serviciosDePrestadores)) pintar(...datos);
-    } catch (e) {
-        if (!guardado && cachePanelVigente(sesion)) lista.innerHTML = htmlEstadoError(e.message, "prestadores");
-    }
+    const confirmado = cambio?.id && [conRegistroGuardado(_prestadores, cambio), _serviciosDePrestadores];
+    return cargarListaCatalogo("prestadores", ["/panel/prestadores", "/panel/servicios"], pintar, confirmado);
 }
 
 function _nombresServicios(ids) {
@@ -34,7 +25,7 @@ function _nombresServicios(ids) {
 function _htmlPrestadores() {
     if (!_prestadores.length) return '<div class="vacio">Aún no hay nadie en tu equipo. Agrega a la primera persona con el botón de arriba.</div>';
     return _prestadores.map(p => `
-        <div class="tarjeta ${p.activo ? "" : "inactiva"}">
+        <div data-catalogo-id="${p.id}" class="tarjeta ${p.activo ? "" : "inactiva"}">
             <div class="tarjeta-fila">
                 <div>
                     <div class="tarjeta-titulo">${esc(p.nombre)}</div>
@@ -105,16 +96,20 @@ async function guardarPrestador() {
     const mismaEdicion = () => sesionCachePanel === sesion && original === _prestadorOriginal && _ventanasPanel.includes(ventana);
     try {
         const datos = { nombre, activo, servicio_ids };
-        let r = {};
+        let r, cambio;
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/prestadores", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-prestador").classList.contains("abierto")) return;
             r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", actualizados);
-        } else await escribirPanel("/panel/prestadores", "POST", datos);
+            cambio = { ...original, ...actualizados };
+        } else {
+            r = await escribirPanel("/panel/prestadores", "POST", datos);
+            cambio = { ...datos, id: r.id, tiene_horario: false };
+        }
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) cerrarModal("modal-prestador");
         mostrarToast(id ? "Datos actualizados" : "Listo. Ahora ponle su horario con el botón «Horario»");
-        cargarPrestadores();
+        cargarPrestadores(cambio);
         mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
     } catch (e) {
         if (!cachePanelVigente(sesion)) return;
@@ -140,6 +135,7 @@ async function alternarPrestador(id, boton) {
     const sesion = sesionCachePanel;
     const activo = !mostrado.activo;
     return guardarUnaVez(boton, async () => {
+        let cambio;
         try {
             const actual = await registroActualPanel("/panel/prestadores", id, sesion);
             if (actual.activo !== activo) {
@@ -147,10 +143,11 @@ async function alternarPrestador(id, boton) {
                 const r = await escribirPanel(`/panel/prestadores/${id}`, "PUT", { nombre, activo, servicio_ids });
                 mostrarAfectadas(r.citas_en_conflicto, AVISO_DESACTIVADO);
             }
+            cambio = { ...actual, activo };
             mostrarToast(activo ? `${actual.nombre} vuelve a recibir citas` : `${actual.nombre} ya no recibe citas`);
         } catch (e) {
             if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
         }
-        if (cachePanelVigente(sesion)) await cargarPrestadores();
+        if (cachePanelVigente(sesion)) await cargarPrestadores(cambio);
     });
 }

@@ -887,7 +887,7 @@ body:not(.plan-vencido) #aviso-plan-vencido,
 }
 body:has(#toast.visible) #agenda-progreso { visibility: hidden; }
 .agenda-operacion { margin-top: .5rem; font-size: .875rem; font-weight: 600; }
-#agenda-lista { overflow-anchor: none; }
+#agenda-lista, #servicios-lista, #prestadores-lista { overflow-anchor: none; }
 
 @media (prefers-reduced-motion: no-preference) {
     .menu-chevron { transition: transform 180ms ease-out; }

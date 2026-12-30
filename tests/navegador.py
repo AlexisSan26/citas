@@ -77,6 +77,69 @@ def verificar_error_acceso(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+
+def probar_catalogo_fluido(page):
+    # Retrasar y luego rechazar el GET posterior a una escritura confirmada.
+    page.evaluate("""() => {
+        window.apiOriginal = api;
+        window.catalogo = {};
+        for (const recurso of ['servicios', 'prestadores']) {
+            catalogo[recurso] = Array.from({length: 16}, (_, i) => ({
+                id: i+1, nombre: 'Registro ' + String(i+1).padStart(2, '0'), activo:true,
+                precio: 200, duracion_min: 30, servicio_ids: [1]
+            }));
+        }
+        sesionCachePanel.datos.clear();
+        api = async (ruta, metodo, datos) => {
+            const [, , recurso, id] = ruta.split('/');
+            if (!catalogo[recurso]) return apiOriginal(ruta, metodo, datos);
+            if (metodo === 'PUT') {
+                Object.assign(catalogo[recurso].find(r => r.id === Number(id)), datos);
+                window.pausar = true;
+                return {};
+            }
+            if (id === 'extras') return [];
+            if (window.pausar) {
+                window.pausar = false;
+                await new Promise((ok, error) => window.fallar = () => error(Error('Sin red')));
+            }
+            return structuredClone(catalogo[recurso]);
+        };
+    }""")
+    for nombre, accion in (("servicios", "servicio-alternar"), ("prestadores", "prestador-alternar")):
+        page.evaluate("nombre => irA(nombre)", nombre)
+        lista = page.locator("#" + nombre + "-lista")
+        expect(lista.locator(".tarjeta")).to_have_count(16)
+        boton = lista.locator(f'[data-panel-action="{accion}"][data-id="7"]')
+        boton.scroll_into_view_if_needed()
+        lista.evaluate("""el => {
+            window.otraTarjeta = el.querySelector('[data-catalogo-id="8"]');
+            window.inicio = scrollY;
+            window.fallar = null;
+            window.parpadeo = false;
+            window.observador = new MutationObserver(cambios => {
+                for (const cambio of cambios) for (const nodo of cambio.addedNodes)
+                    if (nodo.textContent.includes('Cargando')) window.parpadeo = true;
+            });
+            observador.observe(el, {childList:true, subtree:true});
+        }""")
+        boton.click()
+        if nombre == "prestadores":
+            page.locator("dialog.decision .decision-accion").click()
+        page.wait_for_function("!!window.fallar")
+        expect(boton).to_have_text("Activar")
+        assert page.evaluate("otraTarjeta.isConnected && scrollY === inicio")
+        page.evaluate("fallar()")
+        reintentar = lista.get_by_role("button", name="Reintentar")
+        expect(reintentar).to_be_visible()
+        expect(lista.locator(".tarjeta")).to_have_count(16)
+        reintentar.click()
+        expect(reintentar).to_have_count(0)
+        expect(boton).to_have_text("Activar")
+        assert page.evaluate("observador.disconnect(); !parpadeo && otraTarjeta.isConnected")
+    page.evaluate("api = apiOriginal; sesionCachePanel.datos.clear()")
+
+
 def probar_recorrido(browser, viewport, tactil, bootstrap_css):
     ctx = browser.new_context(viewport=viewport, is_mobile=tactil, has_touch=tactil,
                               service_workers="block", reduced_motion="reduce", locale="es-MX",
@@ -511,6 +574,8 @@ def probar_recorrido(browser, viewport, tactil, bootstrap_css):
         guardar_precio.click()
         expect(page.locator(f"#modal-{tipo}")).to_be_hidden()
         assert estado[tipo] == [0]
+
+    probar_catalogo_fluido(page)
 
     for tema in ("light", "dark"):
         expect(page.locator("body")).to_have_attribute("data-theme", tema)

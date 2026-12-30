@@ -5,22 +5,78 @@ let _servicioOriginal = null;
 let _varianteOriginal = null;
 let _extraOriginal = null;
 
-async function cargarServicios() {
-    const lista = document.getElementById("servicios-lista");
+// Servicios y Mi equipo mantienen la última lista de esta sesión durante el refresco.
+function conRegistroGuardado(registros, cambio) {
+    const resto = registros.filter(r => r.id !== cambio.id);
+    return [...resto, cambio].sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, "es"));
+}
+
+function pintarTarjetasCatalogo(lista, html) {
+    const plantilla = document.createElement("template");
+    plantilla.innerHTML = html;
+    const foco = document.activeElement;
+    const anteriores = new Map([...lista.children].map(el => [el.dataset.catalogoId, el]));
+    const animar = lista.querySelector("[data-catalogo-id]") && lista.offsetHeight && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const posiciones = new Map();
+    if (animar) for (const el of anteriores.values()) posiciones.set(el, el.getBoundingClientRect().top);
+    let posicion = lista.firstElementChild;
+    for (const nueva of [...plantilla.content.children]) {
+        const id = nueva.dataset.catalogoId;
+        const anterior = anteriores.get(id);
+        const tarjeta = anterior?.isEqualNode(nueva) ? anterior : nueva;
+        if (tarjeta !== posicion) lista.insertBefore(tarjeta, posicion);
+        if (anterior && anterior !== tarjeta) anterior.remove();
+        posicion = tarjeta.nextElementSibling;
+        anteriores.delete(id);
+    }
+    for (const el of anteriores.values()) el.remove();
+    if (foco && lista.contains(foco) && document.activeElement !== foco) foco.focus({ preventScroll: true });
+    if (foco && !foco.isConnected && foco.dataset.panelAction) {
+        const { panelAction, id } = foco.dataset;
+        lista.querySelector(`[data-panel-action="${panelAction}"][data-id="${id}"]`)?.focus({ preventScroll: true });
+    }
+    if (animar) for (const el of lista.children) {
+        const rect = el.getBoundingClientRect();
+        if (!el.animate || rect.bottom < 0 || rect.top > innerHeight) continue;
+        const nueva = !posiciones.has(el);
+        const salto = nueva ? 6 : Math.round(posiciones.get(el) - rect.top);
+        if (!salto) continue;
+        const opacidad = Number(getComputedStyle(el).opacity);
+        el.animate([{ transform: `translateY(${Math.max(-96, Math.min(96, salto))}px)`, opacity: nueva ? opacidad * .65 : opacidad },
+                    { transform: "none", opacity: opacidad }], { duration: 190, easing: "ease-out" });
+    }
+}
+
+async function cargarListaCatalogo(nombre, rutas, pintar, confirmado) {
+    const lista = document.getElementById(nombre + "-lista");
     const sesion = sesionCachePanel;
-    const rutas = ["/panel/servicios", "/panel/servicios/extras"];
-    const pintar = (servicios, extras) => {
-        [_servicios, _extras] = [servicios, extras];
-        lista.innerHTML = _htmlServicios();
-    };
-    const guardado = pintarCachePanel(rutas, pintar);
-    if (!guardado) lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    const solicitud = lista.solicitud = (lista.solicitud || 0) + 1;
+    const vigente = () => cachePanelVigente(sesion) && lista.solicitud === solicitud;
+    if (confirmado) pintar(...confirmado);
+    else if (!pintarCachePanel(rutas, pintar) && !lista.firstElementChild) {
+        lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    }
     try {
         const datos = await leerVariosCachePanel(rutas);
-        if (cachePanelVigente(sesion) && (!guardado || datos[0] !== _servicios || datos[1] !== _extras)) pintar(...datos);
+        if (vigente()) pintar(...datos);
     } catch (e) {
-        if (!guardado && cachePanelVigente(sesion)) lista.innerHTML = htmlEstadoError(e.message, "servicios");
+        if (!vigente()) return;
+        if (lista.querySelector("[data-catalogo-id]")) {
+            lista.querySelector(".vacio")?.remove();
+            lista.insertAdjacentHTML("beforeend", htmlEstadoError("No se pudo actualizar la lista. " + e.message, nombre));
+        } else lista.innerHTML = htmlEstadoError(e.message, nombre);
     }
+}
+
+function cargarServicios(cambio) {
+    const pintar = (servicios, extras) => {
+        [_servicios, _extras] = [servicios, extras];
+        pintarTarjetasCatalogo(document.getElementById("servicios-lista"), _htmlServicios());
+    };
+    const confirmado = cambio?.id && (cambio.servicio_id
+        ? [_servicios, conRegistroGuardado(_extras, cambio)]
+        : [conRegistroGuardado(_servicios, cambio), _extras]);
+    return cargarListaCatalogo("servicios", ["/panel/servicios", "/panel/servicios/extras"], pintar, confirmado);
 }
 
 function _htmlServicios() {
@@ -46,7 +102,7 @@ function _htmlServicios() {
                 <button class="btn btn-outline-secondary btn-sm" data-panel-action="servicio-editar-extra" data-servicio-id="${s.id}" data-id="${e.id}">Editar</button>
             </div>`).join("");
         return `
-        <div class="tarjeta ${s.activo ? "" : "inactiva"}">
+        <div data-catalogo-id="${s.id}" class="tarjeta ${s.activo ? "" : "inactiva"}">
             <div class="tarjeta-fila">
                 <div><div class="tarjeta-titulo">${esc(s.nombre)}</div><div class="tarjeta-detalle">${precio} ${s.activo ? "" : "· Inactivo"}</div></div>
                 <button class="btn btn-outline-dark btn-sm" data-panel-action="servicio-editar" data-id="${s.id}">Editar</button>
@@ -120,15 +176,20 @@ async function guardarVariante() {
     const ventana = _ventanasPanel.at(-1);
     const mismaEdicion = () => sesionCachePanel === sesion && original === _varianteOriginal && _ventanasPanel.includes(ventana);
     try {
+        let cambio;
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/servicios", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-variante").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/variantes/${id}`, "PUT", actualizados);
-        } else await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+            cambio = { ...original, ...actualizados };
+        } else {
+            const r = await escribirPanel(`/panel/servicios/${servicioId}/variantes`, "POST", datos);
+            cambio = { ...datos, id: r.id, padre_id: Number(servicioId) };
+        }
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) cerrarModal("modal-variante");
         mostrarToast(id ? "Variante actualizada" : "Variante creada");
-        cargarServicios();
+        cargarServicios(cambio);
     } catch (e) {
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) msg.textContent = e.message;
@@ -181,15 +242,20 @@ async function guardarExtra() {
     const ventana = _ventanasPanel.at(-1);
     const mismaEdicion = () => sesionCachePanel === sesion && original === _extraOriginal && _ventanasPanel.includes(ventana);
     try {
+        let cambio;
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/servicios/extras", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-extra").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/extras/${id}`, "PUT", actualizados);
-        } else await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+            cambio = { ...original, ...actualizados };
+        } else {
+            const r = await escribirPanel(`/panel/servicios/${servicioId}/extras`, "POST", datos);
+            cambio = { ...datos, id: r.id, servicio_id: Number(servicioId) };
+        }
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) cerrarModal("modal-extra");
         mostrarToast(id ? "Extra actualizado" : "Extra creado");
-        cargarServicios();
+        cargarServicios(cambio);
     } catch (e) {
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) msg.textContent = e.message;
@@ -259,15 +325,20 @@ async function guardarServicio() {
     const mismaEdicion = () => sesionCachePanel === sesion && original === _servicioOriginal && _ventanasPanel.includes(ventana);
     try {
         const datos = { nombre, precio, duracion_min: duracion, activo };
+        let cambio;
         if (id) {
             const actualizados = await datosEdicionPanel("/panel/servicios", original, datos, sesion);
             if (!mismaEdicion() || !document.getElementById("modal-servicio").classList.contains("abierto")) return;
             await escribirPanel(`/panel/servicios/${id}`, "PUT", actualizados);
-        } else await escribirPanel("/panel/servicios", "POST", datos);
+            cambio = { ...original, ...actualizados };
+        } else {
+            const r = await escribirPanel("/panel/servicios", "POST", datos);
+            cambio = { ...datos, id: r.id, padre_id: null };
+        }
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) cerrarModal("modal-servicio");
         mostrarToast(id ? "Servicio actualizado" : "Servicio creado");
-        cargarServicios();
+        cargarServicios(cambio);
     } catch (e) {
         if (!cachePanelVigente(sesion)) return;
         if (mismaEdicion()) msg.textContent = e.message;
@@ -285,16 +356,18 @@ async function alternarServicio(id, boton) {
     const sesion = sesionCachePanel;
     const activo = !mostrado.activo;
     return guardarUnaVez(boton, async () => {
+        let cambio;
         try {
             const actual = await registroActualPanel("/panel/servicios", id, sesion);
             if (actual.activo !== activo) {
                 const { nombre, precio, duracion_min } = actual;
                 await escribirPanel(`/panel/servicios/${id}`, "PUT", { nombre, precio, duracion_min, activo });
             }
+            cambio = { ...actual, activo };
             mostrarToast(activo ? "Servicio activado" : "Servicio desactivado");
         } catch (e) {
             if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
         }
-        if (cachePanelVigente(sesion)) await cargarServicios();
+        if (cachePanelVigente(sesion)) await cargarServicios(cambio);
     });
 }
