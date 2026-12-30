@@ -456,6 +456,7 @@ async function guardarFactor(evento) {
     if (boton.disabled) return;
     boton.disabled = true;
     const edicion = edicionFactor;
+    const sesion = tokenAdmin;
     $("factor-msg").textContent = "";
     try {
         if (!altaFactor) {
@@ -472,12 +473,15 @@ async function guardarFactor(evento) {
             const datos = await api("/admin/factor/confirmar", "POST", {
                 alta: altaFactor, codigo: $("factor-codigo").value, guardados: $("factor-guardados").checked
             });
-            if (edicion !== edicionFactor) return;
+            // La confirmación revoca la sesión incluso si ya se cerró el editor.
+            if (tokenAdmin !== sesion) return;
             cerrarSesion(false);
             $("login-msg").textContent = datos.mensaje;
         }
     } catch (e) {
+        if (tokenAdmin !== sesion) return;
         if (edicion === edicionFactor) $("factor-msg").textContent = e.message;
+        else mostrarToast(e.message, true);
     } finally {
         if (edicion === edicionFactor) boton.disabled = false;
     }

@@ -493,17 +493,21 @@ async function guardarCambiarPassword() {
     if (nueva !== repetir) { msg.textContent = "Las contraseñas nuevas no coinciden."; return; }
 
     boton.disabled = true;
+    const sesion = sesionCachePanel;
+    const ventana = _ventanasPanel.at(-1);
     try {
-        const sesion = sesionCachePanel;
         const datos = await api("/yo/password", "PUT", { password_actual: actual, password_nueva: nueva });
-        if (datos.access_token && cachePanelVigente(sesion)) {
+        if (!cachePanelVigente(sesion)) return;
+        if (datos.access_token) {
             localStorage.setItem(TOKEN_KEY, datos.access_token);
             sesion.token = datos.access_token;
         }
-        cerrarModal("modal-pwd");
+        if (_ventanasPanel.includes(ventana)) cerrarModal("modal-pwd");
         mostrarToast("Contraseña actualizada");
         if (typeof sincronizarAvisos === "function") sincronizarAvisos();   // el servidor borró los avisos: este celular se vuelve a registrar
     } catch (e) {
+        if (!cachePanelVigente(sesion)) return;
+        if (!_ventanasPanel.includes(ventana)) return mostrarToast(e.message, true);
         msg.textContent = e.message;
         boton.disabled = false;
     }

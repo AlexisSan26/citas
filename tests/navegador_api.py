@@ -1167,3 +1167,32 @@ def test_catalogo_admin_avisa_sin_limpiar_otro_negocio(pagina):
         expect(campo).to_have_value("Segundo negocio")
         pagina.keyboard.press("Escape")
         pagina.evaluate("abrirCatalogo(1)")
+
+
+def test_confirmaciones_de_acceso_tras_cerrar_editor(pagina, dueno):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#pantalla-agenda")).to_be_visible()
+    pagina.evaluate("""() => {
+        abrirCambiarPassword();
+        api = () => new Promise(ok => window.entregar = () => ok({}));
+    }""")
+    pagina.locator("#pwd-actual").fill("anterior")
+    for control in ("#pwd-nueva", "#pwd-repetir"):
+        pagina.locator(control).fill("nueva-local-123")
+    pagina.locator("#btn-guardar-pwd").click()
+    pagina.keyboard.press("Escape")
+    pagina.evaluate("abrirCambiarPassword(); entregar()")
+    expect(pagina.locator("#toast")).to_have_text("Contraseña actualizada")
+    expect(pagina.locator("#modal-pwd")).to_be_visible()
+
+    _admin_con_escritura_pendiente(pagina)
+    pagina.evaluate("""() => {
+        abrirModal("modal-factor");
+        altaFactor = "prueba";
+        guardarFactor({preventDefault() {}});
+    }""")
+    pagina.keyboard.press("Escape")
+    pagina.evaluate("entregar({mensaje:'Sesiones cerradas'})")
+    expect(pagina.locator("#pantalla-login")).to_be_visible()
+    expect(pagina.locator("#login-msg")).to_have_text("Sesiones cerradas")
