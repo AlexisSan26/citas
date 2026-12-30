@@ -1034,3 +1034,42 @@ def test_invitacion_tras_refrescar_lista(pagina):
             pagina.keyboard.press("Escape")
         expect(pagina.locator("#modal-listo")).to_be_hidden()
         expect(pagina.locator("#listo-texto")).to_have_value("")
+
+
+def test_activo_y_cortesia_con_otro_editor(pagina):
+    _admin_con_escritura_pendiente(pagina)
+    campo = pagina.locator
+    for fallo in (False, True):
+        campo('[data-admin-action="cambiar-activo"][data-id="1"]').click()
+        campo("dialog.decision .decision-accion").click()
+        pagina.wait_for_function("!!window.entregar")
+        pagina.evaluate("cargarNegocios()")
+        pagina.evaluate("abrirVence(2)")
+        lectura = pagina.evaluate("lecturaLista")
+        pagina.evaluate("r => entregar(r)", {"error": "Error de estado"} if fallo else {"mensaje": "Desactivado"})
+        expect(campo("#toast")).to_contain_text("Error de estado" if fallo else "Desactivado")
+        assert pagina.evaluate("lecturaLista") == lectura + int(not fallo)
+        expect(campo(".vence-nombre")).to_have_text("Sur")
+        pagina.keyboard.press("Escape")
+
+    for destino in ("original", "otro", "error"):
+        pagina.evaluate("abrirVence(1)")
+        campo("#vence-fecha").fill("2031-01-01")
+        campo('[data-admin-click="guardar-vencimiento"]').click()
+        campo("dialog.decision .decision-accion").click()
+        pagina.wait_for_function("!!window.entregar")
+        if destino != "original":
+            pagina.keyboard.press("Escape")
+            pagina.evaluate("abrirVence(2)")
+        campo("#vence-fecha").fill("2032-01-01")
+        lectura = pagina.evaluate("lecturaLista")
+        pagina.evaluate("r => entregar(r)", {"error": "Sin cortesía"} if destino == "error" else {"mensaje": destino})
+        expect(campo("#toast")).to_contain_text("Sin cortesía" if destino == "error" else destino)
+        assert pagina.evaluate("lecturaLista") == lectura + int(destino != "error")
+        if destino == "original":
+            expect(campo("#modal-vence")).to_be_hidden()
+        else:
+            expect(campo(".vence-nombre")).to_have_text("Sur")
+            expect(campo("#vence-fecha")).to_have_value("2032-01-01")
+            expect(campo("#cobro-msg")).to_be_empty()
+            pagina.keyboard.press("Escape")

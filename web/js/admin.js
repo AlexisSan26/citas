@@ -215,6 +215,7 @@ function pintarNegocios() {
 const _buscar = id => _negocios.find(n => n.id === id);
 
 async function cambiarActivo(id, boton) {
+    const sesion = tokenAdmin;
     const n = _buscar(id);
     if (!n) return;
     const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
@@ -223,10 +224,10 @@ async function cambiarActivo(id, boton) {
     return guardarUnaVez(boton, async () => {
         try {
             const r = await api(`/admin/negocios/${id}/activo`, "PUT", { activo: !n.activo });
-            if (!vigente()) return;
-            mostrarToast(r.mensaje);
+            if (tokenAdmin !== sesion) return;
+            mostrarToast(n.nombre + " · " + r.mensaje);
             await cargarNegocios();
-        } catch (e) { if (vigente()) mostrarToast(e.message, true); }
+        } catch (e) { if (tokenAdmin === sesion) mostrarToast(n.nombre + " · " + e.message, true); }
     });
 }
 
@@ -405,6 +406,9 @@ async function registrarCobro(boton) {
 
 async function guardarVence(boton = document.querySelector('[data-admin-click="guardar-vencimiento"]')) {
     const negocio = _actual;
+    const sesion = tokenAdmin;
+    const ventana = dialogosAdmin.at(-1);
+    const mismoEditor = () => dialogosAdmin.includes(ventana) && _actual?.id === negocio.id;
     const vence_el = $("vence-fecha").value;
     if (!vence_el) { $("cobro-msg").textContent = "Elige el último día de cortesía."; return; }
     const vigente = contextoDialogo(() => [_actual, $("vence-fecha").value]);
@@ -413,11 +417,15 @@ async function guardarVence(boton = document.querySelector('[data-admin-click="g
     return guardarUnaVez(boton, async () => {
         try {
             const r = await api(`/admin/negocios/${negocio.id}/vence`, "PUT", { vence_el });
-            if (_actual !== negocio || !vigente()) return;
-            cerrarModal("modal-vence");
-            mostrarToast(r.mensaje);
+            if (tokenAdmin !== sesion) return;
+            if (mismoEditor()) cerrarModal("modal-vence");
+            mostrarToast(negocio.nombre + " · " + r.mensaje);
             await cargarNegocios();
-        } catch (e) { if (_actual === negocio) $("cobro-msg").textContent = e.message; }
+        } catch (e) {
+            if (tokenAdmin !== sesion) return;
+            if (mismoEditor()) $("cobro-msg").textContent = e.message;
+            else mostrarToast(negocio.nombre + " · " + e.message, true);
+        }
     });
 }
 
