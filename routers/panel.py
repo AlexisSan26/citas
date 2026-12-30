@@ -364,6 +364,12 @@ def resumen(periodo: Literal["hoy", "semana", "mes"] = "hoy", user: TokenData = 
     return datos
 
 
+def _tiempo_agenda(cita, zona):
+    revision = revisar(cita, zona)
+    inicio = datetime.combine(cita["fecha"], datetime.min.time()) + cita["hora_inicio"]
+    return {"revisar_zona": revision, "inicio_utc": None if revision else instante(inicio, zona).timestamp()}
+
+
 @router.get("/agenda")
 @con_plan_vencido
 def agenda(response: Response, fecha: date | None = None, dias: int = Query(default=1, ge=1, le=14),
@@ -386,13 +392,7 @@ def agenda(response: Response, fecha: date | None = None, dias: int = Query(defa
             params.append(prestador_id)
         cursor.execute(sql + " ORDER BY c.fecha, c.hora_inicio, p.nombre", params)
         citas = _adjuntar_extras(cursor, user.id_negocio, cursor.fetchall())
-        resultado = []
-        for c in citas:
-            revision = revisar(c, user.zona_horaria)
-            inicio = datetime.combine(c["fecha"], datetime.min.time()) + c["hora_inicio"]
-            resultado.append({**_fila_cita(c), "revisar_zona": revision,
-                              "inicio_utc": None if revision else instante(inicio, user.zona_horaria).timestamp()})
-        return resultado
+        return [{**_fila_cita(c), **_tiempo_agenda(c, user.zona_horaria)} for c in citas]
     finally:
         cerrar_recursos(cursor, conexion)
 
@@ -569,13 +569,14 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
                                           antelacion_min=ANTELACION_PANEL, max_dias=DIAS_PANEL, zona=user.zona_horaria):
             raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
         inicio, fin = intervalo_cita(datos.hora, duracion)
+        token = secrets.token_hex(16)
         cursor.execute("""
             INSERT INTO citas (negocio_id, prestador_id, servicio_id, cliente_nombre,
                                cliente_telefono, fecha, hora_inicio, hora_fin, token, precio,
                                servicio_nombre, prestador_nombre)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.id_negocio, datos.prestador_id, datos.servicio_id, datos.cliente_nombre,
-              datos.cliente_telefono, datos.fecha, inicio, fin, secrets.token_hex(16),
+              datos.cliente_telefono, datos.fecha, inicio, fin, token,
               paquete["precio_total"], paquete["servicio_nombre"], paquete["prestador_nombre"]))
         id_cita = cursor.lastrowid
         for extra in paquete["extras"]:
@@ -584,8 +585,20 @@ def agendar_desde_panel(datos: CitaPanel, user: TokenData = Depends(get_current_
                 VALUES (%s, %s, %s, %s, %s, %s)
             """, (user.id_negocio, id_cita, extra["id"], extra["nombre"],
                   extra["precio"], extra["duracion_min"]))
+        # Reutiliza los valores que se acaban de insertar, sin otra lectura ni cálculos en el cliente.
+        cita = {
+            "id": id_cita, "version": 0, "estado": "activa", "recordatorio_enviado": False,
+            "fecha": datos.fecha, "hora_inicio": inicio, "hora_fin": fin, "token": token,
+            "cliente_nombre": datos.cliente_nombre, "cliente_telefono": datos.cliente_telefono,
+            "prestador_id": datos.prestador_id, "prestador": paquete["prestador_nombre"],
+            "servicio_id": datos.servicio_id, "servicio": paquete["servicio_nombre"],
+            "precio": paquete["precio_total"],
+            "extras": [{"nombre": e["nombre"], "precio": float(e["precio"]), "duracion_min": e["duracion_min"]}
+                       for e in paquete["extras"]],
+        }
+        tarjeta = {**_fila_cita(cita), **_tiempo_agenda(cita, user.zona_horaria)}
         conexion.commit()
-        return {"mensaje": "Cita agendada", "id": id_cita}
+        return {"mensaje": "Cita agendada", "id": id_cita, "cita": tarjeta}
     except IntegrityError:
         revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)
@@ -650,8 +663,12 @@ def reprogramar_desde_panel(id_cita: int, datos: Reprogramacion, user: TokenData
         registrar_movimiento(cursor, user.id_negocio, id_cita, cita, datos, "panel")
         cursor.execute("UPDATE citas SET fecha = %s, hora_inicio = %s, hora_fin = %s, recordatorio_enviado = 0 "
                        "WHERE id = %s", (datos.fecha, inicio, fin, id_cita))
+        tiempos = _tiempo_agenda({"fecha": datos.fecha, "hora_inicio": inicio, "hora_fin": fin}, user.zona_horaria)
         conexion.commit()
-        return {"mensaje": "Cita reprogramada"}
+        return {"mensaje": "Cita reprogramada", "horario": {
+            "fecha": datos.fecha.isoformat(), "hora_inicio": hhmm(inicio), "hora_fin": hhmm(fin),
+            "version": cita["version"] + 1, "recordatorio_enviado": False, **tiempos,
+        }}
     except IntegrityError:
         revertir_transaccion(conexion, "routers/panel.py")
         raise HTTPException(status_code=409, detail=NO_DISPONIBLE)

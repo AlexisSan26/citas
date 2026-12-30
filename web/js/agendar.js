@@ -1,5 +1,6 @@
 // Ventana para anotar una cita nueva o cambiar de hora una existente.
 let _ensayoCita = false;
+let _porVerificarCita = null;
 let _citaMover = null;   // null = cita nueva
 let _srvCita = [];
 let _prestCita = [];
@@ -34,6 +35,7 @@ document.addEventListener("change", event => {
 });
 
 function _prepararVentana(titulo, fecha) {
+    _porVerificarCita = null;
     _campo("cit-titulo").textContent = _ensayoCita ? "Ensayo · No se guardará" : titulo;
     _campo("cit-cliente").hidden = _ensayoCita;
     _campo("btn-guardar-cita").textContent = _ensayoCita ? "Probar sin guardar" : "Guardar";
@@ -190,6 +192,7 @@ async function cargarHorasCita(horaSugerida = null) {
         if (_ensayoCita) params.set("ensayo", "true");
         let cotizacion = null;
         if (citaId) {
+            _campo("cit-horas").textContent = "Consultando horarios…";
             params.set("cita_id", citaId);
         } else {
             const extrasIds = [..._campo("cit-extras-lista").querySelectorAll("input:checked")].map(e => Number(e.value));
@@ -218,13 +221,49 @@ async function cargarHorasCita(horaSugerida = null) {
         else if (!horas.length) _campo("cit-msg").textContent = "No hay horas libres ese día.";
     } catch (e) {
         if (peticion === _horasCitaReq) {
+            _campo("cit-horas").textContent = "";
             _campo("cit-total").textContent = "";
             _campo("cit-msg").textContent = e.message;
         }
     }
 }
 
+// Si el servidor pudo guardar antes del corte de conexión, este botón solo lee.
+// Nunca repetir el POST ni preparar WhatsApp a partir de una suposición.
+async function verificarGuardadoCita() {
+    const { mismaSesion, mismaVentana } = capturarContextoModal();
+    const { fecha, hora, cita, prestador, servicio, cliente } = _porVerificarCita;
+    const boton = _campo("btn-guardar-cita");
+    boton.disabled = true;
+    boton.textContent = "Verificando…";
+    try {
+        const filas = await api(`/panel/agenda?fecha=${fecha}&prestador_id=${prestador}`);
+        if (!mismaSesion() || !mismaVentana()) return;
+        const encontrada = filas.find(c => c.hora_inicio === hora && c.estado === "activa" &&
+            (cita ? c.id === cita.id : c.servicio_id === servicio && c.cliente_nombre === cliente));
+        _porVerificarCita = null;
+        if (encontrada) {
+            cerrarModal("modal-cita");
+            _campo("agenda-fecha").value = fecha;
+            sesionCachePanel.fechaManual = fecha !== hoyMX();
+            cargarAgenda({ guardada: encontrada, trasCambio: true });
+            mostrarToast(`La agenda muestra una cita de ${cliente} a las ${hora}. Revisa los datos.`);
+            return;
+        }
+        _campo("cit-msg").textContent = "El cambio no aparece en la agenda. Revisa los datos antes de volver a guardar.";
+        boton.textContent = "Guardar";
+    } catch {
+        if (!mismaSesion() || !mismaVentana()) return;
+        _campo("cit-msg").textContent = "No se pudo verificar el cambio. Comprueba la agenda antes de repetirlo.";
+        boton.textContent = "Verificar en agenda";
+    }
+    boton.disabled = false;
+}
+
 async function guardarCita() {
+    const boton = _campo("btn-guardar-cita");
+    if (boton.disabled) return;
+    if (_porVerificarCita) return verificarGuardadoCita();
     const { mismaSesion, mismaVentana } = capturarContextoModal();
     const cita = _citaMover && { ..._citaMover };
     const msg = _campo("cit-msg");
@@ -242,25 +281,42 @@ async function guardarCita() {
     const confirmarHoy = !!cita?.fecha && cita.fecha === hoyMX() && (cita.fecha !== fecha || cita.hora_inicio !== hora);
     if (confirmarHoy && !confirm(`¿Mover la cita de ${cliente} de hoy a las ${cita.hora_inicio} al ${fecha} a las ${hora}?`)) return;
     const peticion = _horasCitaReq;
-    const boton = _campo("btn-guardar-cita");
+    const prestador = cita?.prestador_id ?? Number(_campo("cit-prestador").value);
+    const servicio = cita?.servicio_id ?? Number(_campo("cit-servicio").value);
+    const vista = sesionCachePanel.vistaAgenda;
+    const cambios = sesionCachePanel.cambiosAgenda ??= new Map();
+    if (cita && cambios.has(cita.id)) return;
     boton.disabled = true;
-    let sinCambios = false;
+    boton.textContent = "Guardando…";
+    if (cita) {
+        cambios.set(cita.id, { vista });
+        if (vista) pintarCitasAgenda();
+    }
+    let resultado;
     try {
         if (cita) {
-            const resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora, version_esperada: cita.version, confirmar_hoy: confirmarHoy });
-            sinCambios = resultado?.sin_cambios;
+            resultado = await api(`/panel/citas/${cita.id}/reprogramar`, "PUT", { fecha, hora, version_esperada: cita.version, confirmar_hoy: confirmarHoy });
         } else {
-            await api("/panel/citas", "POST", {
-                prestador_id: Number(_campo("cit-prestador").value), servicio_id: Number(_campo("cit-servicio").value),
+            resultado = await api("/panel/citas", "POST", {
+                prestador_id: prestador, servicio_id: servicio,
                 fecha, hora, cliente_nombre: nombre, cliente_telefono: _campo("cit-telefono").value,
                 cotizacion_token: _cotizacionCita,
             });
         }
     } catch (e) {
         if (!mismaSesion()) return;
+        if (cita) {
+            if (e.incierto) cambios.set(cita.id, { verificar: true, vista });
+            else cambios.delete(cita.id);
+        }
         mostrarToast(`${e.incierto ? "No se confirmó el cambio en" : "Error al guardar"} la cita de ${cliente}. ${e.message}`, true);
-        cargarAgenda();
+        cargarAgenda({ trasCambio: true });
         if (!mismaVentana()) return;
+        if (e.incierto) {
+            _porVerificarCita = { fecha, hora, cita, prestador, servicio, cliente };
+            return verificarGuardadoCita();
+        }
+        boton.textContent = "Guardar";
         if (peticion === _horasCitaReq && !cita && _cotizacionCita && /cotizaci[oó]n|vuelve a cotizar/i.test(e.message)) {
             await cargarHorasCita();
             if (!mismaSesion() || !mismaVentana()) return;
@@ -276,6 +332,9 @@ async function guardarCita() {
     }
 
     if (!mismaSesion()) return;
+    if (cita) cambios.delete(cita.id);
+    const sinCambios = resultado?.sin_cambios;
+    const guardada = cita && resultado?.horario ? { ...cita, ...resultado.horario } : resultado?.cita;
     mostrarToast(`${sinCambios ? "Cita sin cambios" : cita ? "Cita movida" : "Cita agendada"} · ${cliente}`);
     const original = mismaVentana();
     if (original) {
@@ -283,7 +342,7 @@ async function guardarCita() {
         if (fecha !== _campo("agenda-fecha").value) sesionCachePanel.fechaManual = fecha !== hoyMX();
         _campo("agenda-fecha").value = fecha;
     }
-    cargarAgenda();
+    cargarAgenda({ guardada, trasCambio: true, actualizarHoras: !sinCambios });
     if (original && !sinCambios && cita && (cita.fecha !== fecha || cita.hora_inicio !== hora)) {
         ofrecerAvisoCliente("movida", cita, { fecha, hora });
     }

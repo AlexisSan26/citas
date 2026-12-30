@@ -650,3 +650,179 @@ def test_editor_logo_y_color_del_icono(pagina, dueno, negocio, client):
     expect(editor).to_be_hidden()
     with Image.open(io.BytesIO(client.get(f"/publico/{negocio['slug']}/imagen/portada").content)) as portada:
         assert portada.size == (360, 1080)
+
+
+def test_agenda_estados_concurrentes_y_respuesta_perdida(pagina, dueno, negocio, sql):
+    from datetime import timedelta
+    from disponibilidad import ahora_mx
+    from test_resumen import insertar
+
+    ayer = ahora_mx().date() - timedelta(days=1)
+    a, b, c = [insertar(sql, negocio, ayer, "activa", hora=h) for h in ("09:00", "10:00", "11:00")]
+    insertar(sql, negocio, ayer, hora="12:00")
+    pagina.on("dialog", lambda d: d.accept())
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    expect(campo("#agenda-prestador option")).to_have_count(3)
+    campo("#agenda-fecha").fill(ayer.isoformat())
+    historial = campo(".agenda-historial")
+    historial.locator("summary").click()
+    tarjeta = lambda id: campo(f'[data-cita-id="{id}"]')
+    tarjeta(c).get_by_role("button", name="Más").click()
+    pagina.evaluate("""([a,b,c]) => {
+        window.confirm = () => true;
+        window.original = document.querySelector('[data-cita-id="' + c + '"]');
+        window.escrituras = 0;
+        window.sinLectura = false;
+        const originalApi = api;
+        api = async (ruta, metodo, datos) => {
+            if (ruta.startsWith("/panel/agenda?") && sinLectura) throw new Error("Sin conexión");
+            if (ruta.endsWith("/estado")) {
+                escrituras++;
+                if (ruta === '/panel/citas/' + a + '/estado') {
+                    await new Promise(resolve => window.rechazar = resolve);
+                    throw new Error("Rechazo de prueba");
+                }
+                await originalApi(ruta, metodo, datos);
+                if (ruta === '/panel/citas/' + c + '/estado') {
+                    window.sinLectura = true;
+                    throw Object.assign(new Error("Respuesta perdida"), {incierto: true});
+                }
+                return {estado:datos.estado};
+            }
+            return originalApi(ruta, metodo, datos);
+        };
+        window.parpadeo = false;
+        new MutationObserver(ms => {
+            for (const m of ms) for (const n of m.addedNodes) {
+                if (n.textContent.includes("Cargando…")) window.parpadeo = true;
+            }
+        }).observe(document.querySelector("#agenda-lista"), {childList:true, subtree:true});
+        window.desplazamiento = scrollY;
+        cambiarEstadoCita(a, "completada");
+        cambiarEstadoCita(a, "no_llego");
+    }""", [a, b, c])
+    assert pagina.evaluate("escrituras === 1 && scrollY === desplazamiento")
+    expect(historial.locator(f'[data-cita-id="{a}"]')).to_contain_text("Guardando")
+    expect(tarjeta(a).locator("button")).to_have_count(0)
+    expect(campo(".agenda-metrica strong").last).to_have_text("2")
+    expect(tarjeta(b).get_by_role("button", name="Completar")).to_be_enabled()
+    pagina.evaluate("actualizarAgenda()")
+    expect(tarjeta(a)).to_contain_text("Guardando")
+    pagina.evaluate("id => cambiarEstadoCita(id, 'no_llego')", b)
+    expect(tarjeta(b)).to_contain_text("No llegó")
+    pagina.evaluate("rechazar()")
+    expect(tarjeta(a).get_by_role("button", name="Completar")).to_be_visible()
+    expect(tarjeta(b)).to_contain_text("No llegó")
+    expect(historial).to_have_attribute("open", "")
+    assert pagina.evaluate("original.isConnected && original.querySelector('[aria-expanded=true]') !== null")
+    pagina.evaluate("id => cambiarEstadoCita(id, 'completada')", c)
+    expect(tarjeta(c)).to_contain_text("Por verificar")
+    expect(campo("#agenda-desactualizada")).to_be_visible()
+    pagina.evaluate("sinLectura = false; actualizarAgenda()")
+    expect(tarjeta(c)).to_contain_text("Completada")
+    expect(campo("#agenda-progreso")).to_be_empty()
+    assert pagina.evaluate("!parpadeo && escrituras === 3")
+
+
+def test_agenda_crear_y_mover_sin_esperar_otra_lectura(pagina, dueno, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    expect(campo("#agenda-prestador option")).to_have_count(3)
+    campo("#agenda-fecha").fill(fecha_futura)
+    pagina.wait_for_function("f => sesionCachePanel.vistaAgenda === f + '/'", arg=fecha_futura)
+    pagina.evaluate("""() => {
+        const original = api;
+        window.lecturas = [];
+        window.guardados = 0;
+        api = async (ruta, metodo, datos) => {
+            if (ruta.startsWith("/panel/agenda?")) {
+                const respuesta = await original(ruta, metodo, datos);
+                await new Promise(resolve => lecturas.push(resolve));
+                return respuesta;
+            }
+            if (ruta === "/panel/citas" || ruta.endsWith("/reprogramar")) {
+                guardados++;
+                await new Promise(resolve => window.guardar = resolve);
+            }
+            return original(ruta, metodo, datos);
+        };
+    }""")
+    pagina.evaluate("s => abrirNuevaCita(s)", {"servicio": negocio["combo"], "prestador": negocio["luis"]})
+    campo("#cit-nombre").fill("Ana")
+    boton = campo("#btn-guardar-cita")
+    for n, hora in enumerate(("10:00", "13:00"), 1):
+        if n == 2:
+            campo('[data-panel-action="agenda-mover-cita"]').click()
+        campo(f'#cit-horas [data-hora="{hora}"]').click()
+        boton.click()
+        expect(boton).to_have_text("Guardando…")
+        expect(boton).to_be_disabled()
+        pagina.evaluate("guardarCita()")
+        assert pagina.evaluate("guardados") == n
+        pagina.evaluate("guardar()")
+        expect(campo("#modal-cita")).to_be_hidden()
+        expect(campo("#agenda-lista .tarjeta")).to_have_count(1)
+        expect(campo("#agenda-lista")).to_contain_text("Ana")
+        assert pagina.evaluate("_citasAgenda[0].hora_inicio") == hora
+        pagina.wait_for_function("n => lecturas.length >= n", arg=n)
+    # La primera lectura contiene la hora anterior y llega al final.
+    pagina.evaluate("lecturas.reverse().forEach(soltar => soltar())")
+    assert pagina.evaluate("_citasAgenda[0].hora_inicio") == "13:00"
+    assert pagina.evaluate("_citasAgenda[0].version") == 1
+    assert len(sql("SELECT id FROM citas WHERE negocio_id=%s", (negocio["id"],))) == 1
+
+
+def test_agenda_verificar_alta_y_cambiar_dia_durante_cancelacion(pagina, dueno, negocio, fecha_futura, sql, monkeypatch):
+    monkeypatch.setenv("COTIZACION_SECRET", "clave-local-de-cotizacion-solo-para-estos-ensayos")
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    campo = pagina.locator
+    expect(campo("#agenda-prestador option")).to_have_count(3)
+    campo("#agenda-fecha").fill(fecha_futura)
+    pagina.wait_for_function("f => sesionCachePanel.vistaAgenda === f + '/'", arg=fecha_futura)
+    pagina.evaluate("""() => {
+        const original = api;
+        window.confirm = () => true;
+        window.altas = 0;
+        window.sinRed = false;
+        api = async (ruta, metodo, datos) => {
+            if (ruta === "/panel/citas") {
+                altas++;
+                await original(ruta, metodo, datos);
+                sinRed = true;
+                throw Object.assign(new Error("Se perdió la respuesta"), {incierto:true});
+            }
+            if (sinRed) throw new Error("Sin conexión");
+            if (ruta.endsWith("/estado")) await new Promise(resolve => window.cancelar = resolve);
+            return original(ruta, metodo, datos);
+        };
+    }""")
+    pagina.evaluate("s => abrirNuevaCita(s)", {"servicio": negocio["corte"], "prestador": negocio["luis"]})
+    campo("#cit-nombre").fill("Ana")
+    campo("#cit-telefono").fill("2281112233")
+    campo('#cit-horas [data-hora="11:00"]').click()
+    boton = campo("#btn-guardar-cita")
+    boton.click()
+    expect(boton).to_have_text("Verificar en agenda")
+    pagina.evaluate("sinRed = false")
+    boton.click()
+    expect(campo("#modal-cita")).to_be_hidden()
+    expect(campo("#agenda-lista .tarjeta")).to_have_count(1)
+    assert pagina.evaluate("altas") == 1
+    campo('[data-panel-action="agenda-ver-mas"]').click()
+    campo('[data-panel-action="agenda-cancelar"]').click()
+    expect(campo(".agenda-historial")).to_contain_text("Guardando")
+    campo('[data-panel-click="dia-siguiente"]').click()
+    expect(campo("#agenda-lista")).to_contain_text("No hay citas")
+    seleccion = campo("#agenda-fecha").input_value()
+    pagina.evaluate("cancelar()")
+    expect(campo("#toast")).to_contain_text("Cita cancelada")
+    expect(campo("#agenda-fecha")).to_have_value(seleccion)
+    expect(campo("#agenda-lista")).to_contain_text("No hay citas")
+    expect(campo("#modal-avisar")).to_be_hidden()
+    assert sql("SELECT estado FROM citas WHERE negocio_id=%s", (negocio["id"],)) == [{"estado": "cancelada"}]

@@ -8,8 +8,12 @@ let _citasAgenda = [];  // las usa agendar.js para mover una cita
 
 const ETIQUETA_ESTADO = { activa: "Activa", cancelada: "Cancelada", no_llego: "No llegó", completada: "Completada" };
 
+const monedaAgenda = new Intl.NumberFormat("es-MX", {
+    style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+
 function dinero(n) {  // también la usa servicios.js
-    return Number(n).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    return monedaAgenda.format(Number(n));
 }
 
 function _fechaAgenda() {
@@ -113,36 +117,103 @@ function irADiaAgenda(fecha) {
     else document.querySelector('#agenda-dias [aria-pressed="true"]')?.focus();
 }
 
-async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false } = {}) {
+// Las tarjetas confirmadas nunca se sobrescriben con una suposición. Cada envío
+// pendiente pertenece a una sola sesión y se superpone también a las lecturas automáticas.
+function cambiosAgenda() {
+    return sesionCachePanel.cambiosAgenda ??= new Map();
+}
+
+function pintarCitasAgenda() {
+    if (!sesionCachePanel.vistaAgenda) return;
     const lista = document.getElementById("agenda-lista");
     const fecha = _fechaAgenda();
-    const titulo = fechaLarga(fecha);
-    document.getElementById("agenda-titulo-fecha").textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
-    pintarCalendarioAgenda(fecha);
-    if (actualizarHoras && !sesionCachePanel.planVencido) {
-        if (sincronizarPersona) elegirServicioLibreAgenda(document.getElementById("agenda-prestador").value);
-        else cargarHorasLibresAgenda();
+    const cambios = cambiosAgenda();
+    const visibles = _citasAgenda.map(c => {
+        const cambio = cambios.get(c.id);
+        if (!cambio) return c;
+        return { ...c, estado: cambio.estado ?? c.estado, pendiente: cambio.verificar ? "Por verificar" : "Guardando…" };
+    });
+    visibles.picoReservas = _citasAgenda.picoReservas;
+    const pendientes = visibles.filter(c => c.pendiente);
+    const progreso = document.getElementById("agenda-progreso");
+    const mensaje = pendientes.some(c => c.pendiente === "Guardando…")
+        ? "Guardando…" : pendientes.length ? "Cambio por verificar" : "";
+    if (progreso.textContent !== mensaje) progreso.textContent = mensaje;
+    mostrarAvisoProximaCita(fecha, visibles);
+    const contenido = _htmlAgenda(fecha, visibles, sesionCachePanel.planVencido);
+    if (contenido === _contenidoAgenda && lista.querySelector(".agenda-resumen")) return;
+    _contenidoAgenda = contenido;
+    repintarAgenda(lista, contenido);
+}
+
+function recibirAgenda(sesion, vista, citas) {
+    sesion.vistaAgenda = vista;
+    _citasAgenda = citas;
+    // Solo una lectura posterior a la pérdida de respuesta desbloquea la cita.
+    for (const [id, cambio] of cambiosAgenda()) {
+        if (cambio.verificar && (cambio.vista === vista || citas.some(c => c.id === id))) {
+            cambiosAgenda().delete(id);
+        }
     }
+    pintarCitasAgenda();
+    registrarLecturaAgenda();
+}
+
+function avisarAgendaDesactualizada() {
+    document.getElementById("agenda-ultima-hora").textContent = horaLecturaAgenda(_ultimaLectura);
+    document.getElementById("agenda-desactualizada").hidden = false;
+}
+
+async function cargarAgenda({ actualizarHoras = true, sincronizarPersona = false, guardada = null, trasCambio = false } = {}) {
+    const lista = document.getElementById("agenda-lista");
+    const fecha = _fechaAgenda();
     const prestador = document.getElementById("agenda-prestador").value;
     const sesion = sesionCachePanel;
+    const vista = fecha + "/" + prestador;
+    const conservar = sesion.vistaAgenda === vista;
     const peticion = ++_agendaReq;
-    _ultimaLectura = null;
-    document.getElementById("agenda-lectura").textContent = "";
-    _fallosAgenda = 0;
-    document.getElementById("agenda-desactualizada").hidden = true;
-    mostrarAvisoProximaCita(fecha, []);
-    lista.innerHTML = '<div class="vacio">Cargando…</div>';
+    const corresponde = guardada && guardada.fecha === fecha &&
+        (!prestador || String(guardada.prestador_id) === prestador);
+    if (!conservar) {
+        const titulo = fechaLarga(fecha);
+        document.getElementById("agenda-titulo-fecha").textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+        pintarCalendarioAgenda(fecha);
+        sesion.vistaAgenda = null;
+        _citasAgenda = [];
+        _contenidoAgenda = "";
+        _ultimaLectura = null;
+        document.getElementById("agenda-lectura").textContent = "";
+        document.getElementById("agenda-progreso").textContent = "";
+        _fallosAgenda = 0;
+        document.getElementById("agenda-desactualizada").hidden = true;
+        mostrarAvisoProximaCita(fecha, []);
+        // Si cambia de día, muestra lo confirmado sin inventar los totales del nuevo día.
+        lista.innerHTML = corresponde
+            ? `<div class="tarjeta" role="status"><strong>${esc(guardada.cliente_nombre)}</strong>
+                · ${_hora12Cita(guardada.hora_inicio)}<br>Consultando las demás citas…</div>`
+            : '<div class="vacio">Cargando…</div>';
+    } else {
+        if (guardada) {
+            const indice = _citasAgenda.findIndex(c => c.id === guardada.id);
+            if (corresponde) {
+                if (indice < 0) _citasAgenda.push(guardada);
+                else _citasAgenda[indice] = guardada;
+            } else if (indice >= 0) _citasAgenda.splice(indice, 1);
+        }
+        pintarCitasAgenda();
+    }
+    if (actualizarHoras && !sesion.planVencido) {
+        if (sincronizarPersona) elegirServicioLibreAgenda(prestador);
+        else cargarHorasLibresAgenda({ silencioso: conservar });
+    }
     try {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
-        _citasAgenda = citas;
-        mostrarAvisoProximaCita(fecha, citas);
-        _contenidoAgenda = _htmlAgenda(fecha, citas, sesion.planVencido);
-        lista.innerHTML = _contenidoAgenda;
-        registrarLecturaAgenda();
+        recibirAgenda(sesion, vista, citas);
     } catch (e) {
         if (peticion !== _agendaReq || !cachePanelVigente(sesion)) return;
-        lista.innerHTML = htmlEstadoError(e.message, "agenda");
+        if (!conservar) lista.innerHTML = htmlEstadoError(e.message, "agenda");
+        else if (trasCambio || ++_fallosAgenda >= 2) avisarAgendaDesactualizada();
     }
 }
 
@@ -182,23 +253,22 @@ function mostrarAvisoProximaCita(fecha, citas) {
     if (aviso.textContent !== texto) aviso.textContent = texto;
 }
 
-function _citaYaEmpezo(c, fecha, ahora) {
-    const hoy = hoyMX();
+function _citaYaEmpezo(c, fecha, ahora, hoy) {
     return fecha < hoy || (fecha === hoy && c.hora_inicio <= ahora);
 }
 
-function _citaYaTermino(c, fecha, ahora) {
-    const hoy = hoyMX();
+function _citaYaTermino(c, fecha, ahora, hoy) {
     return fecha < hoy || (fecha === hoy && c.hora_fin <= ahora);
 }
 
 function _htmlAgenda(fecha, citas, planVencido = false) {
+    const hoy = hoyMX();
     const ahora = new Date().toLocaleTimeString("en-GB", { timeZone: zonaPanel(), hour: "2-digit", minute: "2-digit", hour12: false });
     const porHora = [...citas].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
     const abiertas = porHora.filter(c => c.estado === "activa");
-    const proximas = abiertas.filter(c => !_citaYaEmpezo(c, fecha, ahora));
-    const enCurso = abiertas.filter(c => _citaYaEmpezo(c, fecha, ahora) && !_citaYaTermino(c, fecha, ahora));
-    const pendientes = abiertas.filter(c => _citaYaTermino(c, fecha, ahora));
+    const proximas = abiertas.filter(c => !_citaYaEmpezo(c, fecha, ahora, hoy));
+    const enCurso = abiertas.filter(c => _citaYaEmpezo(c, fecha, ahora, hoy) && !_citaYaTermino(c, fecha, ahora, hoy));
+    const pendientes = abiertas.filter(c => _citaYaTermino(c, fecha, ahora, hoy));
     const historial = porHora.filter(c => c.estado !== "activa");
     const siguiente = proximas[0];
     const cabecera = `
@@ -217,14 +287,14 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
 
     const tarjeta = c => {
         const tel = esc(c.cliente_telefono);
-        const pendienteCierre = c.estado === "activa" && _citaYaTermino(c, fecha, ahora);
-        const enCurso = c.estado === "activa" && !pendienteCierre && _citaYaEmpezo(c, fecha, ahora);
+        const pendienteCierre = c.estado === "activa" && _citaYaTermino(c, fecha, ahora, hoy);
+        const enCurso = c.estado === "activa" && !pendienteCierre && _citaYaEmpezo(c, fecha, ahora, hoy);
         const etiquetaEstado = pendienteCierre ? "Pendiente de cierre" : enCurso ? "En curso"
             : c.estado === "activa" ? "Próxima" : ETIQUETA_ESTADO[c.estado] || c.estado;
         const chip = pendienteCierre ? "pendiente" : enCurso ? "curso" : c.estado;
         const telVisible = tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
         // A la vista solo lo de diario; lo que se usa poco (y lo que borra) queda detrás de «Más».
-        const acciones = planVencido
+        const acciones = c.pendiente ? `<div class="agenda-operacion" role="status">${c.pendiente}</div>` : planVencido
             ? (c.estado === "activa" ? `<div class="acciones"><button class="btn btn-outline-danger" data-panel-action="agenda-cancelar" data-id="${c.id}">Cancelar cita</button></div>` : "")
             : c.estado !== "activa" ? _htmlCorregirEstado(c) : `
             <div class="acciones">
@@ -238,7 +308,7 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
                     <button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-corregir-telefono" data-id="${c.id}">Corregir WhatsApp</button>` : ""}
                 ${tel ? `<a class="btn btn-outline-dark btn-sm" href="https://wa.me/52${tel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>` : ""}
                 ${enCurso || pendienteCierre ? `
-                    ${fecha < hoyMX() ? '<small>Cierra esta cita y crea otra para una nueva fecha.</small>' :
+                    ${fecha < hoy ? '<small>Cierra esta cita y crea otra para una nueva fecha.</small>' :
                         `<button class="btn btn-outline-dark btn-sm" data-panel-action="agenda-mover-cita" data-id="${c.id}">Cambiar hora</button>`}
                     <button class="btn btn-outline-secondary btn-sm" data-panel-action="agenda-cambiar-estado" data-id="${c.id}" data-estado="no_llego">No llegó</button>` : ""}
                 <button class="btn btn-outline-danger btn-sm" data-panel-action="agenda-cancelar" data-id="${c.id}">Cancelar cita</button>
@@ -260,7 +330,7 @@ function _htmlAgenda(fecha, citas, planVencido = false) {
         </div>`;
     };
     const grupo = (titulo, filas) => filas.length ? `
-        <section class="agenda-grupo">
+        <section class="agenda-grupo" data-grupo="${titulo}">
             <h3>${titulo} <span>${filas.length}</span></h3>
             ${filas.map(tarjeta).join("")}
         </section>` : "";
@@ -320,21 +390,33 @@ const MENSAJE_ESTADO = {
 
 async function cambiarEstadoCita(id, estado) {
     const { mismaSesion, mismaVentana } = capturarContextoModal();
-    const cita = _citasAgenda.find(c => c.id === id);   // para ofrecer avisar al cliente si se cancela
-    const cliente = cita?.cliente_nombre || `Cita #${id}`;
-    if (estado === "no_llego" && !confirm(`¿Marcar a ${cita ? cita.cliente_nombre : "este cliente"} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
+    const cita = _citasAgenda.find(c => c.id === id);
+    const cambios = cambiosAgenda();
+    if (!cita || cambios.has(id)) return;
+    const cliente = cita.cliente_nombre;
+    if (estado === "no_llego" && !confirm(`¿Marcar a ${cliente} como «no llegó»? Después solo podrás cambiarla a «completada».`)) return;
+    const vista = sesionCachePanel.vistaAgenda;
+    const estabaActiva = cita.estado === "activa";
+    cambios.set(id, { estado, vista });
+    pintarCitasAgenda();
     try {
         await api(`/panel/citas/${id}/estado`, "PUT", { estado });
     } catch (e) {
         if (!mismaSesion()) return;
+        if (e.incierto) cambios.set(id, { verificar: true, vista });
+        else cambios.delete(id);
         mostrarToast(`${e.incierto ? "No se confirmó el cambio en" : "Error al actualizar"} la cita de ${cliente}. ${e.message}`, true);
-        cargarAgenda();
+        cargarAgenda({ trasCambio: true });
         return;
     }
     if (!mismaSesion()) return;
+    cambios.delete(id);
+    const actual = _citasAgenda.find(c => c.id === id);
+    if (actual) actual.estado = estado;
     mostrarToast(`${MENSAJE_ESTADO[estado]} · ${cliente}`);
-    cargarAgenda();
-    if (mismaVentana() && estado === "cancelada" && cita) ofrecerAvisoCliente("cancelada", cita);
+    cargarAgenda({ trasCambio: true, actualizarHoras: estabaActiva });
+    if (mismaVentana() && estado === "cancelada" && vista === sesionCachePanel.vistaAgenda && actual
+        && document.body.dataset.pantalla === "agenda") ofrecerAvisoCliente("cancelada", cita);
 }
 
 function verMasCita(boton) {
@@ -372,7 +454,7 @@ async function renovarEnlaceCita(id, boton, corregir = false) {
         } catch {
             prompt("Copia el nuevo enlace privado para el cliente", url.href);
         }
-        cargarAgenda();
+        cargarAgenda({ trasCambio: true, actualizarHoras: false });
     } catch (e) {
         mostrarToast(e.message, true);
     } finally {
@@ -401,19 +483,63 @@ function _sePuedeActualizar() {
         && ![...document.querySelectorAll(".modal-fondo")].some(m => m.classList.contains("abierto"));   // no mover nada bajo una ventana
 }
 
+// Mantiene los nodos que no cambiaron, incluidos los controles que tienen el foco.
+function conciliarAgenda(destino, nuevo) {
+    const clave = nodo => nodo.dataset.citaId || nodo.dataset.grupo || nodo.className || nodo.tagName;
+    const anteriores = new Map([...destino.children].map(n => [clave(n), n]));
+    const siguientes = [...nuevo.children];
+    const conservar = new Set(siguientes.map(clave));
+    for (const [id, nodo] of anteriores) if (!conservar.has(id)) nodo.remove();
+    let posicion = destino.firstElementChild;
+    for (const siguiente of siguientes) {
+        const previo = anteriores.get(clave(siguiente));
+        if (!previo) {
+            destino.insertBefore(siguiente, posicion);
+            continue;
+        }
+        if (previo !== posicion) destino.insertBefore(previo, posicion);
+        posicion = previo.nextElementSibling;
+        if (previo.matches(".agenda-grupo, details")) conciliarAgenda(previo, siguiente);
+        else if (!previo.isEqualNode(siguiente)) previo.replaceWith(siguiente);
+    }
+}
+
 function repintarAgenda(lista, contenido) {
     const foco = document.activeElement;
     const id = foco.closest("[data-cita-id]")?.dataset.citaId;
     const historial = lista.querySelector("details[open]");
     const abiertos = [...lista.querySelectorAll('[aria-expanded="true"]')].map(b => b.closest("[data-cita-id]").dataset.citaId);
-    lista.innerHTML = contenido;
+    const plantilla = document.createElement("template");
+    plantilla.innerHTML = contenido;
+    const nuevo = plantilla.content;
+    for (const cita of abiertos) {
+        const boton = nuevo.querySelector(`[data-cita-id="${cita}"] [data-panel-action="agenda-ver-mas"]`);
+        if (boton) verMasCita(boton);
+    }
+    const animar = lista.querySelector(".agenda-resumen") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tarjetas = () => [...lista.querySelectorAll("[data-cita-id], .agenda-historial summary")];
+    const posiciones = new Map();
+    if (animar) for (const tarjeta of tarjetas()) {
+        const rect = tarjeta.getBoundingClientRect();
+        if (rect.height) posiciones.set(tarjeta.dataset.citaId, rect.top);
+    }
+    const scroll = window.scrollY;
+    conciliarAgenda(lista, nuevo);
     const tarjeta = id => lista.querySelector(`[data-cita-id="${id}"]`);
     const detalles = lista.querySelector("details");
     if (historial && detalles) detalles.open = true;
-    for (const cita of abiertos) {
-        const boton = tarjeta(cita)?.querySelector('[data-panel-action="agenda-ver-mas"]');
-        if (boton) verMasCita(boton);
+    if (window.scrollY !== scroll) window.scrollTo({ top: scroll, behavior: "instant" });
+    if (animar) for (const nodo of tarjetas()) {
+        const rect = nodo.getBoundingClientRect();
+        if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) continue;
+        const antes = posiciones.get(nodo.dataset.citaId);
+        const salto = antes === undefined ? 8 : Math.round(antes - rect.top);
+        if (!salto || !nodo.animate) continue;
+        const desde = Math.max(-96, Math.min(96, salto));
+        nodo.animate([{ transform: `translateY(${desde}px)`, opacity: antes === undefined ? 0 : 1 },
+                      { transform: "translateY(0)", opacity: 1 }], { duration: 190, easing: "ease-out" });
     }
+    if (foco.isConnected && document.activeElement === foco) return;
     const fecha = document.getElementById("agenda-fecha");
     if (id) {
         const actual = tarjeta(id);
@@ -449,7 +575,7 @@ async function actualizarAgenda() {
         }
     }
     if (!sesionCachePanel.fechaManual && _fechaAgenda() !== hoyMX()) return hoyAgenda();
-    const lista = document.getElementById("agenda-lista");
+    if (!sesionCachePanel.vistaAgenda) return;
     const fecha = _fechaAgenda();
     const prestador = document.getElementById("agenda-prestador").value;
     const peticion = _agendaReq;
@@ -461,18 +587,11 @@ async function actualizarAgenda() {
         const citas = await api(`/panel/agenda?fecha=${fecha}` + (prestador ? `&prestador_id=${prestador}` : ""));
         // Mientras llegaba la respuesta el dueño pudo cambiar de día o abrir algo
         if (!vigente() || !_sePuedeActualizar()) return;
-        const contenido = _htmlAgenda(fecha, citas, sesion.planVencido);
-        _citasAgenda = citas;
-        mostrarAvisoProximaCita(fecha, citas);
-        if (contenido !== _contenidoAgenda || !lista.querySelector(".agenda-resumen")) {
-            _contenidoAgenda = contenido;
-            repintarAgenda(lista, contenido);
-        }
-        registrarLecturaAgenda();
+        ++_agendaReq;  // Una lectura manual más antigua tampoco debe reemplazar esta respuesta.
+        recibirAgenda(sesion, fecha + "/" + prestador, citas);
     } catch (e) {
         if (!vigente() || !_ultimaLectura || ++_fallosAgenda < 2) return;
-        document.getElementById("agenda-ultima-hora").textContent = horaLecturaAgenda(_ultimaLectura);
-        document.getElementById("agenda-desactualizada").hidden = false;
+        avisarAgendaDesactualizada();
     }
 }
 

@@ -142,6 +142,13 @@ async function validarRenovacionPanel(sesion, token) {
         if (!vigente()) return;
         sesion.renovacionPendiente = null;
         pintarFichaPanel(yo);
+        // Las respuestas del token anterior se descartan. Verificar sin repetir escrituras.
+        if (sesion.cambiosAgenda?.size) {
+            for (const [id, cambio] of sesion.cambiosAgenda) {
+                sesion.cambiosAgenda.set(id, { verificar: true, vista: cambio.vista });
+            }
+            cargarAgenda({ trasCambio: true });
+        }
         document.getElementById("pantalla-error").classList.add("oculto");
     } catch (e) {
         if (vigente()) mostrarErrorArranque(e);
@@ -197,7 +204,8 @@ function mostrarLogin() {
     ++_telefonosReq;
     for (const id of ["tel-bloq-numero", "tel-bloq-motivo"]) document.getElementById(id).value = "";
     ++_horasCitaReq;
-    _citaMover = null;
+    _citaMover = _porVerificarCita = null;
+    document.getElementById("agenda-progreso").textContent = "";
     _contenidoAgenda = "";
     ++_agendaReq;
     ++_horasLibresReq;

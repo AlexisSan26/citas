@@ -275,8 +275,23 @@ def test_horas_panel_respetan_la_cotizacion_y_rechazan_la_cita_inactiva(
         negocio, fecha_futura, "19:30", cotizacion_token=token))
     assert r.status_code == 200, r.text
     cita_id = r.json()["id"]
+    assert r.json()["cita"] == client.get(f"/panel/agenda?fecha={fecha_futura}", headers=headers).json()[0]
     assert sql("SELECT hora_fin FROM citas WHERE id = %s", (cita_id,), uno=True)["hora_fin"].total_seconds() == 21 * 3600
     cancelada = client.put(f"/panel/citas/{cita_id}/estado", headers=headers, json={"estado": "cancelada"})
     assert cancelada.status_code == 200, cancelada.text
     horas = client.get("/panel/horas_libres", params={**params, "cita_id": cita_id}, headers=headers)
     assert horas.status_code == 409
+
+
+def test_guardar_devuelve_la_tarjeta_y_mover_devuelve_el_horario_confirmado(client, negocio, dueno, fecha_futura):
+    h = dueno["headers"]
+    ruta = f"/panel/agenda?fecha={fecha_futura}"
+    datos = _cita(negocio, fecha_futura, cliente_telefono="2281234567")
+    creado = client.post("/panel/citas", json=datos, headers=h).json()
+    tarjeta = creado["cita"]
+    assert tarjeta["id"] == creado["id"]
+    assert tarjeta == client.get(ruta, headers=h).json()[0]
+    mover = dict(version_esperada=tarjeta["version"], fecha=fecha_futura, hora="13:00")
+    cambio = client.put(f"/panel/citas/{tarjeta['id']}/reprogramar", json=mover, headers=h).json()
+    assert {**tarjeta, **cambio["horario"]} == client.get(ruta, headers=h).json()[0]
+    assert cambio["horario"]["version"] == 1
