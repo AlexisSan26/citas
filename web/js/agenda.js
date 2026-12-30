@@ -448,25 +448,23 @@ async function renovarEnlaceCita(id, boton, corregir = false) {
     try {
         const { slug, token } = await api(`/panel/citas/${id}/renovar-enlace`, "POST", datos);
         if (!cachePanelVigente(sesion)) return;
-        if (!vigente()) {
-            cargarAgenda({ trasCambio: true, actualizarHoras: false });
-            return;
-        }
         _citasRecordatorios = [];
         document.getElementById("rec-lista").replaceChildren();
         if (document.body.dataset.pantalla === "recordatorios") abrirRecordatorios();
         const url = new URL(urlDeNegocio(slug));
         url.hash = "t=" + encodeURIComponent(token);
-        try {
-            await navigator.clipboard.writeText(url.href);
-            mostrarToast("Enlace renovado y copiado. Compártelo solo con el cliente.");
-        } catch {
-            if (vigente()) await pedirDecision({ titulo: "Enlace renovado", mensaje: detalle + "\nCompártelo solo con el cliente.",
-                enlace: url.href, origen: boton, vigente });
+        cargarAgenda({ trasCambio: true, actualizarHoras: false });
+        // El enlace anterior ya no sirve. Conserva el nuevo aunque haya otra decisión abierta.
+        let abierto;
+        while (cachePanelVigente(sesion) && (abierto = document.querySelector("dialog[open]"))) {
+            await new Promise(resolve => abierto.addEventListener("close", resolve, { once: true }));
         }
-        if (cachePanelVigente(sesion)) cargarAgenda({ trasCambio: true, actualizarHoras: false });
+        if (cachePanelVigente(sesion)) {
+            await pedirDecision({ titulo: "Enlace renovado", mensaje: detalle + "\nCompártelo solo con el cliente.",
+                enlace: url.href, origen: vigente() ? boton : document.activeElement, vigente: () => cachePanelVigente(sesion) });
+        }
     } catch (e) {
-        mostrarToast(e.message, true);
+        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
     } finally {
         boton.disabled = false;
     }

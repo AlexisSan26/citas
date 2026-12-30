@@ -953,3 +953,34 @@ def test_doble_toque_dia_libre(pagina, dueno, negocio, fecha_futura, sql):
     pagina.evaluate("continuar()")
     expect(quitar).to_have_count(0)
     assert not sql(consulta, (negocio["luis"],))
+
+
+def test_enlace_renovado_al_cambiar_pantalla(pagina, dueno, client, negocio, fecha_futura):
+    from test_bloque5 import reserva
+    anterior = client.post(f"/publico/{negocio['slug']}/agendar", json=reserva(negocio, fecha_futura)).json()["token"]
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    expect(pagina.locator("#agenda-prestador option")).to_have_count(3)
+    pagina.locator("#agenda-fecha").fill(fecha_futura)
+    pagina.locator("[data-cita-id]").get_by_role("button", name="Más").click()
+    pagina.get_by_text("Renovar enlace", exact=True).click()
+    # Detener la entrega al panel después de invalidar el enlace anterior.
+    pagina.evaluate("""() => {
+        const enviar = api;
+        api = async (...args) => {
+            const r = await enviar(...args);
+            if (args[0].endsWith('/renovar-enlace')) await new Promise(ok => window.entregar = ok);
+            return r;
+        };
+    }""")
+    pagina.get_by_role("button", name="Generar enlace").click()
+    pagina.wait_for_function("!!window.entregar")
+    pagina.evaluate("irA('servicios')")
+    pagina.evaluate("entregar()")
+    campo = pagina.get_by_role("textbox", name="Enlace privado")
+    expect(campo).to_be_visible()
+    token = campo.input_value().split("#t=")[1]
+    assert token != anterior and client.get(f"/cita/{token}").status_code == 200
+    expect(pagina.get_by_role("button", name="Copiar", exact=True)).to_be_visible()
+    pagina.keyboard.press("Escape")
+    expect(pagina.locator("#pantalla-servicios")).to_be_visible()
