@@ -890,6 +890,17 @@ body:has(#toast.visible) #agenda-progreso { visibility: hidden; }
 #agenda-lista { overflow-anchor: none; }
 
 @media (prefers-reduced-motion: no-preference) {
+    .menu-chevron { transition: transform 180ms ease-out; }
+    .menu-seccion::details-content {
+        transition: opacity 180ms ease-out, transform 180ms ease-out, content-visibility 180ms allow-discrete;
+    }
+    .menu-seccion:not([open])::details-content {
+        transform: translateY(-6px);
+        opacity: 0;
+        pointer-events: none;
+        interactivity: inert;
+    }
+
     #toast { transform: translate(-50%, 6px); transition: opacity 180ms, transform 180ms ease-out; }
     #toast.visible { transform: translate(-50%, 0); }
 
@@ -912,5 +923,14 @@ body:has(#toast.visible) #agenda-progreso { visibility: hidden; }
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    #toast, #menu-lateral, #menu-panel { transition: none; }
+    #toast, #menu-lateral, #menu-panel, #menu-fondo { transition: none; }
+}
+
+@media (max-width: 991.98px) and (prefers-reduced-motion: no-preference) {
+    /* Liberar los controles al cerrar y ocultar la capa al terminar el deslizamiento. */
+    #menu-lateral:not(.abierto) {
+        transition: visibility 0s 200ms;
+        pointer-events: none;
+        interactivity: inert;
+    }
 }

@@ -801,7 +801,11 @@ def probar_movimiento(browser, ancho):
         page.add_style_tag(path=WEB / "css" / f"{hoja}.css")
     page.evaluate("html => { document.body.innerHTML = html; }", """<button id="origen">Cambiar</button><div id="toast"></div>
         <div class="modal-fondo"><div class="modal-caja">Formulario</div></div>
-        <div class="acciones acciones-mas oculto">Otras acciones</div>""")
+        <div class="acciones acciones-mas oculto">Otras acciones</div>
+        <div id="menu-lateral"><div id="menu-fondo"></div><nav id="menu-panel">
+            <details class="menu-seccion"><summary>Cuenta<i class="menu-chevron">↓</i></summary>
+                <button>Mi cuenta</button></details>
+        </nav></div>""")
     page.add_script_tag(path=WEB / "js" / "dialogos.js")
     for movimiento in ("no-preference", "reduce"):
         page.emulate_media(reduced_motion=movimiento)
@@ -821,6 +825,27 @@ def probar_movimiento(browser, ancho):
             for (const [selector, clase] of [['.modal-fondo','abierto'], ['.acciones-mas','oculto'], ['#toast','visible']]) {
                 const el = document.querySelector(selector);
                 for (let i = 0; i < 2; ++i) await medir(el, () => el.classList.toggle(clase));
+            }
+            const menu = document.querySelector('#menu-lateral');
+            const seccion = menu.querySelector('details');
+            const movil = innerWidth < 992;
+            if (movil) await medir(menu, () => menu.classList.add('abierto'));
+            const estilo = getComputedStyle(seccion, '::details-content');
+            const animar = matchMedia('(prefers-reduced-motion: no-preference)').matches;
+            for (let i = 0; i < 2; ++i) {
+                await medir(seccion, () => {
+                    seccion.querySelector('summary').click();
+                    if (animar && Number(estilo.opacity) !== i) throw Error("Cambio brusco de sección");
+                });
+                if (animar && Number(estilo.opacity) !== 1-i) throw Error("No terminó la transición");
+            }
+            if (movil) {
+                await medir(menu, () => {
+                    menu.classList.remove('abierto');
+                    if (matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+                        getComputedStyle(menu).visibility !== 'visible') throw Error("Salida cortada");
+                });
+                if (getComputedStyle(menu).visibility !== 'hidden') throw Error("Menú abierto");
             }
             document.querySelector('#origen').focus();
             const respuesta = pedirDecision({titulo:'Revisar', mensaje:'Ana · 10:00', accion:'Guardar'});
