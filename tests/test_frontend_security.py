@@ -202,12 +202,13 @@ def test_superadmin_no_genera_onclick_dinamicos():
     for accion, funcion in (
         ("abrir-catalogo", "abrirCatalogo"),
         ("abrir-vence", "abrirVence"),
-        ("cambiar-activo", "cambiarActivo"),
         ("editar-servicio", "editarServicio"),
         ("editar-prestador", "editarPrestador"),
         ("abrir-horario", "abrirHorario"),
     ):
         assert f'case "{accion}": {funcion}(id); break;' in eventos
+    assert 'case "cambiar-activo": cambiarActivo(id, control); break;' in eventos
+    assert 'case "renovar-invitacion": renovarInvitacion(id, control); break;' in eventos
 
 
 

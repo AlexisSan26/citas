@@ -141,7 +141,7 @@ function _htmlBloqueos() {
         </div>`).join("");
 }
 
-async function crearBloqueo() {
+async function crearBloqueo(boton = document.querySelector('[data-panel-click="crear-bloqueo"]')) {
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) return;
     const prestador_id = parseInt(document.getElementById("bloq-prestador").value, 10);
@@ -153,16 +153,18 @@ async function crearBloqueo() {
     const { inicio, fin } = rango;
     if (fin <= inicio) { mostrarToast("El final debe ser después del inicio", true); return; }
 
-    try {
-        const r = await api("/panel/bloqueos", "POST", { prestador_id, inicio, fin, motivo: motivo || null });
-        if (!cachePanelVigente(sesion)) return;
-        document.getElementById("bloq-motivo").value = "";
-        _mostrarConflictos(r.citas_en_conflicto);
-        mostrarToast("Día libre guardado");
-        cargarBloqueos();
-    } catch (e) {
-        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
-    }
+    return guardarUnaVez(boton, async () => {
+        try {
+            const r = await api("/panel/bloqueos", "POST", { prestador_id, inicio, fin, motivo: motivo || null });
+            if (!cachePanelVigente(sesion)) return;
+            document.getElementById("bloq-motivo").value = "";
+            _mostrarConflictos(r.citas_en_conflicto);
+            mostrarToast("Día libre guardado");
+            cargarBloqueos();
+        } catch (e) {
+            if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
+        }
+    });
 }
 
 function _mostrarConflictos(citas, avisoId = "bloq-aviso", motivo = "dentro de ese tiempo") {
@@ -180,20 +182,22 @@ function _mostrarConflictos(citas, avisoId = "bloq-aviso", motivo = "dentro de e
         </div>`;
 }
 
-async function quitarBloqueo(id) {
+async function quitarBloqueo(id, boton) {
     const bloqueo = _bloqueos.find(b => b.id === id);
     if (!bloqueo) return;
     const vigente = contextoDialogo(() => _bloqueos.find(b => b.id === id));
-    if (!await pedirDecision({ titulo: "¿Quitar este día libre?", accion: "Quitar día libre", peligro: true, vigente,
+    if (!await pedirDecision({ origen: boton, titulo: "¿Quitar este día libre?", accion: "Quitar día libre", peligro: true, vigente,
         mensaje: `${bloqueo.prestador} · ${_cuando(bloqueo.inicio, bloqueo.fin)}\nEsas horas volverán a estar disponibles.` })
         || !vigente()) return;
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) return;
-    try {
-        await api(`/panel/bloqueos/${id}`, "DELETE");
-        if (cachePanelVigente(sesion)) mostrarToast("Día libre quitado");
-    } catch (e) {
-        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
-    }
-    if (cachePanelVigente(sesion)) cargarBloqueos();
+    return guardarUnaVez(boton, async () => {
+        try {
+            await api(`/panel/bloqueos/${id}`, "DELETE");
+            if (cachePanelVigente(sesion)) mostrarToast("Día libre quitado");
+        } catch (e) {
+            if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
+        }
+        if (cachePanelVigente(sesion)) cargarBloqueos();
+    });
 }

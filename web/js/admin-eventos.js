@@ -62,8 +62,8 @@ document.addEventListener("click", event => {
     switch (control.dataset.adminAction) {
         case "abrir-catalogo": abrirCatalogo(id); break;
         case "abrir-vence": abrirVence(id); break;
-        case "renovar-invitacion": renovarInvitacion(id); break;
-        case "cambiar-activo": cambiarActivo(id); break;
+        case "renovar-invitacion": renovarInvitacion(id, control); break;
+        case "cambiar-activo": cambiarActivo(id, control); break;
         case "editar-servicio": editarServicio(id); break;
         case "editar-prestador": editarPrestador(id); break;
         case "abrir-horario": abrirHorario(id); break;

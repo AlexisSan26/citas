@@ -209,18 +209,20 @@ function pintarNegocios() {
 
 const _buscar = id => _negocios.find(n => n.id === id);
 
-async function cambiarActivo(id) {
+async function cambiarActivo(id, boton) {
     const n = _buscar(id);
     if (!n) return;
     const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
-    if (n.activo && (!await pedirDecision({ titulo: `¿Desactivar ${n.nombre}?`, accion: "Desactivar", peligro: true,
+    if (n.activo && (!await pedirDecision({ origen: boton, titulo: `¿Desactivar ${n.nombre}?`, accion: "Desactivar", peligro: true,
         mensaje: "Su página y su panel dejarán de funcionar.", vigente }) || !vigente())) return;
-    try {
-        const r = await api(`/admin/negocios/${id}/activo`, "PUT", { activo: !n.activo });
-        if (!vigente()) return;
-        mostrarToast(r.mensaje);
-        await cargarNegocios();
-    } catch (e) { if (vigente()) mostrarToast(e.message, true); }
+    return guardarUnaVez(boton, async () => {
+        try {
+            const r = await api(`/admin/negocios/${id}/activo`, "PUT", { activo: !n.activo });
+            if (!vigente()) return;
+            mostrarToast(r.mensaje);
+            await cargarNegocios();
+        } catch (e) { if (vigente()) mostrarToast(e.message, true); }
+    });
 }
 
 // ───────── Alta ─────────
@@ -280,18 +282,20 @@ function mostrarInvitacion(negocio, invitacion) {
     abrirModal("modal-listo");
 }
 
-async function renovarInvitacion(id) {
+async function renovarInvitacion(id, boton) {
     const negocio = _buscar(id);
     if (!negocio?.invitacion_pendiente) return;
     const vigente = contextoDialogo(() => [lecturaLista, _buscar(id)]);
-    if (!await pedirDecision({ titulo: `Renovar invitación de ${negocio.nombre}`, accion: "Crear invitación",
+    if (!await pedirDecision({ origen: boton, titulo: `Renovar invitación de ${negocio.nombre}`, accion: "Crear invitación",
         mensaje: "La invitación anterior dejará de funcionar.", vigente }) || !vigente()) return;
-    try {
-        const r = await api(`/admin/negocios/${id}/invitacion`, "POST");
-        if (vigente()) mostrarInvitacion(negocio, r.invitacion);
-    } catch (e) {
-        if (vigente()) mostrarToast(e.message, true);
-    }
+    return guardarUnaVez(boton, async () => {
+        try {
+            const r = await api(`/admin/negocios/${id}/invitacion`, "POST");
+            if (vigente()) mostrarInvitacion(negocio, r.invitacion);
+        } catch (e) {
+            if (vigente()) mostrarToast(e.message, true);
+        }
+    });
 }
 
 async function copiarDatos() {
@@ -384,20 +388,22 @@ async function registrarCobro(boton) {
     } finally { boton.disabled = false; }
 }
 
-async function guardarVence() {
+async function guardarVence(boton = document.querySelector('[data-admin-click="guardar-vencimiento"]')) {
     const negocio = _actual;
     const vence_el = $("vence-fecha").value;
     if (!vence_el) { $("cobro-msg").textContent = "Elige el último día de cortesía."; return; }
     const vigente = contextoDialogo(() => [_actual, $("vence-fecha").value]);
-    if (!await pedirDecision({ titulo: "Dar cortesía", accion: "Dar cortesía", vigente,
+    if (!await pedirDecision({ origen: boton, titulo: "Dar cortesía", accion: "Dar cortesía", vigente,
         mensaje: `${negocio.nombre} tendrá acceso hasta ${vence_el} sin registrar un pago.` }) || !vigente()) return;
-    try {
-        const r = await api(`/admin/negocios/${negocio.id}/vence`, "PUT", { vence_el });
-        if (_actual !== negocio) return;
-        cerrarModal("modal-vence");
-        mostrarToast(r.mensaje);
-        await cargarNegocios();
-    } catch (e) { if (_actual === negocio) $("cobro-msg").textContent = e.message; }
+    return guardarUnaVez(boton, async () => {
+        try {
+            const r = await api(`/admin/negocios/${negocio.id}/vence`, "PUT", { vence_el });
+            if (_actual !== negocio || !vigente()) return;
+            cerrarModal("modal-vence");
+            mostrarToast(r.mensaje);
+            await cargarNegocios();
+        } catch (e) { if (_actual === negocio) $("cobro-msg").textContent = e.message; }
+    });
 }
 
 let altaFactor = null;

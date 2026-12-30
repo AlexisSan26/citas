@@ -845,3 +845,44 @@ def test_agenda_recupera_primera_lectura_fallida(pagina, dueno, negocio, sql):
     pagina.evaluate("actualizarAgenda()")
     expect(lista.locator(f'[data-cita-id="{cita}"]')).to_be_visible()
     expect(reintentar).to_have_count(0)
+
+
+def test_doble_toque_dia_libre(pagina, dueno, negocio, fecha_futura, sql):
+    _sesion(pagina, "citas_token", dueno)
+    pagina.goto(SITIO + "/panel.html")
+    pagina.wait_for_function("document.body.dataset.pantalla === 'agenda'")
+    pagina.evaluate("irA('bloqueos')")
+    pagina.locator("#bloq-prestador").select_option(str(negocio["luis"]))
+    pagina.locator("#bloq-dia").fill(fecha_futura)
+    pagina.locator('[data-panel-click="bloqueo-dia"]').click()
+    guardar = pagina.locator('[data-panel-click="crear-bloqueo"]')
+    pagina.evaluate("""() => {
+        const original = api;
+        window.envios = 0;
+        api = async (ruta, metodo, datos) => {
+            if (ruta.startsWith("/panel/bloqueos") && ["POST", "DELETE"].includes(metodo)) {
+                envios++;
+                await new Promise(resolve => window.continuar = resolve);
+            }
+            return original(ruta, metodo, datos);
+        };
+    }""")
+    guardar.evaluate("b => { b.click(); b.click(); crearBloqueo(); }")
+    expect(guardar).to_be_disabled()
+    expect(guardar).to_have_text("Guardando…")
+    assert pagina.evaluate("envios") == 1
+    pagina.evaluate("continuar()")
+    quitar = pagina.locator('[data-panel-action="bloqueo-quitar"]')
+    expect(quitar).to_have_count(1)
+    expect(guardar).to_be_enabled()
+    expect(guardar).to_have_text("Guardar día libre")
+    consulta = "SELECT id FROM bloqueos WHERE prestador_id = %s"
+    assert len(sql(consulta, (negocio["luis"],))) == 1
+    quitar.evaluate("b => { b.click(); b.click(); }")
+    pagina.locator("dialog.decision[open] .decision-accion").evaluate("b => { b.click(); b.click(); }")
+    expect(quitar).to_be_disabled()
+    expect(quitar).to_have_text("Guardando…")
+    assert pagina.evaluate("envios") == 2
+    pagina.evaluate("continuar()")
+    expect(quitar).to_have_count(0)
+    assert not sql(consulta, (negocio["luis"],))

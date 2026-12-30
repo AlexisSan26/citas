@@ -276,20 +276,22 @@ async function guardarServicio() {
 }
 
 // Los servicios no se borran (las citas viejas los usan): se desactivan y dejan de verse en la página pública.
-async function alternarServicio(id) {
+async function alternarServicio(id, boton) {
     const mostrado = _servicios.find(x => x.id === id);
     if (!mostrado) return;
     const sesion = sesionCachePanel;
     const activo = !mostrado.activo;
-    try {
-        const actual = await registroActualPanel("/panel/servicios", id, sesion);
-        if (actual.activo !== activo) {
-            const { nombre, precio, duracion_min } = actual;
-            await escribirPanel(`/panel/servicios/${id}`, "PUT", { nombre, precio, duracion_min, activo });
+    return guardarUnaVez(boton, async () => {
+        try {
+            const actual = await registroActualPanel("/panel/servicios", id, sesion);
+            if (actual.activo !== activo) {
+                const { nombre, precio, duracion_min } = actual;
+                await escribirPanel(`/panel/servicios/${id}`, "PUT", { nombre, precio, duracion_min, activo });
+            }
+            mostrarToast(activo ? "Servicio activado" : "Servicio desactivado");
+        } catch (e) {
+            if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
         }
-        mostrarToast(activo ? "Servicio activado" : "Servicio desactivado");
-    } catch (e) {
-        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
-    }
-    if (cachePanelVigente(sesion)) cargarServicios();
+        if (cachePanelVigente(sesion)) await cargarServicios();
+    });
 }

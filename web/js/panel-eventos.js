@@ -119,11 +119,11 @@ document.addEventListener("click", event => {
             if (id && ["no_llego", "completada"].includes(control.dataset.estado)) cambiarEstadoCita(id, control.dataset.estado);
             break;
         case "agenda-cancelar": if (id) cancelarCitaPanel(id); break;
-        case "agenda-bloquear": if (id) bloquearDesdeCita(id); break;
+        case "agenda-bloquear": if (id) bloquearDesdeCita(id, control); break;
         case "agenda-ver-afectada":
             if (/^\d{4}-\d{2}-\d{2}$/.test(control.dataset.fecha)) verCitaAfectada(control.dataset.fecha);
             break;
-        case "bloqueo-quitar": if (id) quitarBloqueo(id); break;
+        case "bloqueo-quitar": if (id) quitarBloqueo(id, control); break;
         case "horario-quitar-descanso":
         case "horario-agregar-descanso":
         case "horario-alternar-dia":
@@ -132,7 +132,7 @@ document.addEventListener("click", event => {
             break;
         case "prestador-ir-horario": if (id) irAHorario(id); break;
         case "prestador-editar": if (id) abrirFormPrestador(id); break;
-        case "prestador-alternar": if (id) alternarPrestador(id); break;
+        case "prestador-alternar": if (id) alternarPrestador(id, control); break;
         case "recordatorio-marcar-enviado": if (id) marcarEnviado(id, control); break;
         case "servicio-editar-variante": {
             const servicioId = Number(control.dataset.servicioId);
@@ -147,11 +147,11 @@ document.addEventListener("click", event => {
         case "servicio-editar": if (id) abrirFormServicio(id); break;
         case "servicio-nueva-variante": if (id) abrirFormVariante(id); break;
         case "servicio-nuevo-extra": if (id) abrirFormExtra(id); break;
-        case "servicio-alternar": if (id) alternarServicio(id); break;
+        case "servicio-alternar": if (id) alternarServicio(id, control); break;
         case "servicio-elegir-duracion":
             if (["30", "45", "60", "90", "120", "otra"].includes(control.dataset.duracion)) elegirDuracion(control.dataset.duracion);
             break;
-        case "telefono-desbloquear": if (id) desbloquearTelefono(id); break;
+        case "telefono-desbloquear": if (id) desbloquearTelefono(id, control); break;
         default: console.warn("Acción dinámica de panel no reconocida.");
     }
 });

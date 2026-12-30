@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const codigo = readFileSync(new URL("../web/js/cache-panel.js", import.meta.url), "utf8");
+const codigo = ["cache-panel", "guardado"].map(nombre =>
+    readFileSync(new URL(`../web/js/${nombre}.js`, import.meta.url), "utf8")).join("\n");
 const servicios = "/panel/servicios";
 const extras = "/panel/servicios/extras";
 const equipo = "/panel/prestadores";
@@ -16,6 +17,10 @@ function respuestaPendiente() {
     let resolve;
     const promise = new Promise(resolver => { resolve = resolver; });
     return { promise, resolve };
+}
+
+function botonGuardar() {
+    return { dataset: {}, childNodes: [], replaceChildren() {} };
 }
 
 function preparar() {
@@ -223,7 +228,7 @@ test("desactivar un servicio usa el precio y duración vigentes aunque haya un r
         assert.equal(ruta, servicios);
         return [actualizado];
     };
-    const cambio = caso.contexto.alternarServicio(antiguo.id);
+    const cambio = caso.contexto.alternarServicio(antiguo.id, botonGuardar());
     anterior.resolve([antiguo]);
     await Promise.all([refresco, cambio]);
     assert.deepEqual(enviado, {
@@ -252,8 +257,8 @@ test("desactivar equipo conserva asignaciones vigentes y evita repetir un cambio
     });
     caso.ejecutar(readFileSync(new URL("../web/js/prestadores.js", import.meta.url), "utf8"));
     caso.ejecutar("_prestadores = [mostrado]; cargarPrestadores = () => {}");
-    await caso.contexto.alternarPrestador(antiguo.id);
-    await caso.contexto.alternarPrestador(antiguo.id);
+    await caso.contexto.alternarPrestador(antiguo.id, botonGuardar());
+    await caso.contexto.alternarPrestador(antiguo.id, botonGuardar());
     assert.deepEqual(escrituras, [
         { ruta: `${equipo}/4`, nombre: "Sofía R.", activo: false, servicio_ids: [2, 3] },
     ]);
@@ -329,7 +334,7 @@ test("Días libres borra la vista al cerrar y descarta GET y guardados de la ses
         '_htmlBloqueos = () => _bloqueos.map(b => b.prestador).join();');
     caso.respuestas.set(`GET ${ruta}`, () => listaAnterior.promise);
     caso.respuestas.set(`POST ${ruta}`, () => guardadoAnterior.promise);
-    const operaciones = [caso.contexto.cargarBloqueos(), caso.contexto.crearBloqueo()];
+    const operaciones = [caso.contexto.cargarBloqueos(), caso.contexto.crearBloqueo(botonGuardar())];
 
     caso.contexto.cerrarCachePanel();
     caso.contexto.limpiarBloqueosPanel();

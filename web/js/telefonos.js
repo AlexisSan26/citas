@@ -56,42 +56,46 @@ async function bloquearTelefono(telefono, motivo) {
     }
 }
 
-async function bloquearDesdeFormulario() {
+async function bloquearDesdeFormulario(boton = document.querySelector('[data-panel-click="bloquear-telefono"]')) {
     const campo = document.getElementById("tel-bloq-numero");
     const motivo = document.getElementById("tel-bloq-motivo");
     if (!campo.value.trim()) { mostrarToast("Escribe el número a bloquear", true); return; }
     const sesion = sesionCachePanel;
-    if (await bloquearTelefono(campo.value, motivo.value.trim()) && cachePanelVigente(sesion)) {
-        campo.value = "";
-        motivo.value = "";
-        abrirTelefonos();
-    }
+    return guardarUnaVez(boton, async () => {
+        if (await bloquearTelefono(campo.value, motivo.value.trim()) && cachePanelVigente(sesion)) {
+            campo.value = "";
+            motivo.value = "";
+            abrirTelefonos();
+        }
+    });
 }
 
 // Desde una cita de la agenda: un toque en «Bloquear número».
-async function bloquearDesdeCita(id) {
+async function bloquearDesdeCita(id, boton) {
     const cita = _citasAgenda.find(c => c.id === id);
     if (!cita || !cita.cliente_telefono) return;
     const vigente = contextoCita(id);
-    if (!await pedirDecision({ titulo: "Bloquear número", accion: "Bloquear número", peligro: true, vigente,
+    if (!await pedirDecision({ origen: boton, titulo: "Bloquear número", accion: "Bloquear número", peligro: true, vigente,
         mensaje: `${datosCitaDialogo(cita)} · ${_formatoTelefono(cita.cliente_telefono)}\nPodrá ver y cancelar sus citas. Solo tú podrás moverlas. No podrá agendar.` })
         || !vigente()) return;
-    await bloquearTelefono(cita.cliente_telefono, `Cita de ${cita.cliente_nombre}`.slice(0, 120));
+    return guardarUnaVez(boton, () => bloquearTelefono(cita.cliente_telefono, `Cita de ${cita.cliente_nombre}`.slice(0, 120)));
 }
 
-async function desbloquearTelefono(id) {
+async function desbloquearTelefono(id, boton) {
     const registro = _telefonosBloqueados.find(t => t.id === id);
     if (!registro) return;
     const vigente = contextoDialogo(() => _telefonosBloqueados.find(t => t.id === id));
-    if (!await pedirDecision({ titulo: "Desbloquear número", accion: "Desbloquear", vigente,
+    if (!await pedirDecision({ origen: boton, titulo: "Desbloquear número", accion: "Desbloquear", vigente,
         mensaje: `El ${_formatoTelefono(registro.telefono)} podrá volver a agendar.` }) || !vigente()) return;
     const sesion = sesionCachePanel;
     if (!cachePanelVigente(sesion)) return;
-    try {
-        await api(`/panel/telefonos_bloqueados/${id}`, "DELETE");
-        if (cachePanelVigente(sesion)) mostrarToast("Número desbloqueado");
-    } catch (e) {
-        if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
-    }
-    if (cachePanelVigente(sesion)) abrirTelefonos();
+    return guardarUnaVez(boton, async () => {
+        try {
+            await api(`/panel/telefonos_bloqueados/${id}`, "DELETE");
+            if (cachePanelVigente(sesion)) mostrarToast("Número desbloqueado");
+        } catch (e) {
+            if (cachePanelVigente(sesion)) mostrarToast(e.message, true);
+        }
+        if (cachePanelVigente(sesion)) abrirTelefonos();
+    });
 }
